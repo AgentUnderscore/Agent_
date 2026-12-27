@@ -7,6 +7,7 @@ import type { ModelRef } from '../../shared/types'
 import { initializeWorkspaceRepo } from '../workspaces/git'
 import { imagesRule, type ImagesFolderResolver } from '../workspaces/images'
 import { workspaceFolder } from '../workspaces/locations'
+import { writePlanAgent } from '../workspaces/plan-agent'
 import type { ChatStore } from './store'
 
 /** Record fields a roster replacement can set alongside the participants. */
@@ -76,10 +77,11 @@ ${roster}
   files or paths they produced.
 - If nobody is named, answer yourself or ask who should take it.
 - In Plan mode (\`/plan\`), you are the team lead for the plan: stay read-only,
-  delegate design and planning to the roster's planner (for example the
-  Architect), research and UI specs to the relevant participants, and hand
-  implementation to the Builder lead (\`/build\` switches the session to Build),
-  then return their combined plan.
+  and delegate those jobs directly with the subagent tool instead of doing them
+  yourself - design and planning to the roster's planner (for example the
+  Architect), research to the Researcher, and UI specs to the UI Designer.
+  Then hand implementation to the Builder lead and return their combined plan
+  (\`/build\` switches the session to Build).
 ${imagesRule(imagesFolder)}
 ## Where work runs
 
@@ -201,6 +203,7 @@ export class ChatRegistry {
           'utf8'
         )
       }
+      await writePlanAgent(workspace)
       await initializeWorkspaceRepo(workspace)
     }
 
@@ -351,6 +354,7 @@ export class ChatRegistry {
         )
       }
 
+      await writePlanAgent(current.workspace)
       await writeFile(
         join(current.workspace, 'AGENTS.md'),
         buildChatDocument(current.name, participants, brief, await docImages(this.images)),

@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 547 files, 1450 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 548 files, 1454 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -1201,7 +1201,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (280)
+## Modules (284)
 
 | File | Export | When to use |
 |---|---|---|
@@ -1315,6 +1315,10 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/workspaces/locations.ts` | `folderName` | Turn a display name into a safe single-folder name. |
 | `main/workspaces/locations.ts` | `workspaceFolder` | A stable, readable folder for one workspace, suffixed to avoid collisions. |
 | `main/workspaces/locations.ts` | `WorkspaceLocations` | Resolve the configured or default workspace root and its subfolders. |
+| `main/workspaces/plan-agent.ts` | `buildPlanAgent` | The managed Plan agent override, written into a workspace's agent folder. |
+| `main/workspaces/plan-agent.ts` | `writePlanAgent` | Write the managed Plan agent into a workspace. A user-owned plan.md without |
+| `main/workspaces/plan-agent.ts` | `AGENT_MANAGED` | Marker on agent files this app owns, so a user's own agent file is never replaced. |
+| `main/workspaces/plan-agent.ts` | `PLAN_AGENT_PROMPT` | The team lead prompt for OpenCode's built-in Plan agent. OpenCode's Plan-mode |
 | `renderer/src/components/chat/agent-switch.ts` | `switchSessionAgent` | Switch one session's agent behind any queued switch or send, refusing while a |
 | `renderer/src/components/chat/attachments.ts` | `encodeBase64` | Base64-encode bytes in chunks so a large file does not overflow the stack. |
 | `renderer/src/components/chat/attachments.ts` | `attachmentFits` | Whether a picked file fits the server's inline size limit. |

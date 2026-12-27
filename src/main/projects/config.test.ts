@@ -82,6 +82,10 @@ describe('project config', () => {
     expect(agent).toContain('mode: all')
     expect(agent).toContain('model: open/small')
     expect(agent).toContain('agent-platform:managed')
+
+    const plan = await readFile(join(folder, '.opencode', 'agents', 'plan.md'), 'utf8')
+    expect(plan).toContain('directly with the subagent tool')
+    expect(plan).toContain('agent-platform:managed')
   })
 
   it('names the images folder the resolver picks for the project', async () => {

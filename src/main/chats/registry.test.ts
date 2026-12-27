@@ -294,6 +294,12 @@ describe('chats', () => {
     expect(agent).toContain('permissions:')
     expect(agent).toContain('  - action: read')
     expect(agent).toContain('## Persona\n\nDirect and skeptical.')
+
+    const plan = await readFile(
+      join(created.chat.workspace, '.opencode', 'agents', 'plan.md'),
+      'utf8'
+    )
+    expect(plan).toContain('directly with the subagent tool')
   })
 
   it('writes a reasoning variant into the participant agent', async () => {

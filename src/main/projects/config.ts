@@ -10,10 +10,10 @@ import {
   type ResolvedParticipant
 } from '../chats/registry'
 import type { ImagesFolderResolver } from '../workspaces/images'
+import { AGENT_MANAGED, writePlanAgent } from '../workspaces/plan-agent'
 
 const BEGIN = '<!-- agent-platform:begin -->'
 const END = '<!-- agent-platform:end -->'
-const MANAGED = '<!-- agent-platform:managed -->'
 
 /** One roster line: the handle, the name, and how to reach them. */
 function rosterLines(participants: ChatParticipant[]): string {
@@ -43,7 +43,7 @@ export async function removeProjectConfig(project: Project): Promise<void> {
     for (const name of await readdir(agentsDir)) {
       if (!name.endsWith('.md')) continue
       const file = join(agentsDir, name)
-      if ((await readFile(file, 'utf8')).includes(MANAGED)) await rm(file, { force: true })
+      if ((await readFile(file, 'utf8')).includes(AGENT_MANAGED)) await rm(file, { force: true })
     }
   }
 
@@ -133,7 +133,7 @@ export async function writeProjectConfig(
     const handle = name.slice(0, -3)
     if (kept.has(handle)) continue
     const file = join(agentsDir, name)
-    if ((await readFile(file, 'utf8')).includes(MANAGED)) await rm(file, { force: true })
+    if ((await readFile(file, 'utf8')).includes(AGENT_MANAGED)) await rm(file, { force: true })
   }
 
   await writeManagedAgents(project.folder, resolved)
@@ -152,7 +152,7 @@ export async function writeManagedAgents(
   for (const item of resolved) {
     if (item.participant.kind !== 'agent') continue
     const file = join(agentsDir, `${item.participant.handle}.md`)
-    if (existsSync(file) && !(await readFile(file, 'utf8')).includes(MANAGED)) {
+    if (existsSync(file) && !(await readFile(file, 'utf8')).includes(AGENT_MANAGED)) {
       throw new Error(`Agent handle "${item.participant.handle}" already exists in this project`)
     }
     const body = buildParticipantAgent(item.participant, item.instructions, {
@@ -160,6 +160,7 @@ export async function writeManagedAgents(
       permissions: item.permissions,
       steps: item.steps
     })
-    await writeFile(file, `${body}\n${MANAGED}\n`, 'utf8')
+    await writeFile(file, `${body}\n${AGENT_MANAGED}\n`, 'utf8')
   }
+  await writePlanAgent(folder)
 }
