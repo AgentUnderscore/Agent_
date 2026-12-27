@@ -62,6 +62,9 @@ describe('buildChatDocument', () => {
     expect(doc).toContain('@ada')
     expect(doc).toContain('free models')
     expect(doc).toContain('Do not suggest starting a new chat')
+    expect(doc).toContain('In Plan mode (`/plan`), you are the team lead for the plan')
+    expect(doc).toMatch(/hand\s+implementation to the Builder lead/)
+    expect(doc).toContain('`/build` switches the session to Build')
   })
 
   it('names the images folder once and says nothing without one', () => {

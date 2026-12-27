@@ -1,13 +1,9 @@
-import type { ChatParticipant } from '../../../../shared/chat-types'
 import { label } from '../../../../shared/labels'
 import type { AgentOption } from '../../../../shared/types'
-import { lastTurnAgent } from '@/lib/session-agent'
 import { useAppStore } from '@/stores/app-store'
-import { useChatStore } from '@/stores/chat-store'
 import { useLinkStore } from '@/stores/link-store'
 import { useProjectStore } from '@/stores/project-store'
 import type { RelayOrigin } from '@/stores/session-relay'
-import { useTeamStore } from '@/stores/team-store'
 import {
   isAgentSwitchCommand,
   resolveAgentCommand,
@@ -19,7 +15,6 @@ import { reserveSwitch, serialise, sessionQueues, sessionSwitches } from './send
 import type { SessionCandidate, Submission } from './session-candidates'
 import { handoffFromComposer } from './session-handoff'
 import { resolveTeamCommand, type TeamSwitchOptions } from './team-commands'
-import { teamPlanner } from './team-planner'
 import { applyTeamChoice, sessionTeamOptions } from './team-switch'
 
 /** What the composer can ask of its slash commands: validate first, then run. */
@@ -29,23 +24,6 @@ export interface ComposerCommands {
   validate(submission: Submission): string | null
 }
 
-/** The team planner the active session delegates planning to, when its team names one. */
-function activeTeamPlanner(sessionID: string): ChatParticipant | undefined {
-  const chat = useChatStore.getState().chats.find((item) => item.sessionID === sessionID)
-  return teamPlanner({
-    chat,
-    teams: useTeamStore.getState().teams,
-    bots: useAppStore.getState().bots
-  })
-}
-
-/** The workspace agent option with this id, case-insensitively. */
-function sessionAgent(sessionID: string, id: string): AgentOption | undefined {
-  const needle = id.toLowerCase()
-  const agents = useAppStore.getState().sessionAgents[sessionID] ?? []
-  return agents.find((agent) => agent.id.toLowerCase() === needle)
-}
-
 /** Why an agent-switching command cannot run right now, or null when it can. */
 function agentProblem(name: AgentSwitchCommand, args: string): string | null {
   const state = useAppStore.getState()
@@ -53,14 +31,6 @@ function agentProblem(name: AgentSwitchCommand, args: string): string | null {
   if (!sessionID) return null
   if (state.run[sessionID] === 'running' || sessionSwitches.has(sessionID)) {
     return label('chat.agent.busy')
-  }
-  if (name === 'plan') {
-    const planner = activeTeamPlanner(sessionID)
-    if (planner) {
-      return sessionAgent(sessionID, planner.handle)
-        ? null
-        : label('chat.agent.unknown', { name: planner.name })
-    }
   }
   const resolution = resolveAgentCommand(name, args, state.sessionAgents[sessionID] ?? [])
   if (resolution.ok) return null
@@ -103,49 +73,11 @@ function runAgentSwitch(sessionID: string, target: AgentOption, text: string): v
   })
 }
 
-/** Run one planning turn as the team planner, then return the session to its lead. */
-function runPlanDelegation(
-  sessionID: string,
-  planner: ChatParticipant,
-  target: AgentOption,
-  text: string
-): void {
-  queueAgentSwitch(sessionID, label('chat.agent.busy'), async () => {
-    const current = useAppStore.getState()
-    const lead =
-      current.sessions.find((item) => item.id === sessionID)?.agent ||
-      lastTurnAgent(current.turns[sessionID]) ||
-      'build'
-    if (!(await current.switchAgent(sessionID, target.id))) return
-    current.notify(label('chat.replyAgent.notice', { name: planner.name }))
-    try {
-      await useAppStore.getState().sendInSession(sessionID, text)
-    } finally {
-      const restored = await useAppStore.getState().switchAgent(sessionID, lead)
-      if (!restored) useAppStore.getState().fail(label('chat.replyAgent.restoreFailed'))
-    }
-  })
-}
-
 /** Switch the active session's agent, then send the trailing message through it. */
 function runAgentCommand(name: AgentSwitchCommand, args: string): void {
   const state = useAppStore.getState()
   const sessionID = state.activeSessionID
   if (!sessionID) return
-  if (name === 'plan') {
-    const planner = activeTeamPlanner(sessionID)
-    if (planner) {
-      const target = sessionAgent(sessionID, planner.handle)
-      if (!target) {
-        state.fail(label('chat.agent.unknown', { name: planner.name }))
-        return
-      }
-      const text = args.trim()
-      if (text) runPlanDelegation(sessionID, planner, target, text)
-      else runAgentSwitch(sessionID, target, '')
-      return
-    }
-  }
   const resolution = resolveAgentCommand(name, args, state.sessionAgents[sessionID] ?? [])
   if (!resolution.ok) return
   runAgentSwitch(sessionID, resolution.target, resolution.text)

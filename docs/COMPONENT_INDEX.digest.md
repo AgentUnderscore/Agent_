@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-548 modules, 1448 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+547 modules, 1447 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -127,7 +127,7 @@
 | `main/tools/bridge-format.ts` | 9: searchPayload, checkPayload, proposePayload, describePayload, runPayload, messageOf, text, fail, … (9) |
 | `main/tools/bridge-tools.ts` | 2: buildBridgeTools, BridgeToolbox |
 
-… and 411 more module(s) — grep the full index.
+… and 410 more module(s) — grep the full index.
 
 > Capped at 120 modules so it can be loaded into every session; the full index is the source of truth.
 

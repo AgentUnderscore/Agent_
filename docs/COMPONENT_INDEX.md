@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 548 files, 1448 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 547 files, 1447 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -1198,7 +1198,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (281)
+## Modules (280)
 
 | File | Export | When to use |
 |---|---|---|
@@ -1333,7 +1333,6 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/send-queue.ts` | `serialise` | Run work for one key at a time, in order. |
 | `renderer/src/components/chat/send-queue.ts` | `sessionQueues` | The one queue table a session's agent switches and sends share. |
 | `renderer/src/components/chat/send-queue.ts` | `sessionSwitches` | Sessions with an agent or team switch waiting in the queue. |
-| `renderer/src/components/chat/team-planner.ts` | `teamPlanner` | The participant that owns planning for a chat's team, when the team came |
 | `renderer/src/components/chat/team-switch.ts` | `sessionTeamOptions` | The teams and presets one session may switch to, revalidated from the latest stores. |
 | `renderer/src/components/chat/team-switch.ts` | `installTeamPreset` | Install a shipped team preset and refresh the agent list it created. |
 | `renderer/src/components/chat/team-switch.ts` | `switchSessionTeam` | Switch the session to a team and bring the app stores in step with it. |

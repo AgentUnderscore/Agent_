@@ -75,6 +75,11 @@ ${roster}
 - Bring their result back into the thread, in your own words, including any
   files or paths they produced.
 - If nobody is named, answer yourself or ask who should take it.
+- In Plan mode (\`/plan\`), you are the team lead for the plan: stay read-only,
+  delegate design and planning to the roster's planner (for example the
+  Architect), research and UI specs to the relevant participants, and hand
+  implementation to the Builder lead (\`/build\` switches the session to Build),
+  then return their combined plan.
 ${imagesRule(imagesFolder)}
 ## Where work runs
 
