@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatTurn, Part } from '../../../../shared/types'
-import { awaitingReply, groupTurns } from './turn-groups'
+import { awaitingReply, groupTurns, latestRequest } from './turn-groups'
 import type { TurnSpeaker } from './turn-speaker'
 
 /** The speaker a turn's `agent` field names, for grouping tests. */
@@ -124,5 +124,30 @@ describe('awaitingReply', () => {
         turn('msg_ask', 'user')
       ])
     ).toBe(true)
+  })
+})
+
+describe('latestRequest', () => {
+  it('returns the latest human message as one trimmed line', () => {
+    const turns = [
+      turn('u1', 'user', undefined, [
+        { type: 'text', id: 't1', text: 'first request', streaming: false }
+      ]),
+      turn('a1', 'assistant', 'build'),
+      turn('u2', 'user', undefined, [
+        { type: 'text', id: 't2', text: '  second\n  request  ', streaming: false }
+      ])
+    ]
+    expect(latestRequest(turns)).toBe('second request')
+  })
+
+  it('caps long requests and skips empty ones', () => {
+    const long = 'a'.repeat(120)
+    const turns = [
+      turn('u1', 'user', undefined, [{ type: 'text', id: 't1', text: '   ', streaming: false }]),
+      turn('u2', 'user', undefined, [{ type: 'text', id: 't2', text: long, streaming: false }])
+    ]
+    expect(latestRequest(turns, 20)).toBe(`${'a'.repeat(19)}…`)
+    expect(latestRequest([turn('a1', 'assistant', 'build')])).toBeUndefined()
   })
 })

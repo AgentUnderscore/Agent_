@@ -275,7 +275,7 @@ function PartView({
   if (part.type === 'reasoning') {
     return (
       <Trace>
-        <TraceCollapsible>
+        <TraceCollapsible key={part.streaming ? 'live' : 'done'} defaultOpen={part.streaming}>
           <TraceCollapsibleTrigger>
             <TraceLine
               status={part.streaming ? 'running' : undefined}

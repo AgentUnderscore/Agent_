@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/message-scroller'
 import { PendingFollowUp } from './pending-follow-up'
 import { TurnAnchorReveal } from './turn-anchor-reveal'
-import { awaitingReply, groupTurns, type TurnGroup } from './turn-groups'
+import { awaitingReply, groupTurns, latestRequest, type TurnGroup } from './turn-groups'
 import { turnSpeaker } from './turn-speaker'
 import { TurnView } from './turn-view'
 import type { TurnAnchorTarget } from './use-turn-anchor'
@@ -43,14 +43,49 @@ function groupPaths(group: TurnGroup): string[] {
   return [...paths]
 }
 
+/** The name of the agent that will answer the pending request. */
+function workingSpeaker(
+  chat: Chat | undefined,
+  bots: Bot[],
+  agents: AgentOption[],
+  sessionBotID?: string,
+  sessionAgent?: string
+): string | undefined {
+  const needle = sessionAgent?.toLowerCase()
+  if (needle) {
+    const participant = chat?.participants.find(
+      (item) =>
+        item.kind === 'agent' &&
+        (item.id.toLowerCase() === needle ||
+          item.handle.toLowerCase() === needle ||
+          item.name.toLowerCase() === needle)
+    )
+    if (participant) return participant.name
+    const agent = agents.find((item) => item.id.toLowerCase() === needle)
+    if (agent && agent.id.toLowerCase() !== 'build') return agent.name
+  }
+  const host = chat?.participants.find((item) => item.kind === 'agent' && item.id === chat.botID)
+  if (host) return host.name
+  return bots.find((item) => item.id === (chat?.botID ?? sessionBotID))?.name
+}
+
+/** What the working row says: who is working and on which request. */
+function workingText(turns: ChatTurn[], speaker?: string): string {
+  const request = latestRequest(turns)
+  if (speaker && request) return label('chat.workingOn', { name: speaker, subject: request })
+  if (speaker) return label('chat.workingBy', { name: speaker })
+  if (request) return label('chat.workingSubject', { subject: request })
+  return label('chat.working')
+}
+
 /**
  * The quiet working row shown while a reply is owed: no bubble, avatar or
  * timestamp, and one status for assistive tech.
  */
-function WorkingRow(): React.JSX.Element {
+function WorkingRow({ text }: { text: string }): React.JSX.Element {
   return (
-    <div className="flex px-1">
-      <StatusMark running text={label('chat.working')} />
+    <div className="flex min-w-0 px-1">
+      <StatusMark running text={text} />
     </div>
   )
 }
@@ -68,12 +103,14 @@ function TranscriptItems({
   groups,
   followUps,
   working,
+  workingLabel,
   onSteer
 }: {
   turns: ChatTurn[]
   groups: TurnGroup[]
   followUps: PendingMessage[]
   working: boolean
+  workingLabel: string
   onSteer: (id: string) => void | Promise<void>
 }): React.JSX.Element {
   return (
@@ -106,7 +143,7 @@ function TranscriptItems({
           role="listitem"
           scrollAnchor={followUps.length === 0}
         >
-          <WorkingRow />
+          <WorkingRow text={workingLabel} />
         </MessageScrollerItem>
       ) : null}
       {followUps.map((item, index) => (
@@ -138,6 +175,7 @@ export function Transcript({
   bots,
   agents,
   sessionBotID,
+  sessionAgent,
   anchor,
   pending,
   running,
@@ -148,6 +186,7 @@ export function Transcript({
   bots: Bot[]
   agents: AgentOption[]
   sessionBotID?: string
+  sessionAgent?: string
   anchor: TurnAnchorTarget | null
   /** Undelivered follow-ups for this session, oldest first. */
   pending: PendingMessage[]
@@ -163,6 +202,9 @@ export function Transcript({
   const delivered = new Set(turns.map((turn) => turn.id))
   const followUps = pending.filter((item) => !delivered.has(item.id))
   const working = running && awaitingReply(turns)
+  const workingLabel = working
+    ? workingText(turns, workingSpeaker(chat, bots, agents, sessionBotID, sessionAgent))
+    : ''
   return (
     <div className="pane-fill">
       <SelectionQuote
@@ -178,6 +220,7 @@ export function Transcript({
                   groups={groups}
                   followUps={followUps}
                   working={working}
+                  workingLabel={workingLabel}
                   onSteer={onSteer}
                 />
               </MessageScrollerContent>

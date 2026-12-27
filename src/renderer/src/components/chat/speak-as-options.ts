@@ -1,16 +1,20 @@
 import type { Chat, ChatParticipant } from '../../../../shared/chat-types'
+import type { AgentOption } from '../../../../shared/types'
 import type { ChatCandidate } from '@/components/shell/chat-candidates'
 export { lastTurnAgent } from '@/lib/session-agent'
 
 /** The option that leaves the session on the agent it already has. */
 export const LEAD = 'lead'
 
+/** The value prefix for a persistent OpenCode session mode such as Plan. */
+export const MODE_PREFIX = 'mode:'
+
 /** The colour a participant falls back to when its agent left the catalogue. */
 const NEUTRAL_COLOR = '#71717a'
 
-/** One agent the next message can be answered by. */
+/** One agent the next message can be answered by, or a session mode to switch to. */
 export interface SpeakAsOption {
-  /** `LEAD` for the host, otherwise the participant's handle. */
+  /** `LEAD` for the host, a `MODE_PREFIX` value for a session mode, otherwise the handle. */
   value: string
   /** The agent's full name, in the menu and in the trigger's accessible name. */
   name: string
@@ -21,6 +25,8 @@ export interface SpeakAsOption {
   src?: string
   background?: string | null
   badge?: string
+  /** Set when picking the option switches the session's OpenCode agent persistently. */
+  agentID?: string
 }
 
 /** The chat's host: the app agent that owns the session. */
@@ -53,22 +59,53 @@ function speakAsOption(
   }
 }
 
+/** Whether the roster already names this OpenCode agent. */
+function onRoster(chat: Chat, agentID: string): boolean {
+  const needle = agentID.toLowerCase()
+  return chat.participants.some(
+    (item) =>
+      item.kind === 'opencode' &&
+      (item.id.toLowerCase() === needle || item.handle.toLowerCase() === needle)
+  )
+}
+
+/** A persistent OpenCode mode, such as Plan, as a selector choice. */
+function modeOption(agent: AgentOption, candidates: ChatCandidate[]): SpeakAsOption {
+  const match = candidates.find(
+    (candidate) => candidate.kind === 'opencode' && candidate.id === agent.id
+  )
+  return {
+    value: `${MODE_PREFIX}${agent.id}`,
+    name: agent.name,
+    handle: agent.id,
+    color: match?.color ?? NEUTRAL_COLOR,
+    badge: match?.badge ?? 'OC',
+    agentID: agent.id
+  }
+}
+
 /**
- * The choices the selector offers, lead first, in roster order. Empty when the
- * roster offers no choice: no host to fall back to, or nobody else to answer.
+ * The choices the selector offers: the lead, then OpenCode's Plan mode when the
+ * workspace has it and the roster does not, then the other participants in
+ * roster order. Empty when there is no host to fall back to or nothing to pick.
  */
 export function speakAsOptions(
   chat: Chat | undefined,
-  candidates: ChatCandidate[] = []
+  candidates: ChatCandidate[] = [],
+  agents: AgentOption[] = []
 ): SpeakAsOption[] {
   const host = chatHost(chat)
   if (!chat || !host) return []
   const others = chat.participants.filter(
     (item) => item.handle !== host.handle && item.handle !== LEAD
   )
-  if (others.length === 0) return []
+  const plan = agents.find(
+    (agent) => agent.id.toLowerCase() === 'plan' && !onRoster(chat, agent.id)
+  )
+  const mode = plan ? modeOption(plan, candidates) : undefined
+  if (others.length === 0 && !mode) return []
   const lead = speakAsOption(host, candidates, LEAD)
-  return [lead, ...others.map((item) => speakAsOption(item, candidates))]
+  return [lead, ...(mode ? [mode] : []), ...others.map((item) => speakAsOption(item, candidates))]
 }
 
 

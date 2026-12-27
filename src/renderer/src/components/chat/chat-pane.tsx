@@ -34,6 +34,7 @@ function ChatBody({
   bots,
   agents,
   sessionBotID,
+  sessionAgent,
   anchor,
   onNewSession
 }: {
@@ -46,6 +47,7 @@ function ChatBody({
   bots: Bot[]
   agents: AgentOption[]
   sessionBotID?: string
+  sessionAgent?: string
   anchor: TurnAnchorTarget | null
   onNewSession: () => void
 }): React.JSX.Element {
@@ -93,6 +95,7 @@ function ChatBody({
       bots={bots}
       agents={agents}
       sessionBotID={sessionBotID}
+      sessionAgent={sessionAgent}
       anchor={anchor}
     />
   )
@@ -150,6 +153,7 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
           bots={bots}
           agents={agents}
           sessionBotID={session?.botID}
+          sessionAgent={session?.agent}
           anchor={anchor.target}
           onNewSession={() => setNewSessionOpen(true)}
         />

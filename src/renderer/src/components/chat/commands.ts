@@ -71,3 +71,9 @@ export function parseCommand(value: string): { name: string; args: string } | nu
   if (!match) return null
   return { name: match[1].toLowerCase(), args: (match[2] ?? '').trim() }
 }
+
+/** True when the whole composer text is exactly `/name` with no arguments. */
+export function isExactCommand(value: string, name: string): boolean {
+  const command = parseCommand(value)
+  return command?.name === name && command.args === ''
+}

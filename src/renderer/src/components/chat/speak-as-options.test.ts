@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Chat } from '../../../../shared/chat-types'
-import type { ChatTurn } from '../../../../shared/types'
+import type { AgentOption, ChatTurn } from '../../../../shared/types'
 import type { ChatCandidate } from '@/components/shell/chat-candidates'
-import { LEAD, lastTurnAgent, speakAsOptions } from './speak-as-options'
+import { LEAD, lastTurnAgent, MODE_PREFIX, speakAsOptions } from './speak-as-options'
 
 const chat: Chat = {
   id: 'chat_1',
@@ -80,6 +80,33 @@ describe('speak as options', () => {
     expect(lead).toMatchObject({ name: 'Ada', color: '#71717a' })
     expect(lead.src).toBeUndefined()
     expect(lead.badge).toBeUndefined()
+  })
+
+  it('offers Plan mode from the workspace catalogue even without another participant', () => {
+    const solo: Chat = { ...chat, participants: [chat.participants[0]] }
+    const rosterChat: Chat = { ...chat, participants: chat.participants.slice(0, 2) }
+    const plan: AgentOption = { id: 'plan', name: 'Plan', mode: 'primary' }
+    const options = speakAsOptions(rosterChat, [ada, candidate], [plan])
+    expect(options.map((option) => option.value)).toEqual([LEAD, `${MODE_PREFIX}plan`, 'grace'])
+    expect(options[1]).toMatchObject({
+      name: 'Plan',
+      handle: 'plan',
+      badge: 'OC',
+      agentID: 'plan'
+    })
+    expect(speakAsOptions(solo, [ada, candidate], [plan]).map((option) => option.value)).toEqual([
+      LEAD,
+      `${MODE_PREFIX}plan`
+    ])
+  })
+
+  it('does not repeat Plan mode when the roster already has the OpenCode Plan agent', () => {
+    const plan: AgentOption = { id: 'plan', name: 'Plan', mode: 'primary' }
+    expect(speakAsOptions(chat, [ada, candidate], [plan]).map((option) => option.value)).toEqual([
+      LEAD,
+      'grace',
+      'plan'
+    ])
   })
 })
 

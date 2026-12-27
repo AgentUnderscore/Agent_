@@ -43,13 +43,13 @@ export function StatusMark({
   }
   if (running) {
     return (
-      <span role="status" className="inline-flex shrink-0 items-center gap-1.5">
+      <span role="status" className="inline-flex min-w-0 items-center gap-1.5">
         <LoaderCircleIcon
           aria-hidden
-          className="size-3.5 animate-spin text-primary motion-reduce:animate-none"
+          className="size-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
         />
         {text ? (
-          <MetaText>{text}</MetaText>
+          <MetaText className="truncate">{text}</MetaText>
         ) : (
           <span className="sr-only">{label('sessions.running')}</span>
         )}

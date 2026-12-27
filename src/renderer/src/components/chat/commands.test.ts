@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { isComposerCommand, matchCommands, parseCommand, SLASH_COMMANDS } from './commands'
+import {
+  isComposerCommand,
+  isExactCommand,
+  matchCommands,
+  parseCommand,
+  SLASH_COMMANDS
+} from './commands'
 
 describe('slash commands', () => {
   it('parses a leading command and its arguments', () => {
@@ -24,6 +30,14 @@ describe('slash commands', () => {
       SLASH_COMMANDS.map((command) => command.name)
     )
     expect(matchCommands('zzz')).toEqual([])
+  })
+
+  it('recognises a command typed in full with no arguments', () => {
+    expect(isExactCommand('/plan', 'plan')).toBe(true)
+    expect(isExactCommand('  /PLAN  ', 'plan')).toBe(true)
+    expect(isExactCommand('/plan design it', 'plan')).toBe(false)
+    expect(isExactCommand('/pl', 'plan')).toBe(false)
+    expect(isExactCommand('hello /plan', 'plan')).toBe(false)
   })
 
   it('separates commands the composer runs from tell', () => {

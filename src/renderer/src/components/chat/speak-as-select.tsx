@@ -16,6 +16,7 @@ import { LEAD, type SpeakAsOption } from './speak-as-options'
 
 /** What the control says: who answers next, spelled out in full. */
 function choiceText(option: SpeakAsOption): string {
+  if (option.agentID) return label('chat.replyAgent.mode', { name: option.name })
   return option.value === LEAD
     ? label('chat.replyAgent.lead', { name: option.name })
     : label('chat.replyAgent.next', { name: option.name })
@@ -83,7 +84,12 @@ function OptionRow({ option }: { option: SpeakAsOption }): React.JSX.Element {
         <MetaText className="truncate">
           {lead
             ? label('chat.replyAgent.leadDetail', { handle: option.handle })
-            : `@${option.handle}`}
+            : option.agentID
+              ? label('chat.replyAgent.modeDetail', {
+                  name: option.name,
+                  handle: option.handle
+                })
+              : `@${option.handle}`}
         </MetaText>
       </span>
     </DropdownMenuRadioItem>

@@ -17,6 +17,26 @@ export function awaitingReply(turns: ChatTurn[]): boolean {
   return last === undefined || last.role === 'user'
 }
 
+/** The text parts of one turn, joined into one line. */
+function turnText(turn: ChatTurn): string {
+  return turn.parts
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** The latest human request as one trimmed line, capped for a status row. */
+export function latestRequest(turns: ChatTurn[], limit = 90): string | undefined {
+  for (const turn of [...turns].reverse()) {
+    if (turn.role !== 'user') continue
+    const text = turnText(turn)
+    if (text) return text.length > limit ? `${text.slice(0, limit - 1)}…` : text
+  }
+  return undefined
+}
+
 /** The identity two consecutive assistant turns must share to keep one bubble. */
 function speakerKey(speaker: TurnSpeaker | undefined): string | undefined {
   return speaker?.key

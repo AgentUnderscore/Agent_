@@ -5,6 +5,7 @@ import { chatCandidates } from '@/components/shell/chat-candidates'
 import { useActiveSession } from '@/hooks/use-active-session'
 import { useAppStore } from '@/stores/app-store'
 import { useChatStore } from '@/stores/chat-store'
+import { switchSessionAgent } from './agent-switch'
 import type { Submission } from './session-candidates'
 import { LEAD, lastTurnAgent, speakAsOptions, type SpeakAsOption } from './speak-as-options'
 import { serialise, sessionQueues } from './send-queue'
@@ -25,6 +26,9 @@ export interface SpeakAs {
   /** Refuse a submission that leaves this session while a specialist is picked. */
   blocks(kind: Submission['kind']): boolean
 }
+
+/** Stable empty catalogue so the store selector never returns a fresh array. */
+const NO_AGENTS: never[] = []
 
 /** A pick belongs to the session it was made in. */
 interface SpeakAsPick {
@@ -111,6 +115,55 @@ function speakWork(input: SpeakSend & { chosen: SpeakAsOption }): () => Promise<
     })
 }
 
+/** Apply one selector choice: a one-shot specialist, a session mode, or the lead. */
+function applyChoice(input: {
+  option: SpeakAsOption | undefined
+  session: { id: string; agent?: string } | undefined
+  running: boolean
+  pick: (choice: SpeakAsPick | null) => void
+  notify: (text: string) => void
+}): void {
+  const { option, session, running, pick, notify } = input
+  if (!option || !session) {
+    pick(null)
+    return
+  }
+  if (option.agentID) {
+    pick(null)
+    if (!running) void switchSessionAgent(session.id, option.agentID)
+    return
+  }
+  if (option.value === LEAD) {
+    pick(null)
+    // Plan is a mode the session stays in until switched back to Build.
+    if (!running && session.agent?.toLowerCase() === 'plan') {
+      void switchSessionAgent(session.id, 'build')
+    }
+    return
+  }
+  pick({ sessionID: session.id, option })
+  notify(label('chat.replyAgent.notice', { name: option.name }))
+}
+
+/** The session-mode choice matching the agent the session is on, if any. */
+function activeMode(options: SpeakAsOption[], agent?: string): SpeakAsOption | undefined {
+  const needle = (agent ?? '').toLowerCase()
+  return options.find((option) => option.agentID?.toLowerCase() === needle)
+}
+
+/** Refuse a command or cross-session submission while a one-shot pick waits. */
+function blocksSpecial(
+  chosen: SpeakAsOption | null,
+  kind: Submission['kind'],
+  clear: () => void,
+  fail: (message: string) => void
+): boolean {
+  if (!chosen || kind === 'message') return false
+  clear()
+  fail(label('chat.replyAgent.specialSubmission'))
+  return true
+}
+
 /** Ephemeral "who answers next" state, reset by every send and every switch. */
 export function useSpeakAs(): SpeakAs {
   const session = useActiveSession()
@@ -125,6 +178,9 @@ export function useSpeakAs(): SpeakAs {
   const [pick, setPick] = useState<SpeakAsPick | null>(null)
   const bots = useAppStore((state) => state.bots)
   const agents = useAppStore((state) => state.agents)
+  const sessionAgents = useAppStore((state) =>
+    state.activeSessionID ? (state.sessionAgents[state.activeSessionID] ?? NO_AGENTS) : NO_AGENTS
+  )
   // The last assistant turn's agent is the only fallback that is a real runtime
   // id: a participant's handle or the chat's bot id proves nothing about what
   // OpenCode actually runs, and restoring to either would be a silent no-op.
@@ -132,26 +188,30 @@ export function useSpeakAs(): SpeakAs {
     lastTurnAgent(state.activeSessionID ? state.turns[state.activeSessionID] : undefined)
   )
   const lead = session?.agent || fallback
-  const options = speakAsOptions(chat, chatCandidates(bots, agents, true))
+  const options = speakAsOptions(
+    chat,
+    chatCandidates(bots, agents, true),
+    sessionAgents.length > 0 ? sessionAgents : agents
+  )
   const values = options.map((option) => option.value)
   const picked = pick && pick.sessionID === session?.id ? pick.option : null
   // A pick whose agent left the roster is not usable; the lead stands in for it.
   const chosen = picked && values.includes(picked.value) ? picked : null
   const gone = picked && !values.includes(picked.value) ? picked : null
+  const mode = activeMode(options, session?.agent)
 
   useEffect(() => {
     if (gone) notify(label('chat.replyAgent.unavailable', { name: gone.name }))
   }, [gone, notify])
 
-  const choose = (next: string): void => {
-    const option = options.find((item) => item.value === next)
-    if (!option || option.value === LEAD || !session) {
-      setPick(null)
-      return
-    }
-    setPick({ sessionID: session.id, option })
-    notify(label('chat.replyAgent.notice', { name: option.name }))
-  }
+  const choose = (next: string): void =>
+    applyChoice({
+      option: options.find((item) => item.value === next),
+      session,
+      running,
+      pick: setPick,
+      notify
+    })
 
   const speak = (text: string, files?: PromptFile[]): Promise<void> => {
     // A follow-up queues behind the running turn and stays on the lead; a
@@ -171,16 +231,12 @@ export function useSpeakAs(): SpeakAs {
     return serialise(sessionQueues, sessionID, work).finally(() => setPick(null))
   }
 
-  const blocks = (kind: Submission['kind']): boolean => {
-    if (!chosen || kind === 'message') return false
-    setPick(null)
-    fail(label('chat.replyAgent.specialSubmission'))
-    return true
-  }
+  const blocks = (kind: Submission['kind']): boolean =>
+    blocksSpecial(chosen, kind, () => setPick(null), fail)
 
   return {
     options,
-    value: chosen ? chosen.value : LEAD,
+    value: chosen ? chosen.value : (mode?.value ?? LEAD),
     disabled: running,
     leadKnown: Boolean(lead),
     choose,

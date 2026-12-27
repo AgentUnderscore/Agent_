@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 547 files, 1447 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 547 files, 1450 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -387,7 +387,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (806)
+## Types (809)
 
 | File | Export | When to use |
 |---|---|---|
@@ -573,6 +573,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/commands.ts` | `isComposerCommand` | True when the composer, not the model, executes the command. |
 | `renderer/src/components/chat/commands.ts` | `matchCommands` | Commands whose name starts with the query, in list order. |
 | `renderer/src/components/chat/commands.ts` | `parseCommand` | Split a leading `/name args` into its parts, or null for ordinary text. |
+| `renderer/src/components/chat/commands.ts` | `isExactCommand` | True when the whole composer text is exactly `/name` with no arguments. |
 | `renderer/src/components/chat/commands.ts` | `SLASH_COMMANDS` | Commands the composer knows. Add one here; the menu and parser follow. |
 | `renderer/src/components/chat/commands.ts` | `ComposerCommand` *(type)* | Commands the composer runs itself. |
 | `renderer/src/components/chat/commands.ts` | `SlashCommand` *(type)* | One slash command the composer offers. |
@@ -616,9 +617,10 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/session-handoff.ts` | `HandoffPlan` *(type)* | A checked handoff: the project, the goal and who will work on it. |
 | `renderer/src/components/chat/session-handoff.ts` | `HandoffDecision` *(type)* | Either a plan to carry out, or the reason nothing was created. |
 | `renderer/src/components/chat/speak-as-options.ts` | `chatHost` | The chat's host: the app agent that owns the session. |
-| `renderer/src/components/chat/speak-as-options.ts` | `speakAsOptions` | The choices the selector offers, lead first, in roster order. Empty when the |
+| `renderer/src/components/chat/speak-as-options.ts` | `speakAsOptions` | The choices the selector offers: the lead, then OpenCode's Plan mode when the |
 | `renderer/src/components/chat/speak-as-options.ts` | `LEAD` | The option that leaves the session on the agent it already has. |
-| `renderer/src/components/chat/speak-as-options.ts` | `SpeakAsOption` *(type)* | One agent the next message can be answered by. |
+| `renderer/src/components/chat/speak-as-options.ts` | `MODE_PREFIX` | The value prefix for a persistent OpenCode session mode such as Plan. |
+| `renderer/src/components/chat/speak-as-options.ts` | `SpeakAsOption` *(type)* | One agent the next message can be answered by, or a session mode to switch to. |
 | `renderer/src/components/chat/split-images.ts` | `splitMarkdownImages` | When to use: split a reply so its images bypass the markdown renderer. |
 | `renderer/src/components/chat/split-images.ts` | `groupMarkdownImages` | When to use: turn a reply's segments into what it renders, so several examples |
 | `renderer/src/components/chat/split-images.ts` | `MarkdownSegment` *(type)* | One piece of a reply: prose for the markdown renderer, or an image. |
@@ -635,6 +637,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/tool-run.ts` | `toolRunSummary` | Counts per tool name in first-seen order, e.g. "shell ×2, read". |
 | `renderer/src/components/chat/tool-run.ts` | `PartGroup` *(type)* | One rendered item: a single part, or a run of tool calls folded into a drawer. |
 | `renderer/src/components/chat/turn-groups.ts` | `awaitingReply` | Whether the transcript ends on the user's message, so a reply is still owed. |
+| `renderer/src/components/chat/turn-groups.ts` | `latestRequest` | The latest human request as one trimmed line, capped for a status row. |
 | `renderer/src/components/chat/turn-groups.ts` | `groupTurns` | When to use: render a transcript as bubbles instead of one bubble per turn. |
 | `renderer/src/components/chat/turn-groups.ts` | `TurnGroup` *(type)* | The turns one chat bubble shows. |
 | `renderer/src/components/chat/turn-speaker.ts` | `turnSpeaker` | Resolve who is speaking from the OpenCode agent a turn records, then the host. |

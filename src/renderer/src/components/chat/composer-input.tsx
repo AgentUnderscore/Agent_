@@ -11,16 +11,39 @@ import { useAppStore } from '@/stores/app-store'
 import { draftText, useDraftStore, type DraftAttachment } from '@/stores/draft-store'
 import { toPromptFiles } from './attachments'
 import { ComposerAttachments } from './composer-attachments'
-import { SLASH_COMMANDS } from './commands'
+import { isExactCommand, SLASH_COMMANDS } from './commands'
 import { MentionMenu } from './mention-menu'
 import { resolveSubmission, type SessionCandidate, type Submission } from './session-candidates'
 import { SpeakAsSelect } from './speak-as-select'
 import { useAttachmentReader, useFileDrop, type DropHandlers } from './use-attachments'
-import { useMentions, type Mentions } from './use-mentions'
+import { useMentions, type Completion, type Mentions } from './use-mentions'
 import type { SpeakAs } from './use-speak-as'
 
 const EMPTY_ATTACHMENTS: DraftAttachment[] = []
 const MENTION_LIST_ID = 'mention-list'
+
+/** A command typed in full runs on pick instead of re-inserting the same text. */
+function pickCompletion(
+  item: Completion,
+  mentions: Mentions,
+  submit: (text?: string) => void,
+  focus: () => void
+): void {
+  if (item.kind === 'command' && isExactCommand(mentions.text, item.command.name)) {
+    submit(`/${item.command.name}`)
+    return
+  }
+  mentions.pick(item)
+  focus()
+}
+
+/** The active menu row's command name when the text is exactly that command. */
+function activeExactCommand(mentions: Mentions): string | null {
+  const item = mentions.items[mentions.active]
+  return item?.kind === 'command' && isExactCommand(mentions.text, item.command.name)
+    ? item.command.name
+    : null
+}
 
 /**
  * Composer text seeded from the session's draft and written back on every edit.
@@ -233,6 +256,16 @@ function ComposerRow({
         }}
         onBlur={mentions.dismiss}
         onKeyDown={(event) => {
+          if (
+            event.key === 'Enter' &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing &&
+            activeExactCommand(mentions)
+          ) {
+            event.preventDefault()
+            onEnter()
+            return
+          }
           if (mentions.keyDown(event)) return
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault()
@@ -278,7 +311,7 @@ interface ComposerState {
   dragging: boolean
   dropHandlers: DropHandlers
   mentions: Mentions
-  submit: () => void
+  submit: (text?: string) => void
   remove: (id: string) => void
   canSend: boolean
 }
@@ -327,9 +360,9 @@ function useComposerState({
     }
   }, [mentions.caret])
 
-  const submit = (): void => {
+  const submit = (text = mentions.text): void => {
     const accepted = submitInput({
-      text: mentions.text,
+      text,
       files: toPromptFiles(attachments),
       blocked: disabled || reading > 0,
       quote,
@@ -413,10 +446,9 @@ export function ComposerInput({
           id={MENTION_LIST_ID}
           items={mentions.items}
           active={mentions.active}
-          onPick={(item) => {
-            mentions.pick(item)
-            textarea.current?.focus()
-          }}
+          onPick={(item) =>
+            pickCompletion(item, mentions, submit, () => textarea.current?.focus())
+          }
         />
       ) : null}
 
