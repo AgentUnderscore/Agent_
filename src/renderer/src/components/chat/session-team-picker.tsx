@@ -5,7 +5,7 @@ import { TEAM_PRESETS, type TeamPreset } from '../../../../shared/team-presets'
 import type { Team } from '../../../../shared/team-types'
 import { MetaText, Row } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { SelectField, type SelectOption } from '@/components/shell/select-field'
+import { SelectField, type SelectOption } from '@/components/common/select-field'
 import { presetDisplayName } from '@/components/teams/team-preset-helpers'
 import { useActiveRun, useActiveSession } from '@/hooks/use-active-session'
 import { useAppStore } from '@/stores/app-store'
@@ -234,13 +234,13 @@ function TeamPickerRow({
     <Row wrap className="min-w-0">
       <MetaText>{label('chat.team.picker')}</MetaText>
       <SelectField
-        label={label('chat.team.choose')}
+        ariaLabel={label('chat.team.choose')}
         value=""
         placeholder={currentText}
         title={title}
         describedBy={FEEDBACK_ID}
         disabled={disabled}
-        maxWidth="min-w-0 flex-1 max-w-80"
+        className="min-w-0 flex-1 max-w-80"
         options={options}
         onChange={onChange}
       />

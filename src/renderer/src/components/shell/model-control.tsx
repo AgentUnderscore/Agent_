@@ -1,31 +1,12 @@
 import { label } from '../../../../shared/labels'
 import type { ModelRef } from '../../../../shared/types'
 import { cn } from 'cn'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { SelectField } from '@/components/common/select-field'
 import { useAppStore } from '@/stores/app-store'
 
 /** The stable key for one model. */
 function keyOf(model: { providerID: string; id: string }): string {
   return `${model.providerID}/${model.id}`
-}
-
-/** Models grouped by provider, in catalog order. */
-function groupedModels<T extends { providerID: string }>(models: T[]): Array<[string, T[]]> {
-  const groups = new Map<string, T[]>()
-  for (const model of models) {
-    const list = groups.get(model.providerID) ?? []
-    list.push(model)
-    groups.set(model.providerID, list)
-  }
-  return [...groups]
 }
 
 /** The reasoning variants the selected model offers, empty when it has none. */
@@ -52,40 +33,27 @@ export function ModelSelect({
   onChange: (model: ModelRef) => void
 }): React.JSX.Element {
   const models = useAppStore((state) => state.models)
+  const options = models.map((model) => ({
+    value: keyOf(model),
+    label: model.name,
+    group: model.providerID
+  }))
 
   return (
-    <Select
-      value={value ? keyOf(value) : null}
+    <SelectField
+      searchable
+      ariaLabel={ariaLabel ?? label('chat.model')}
+      value={value ? keyOf(value) : ''}
+      options={options}
       disabled={disabled || models.length === 0}
-      onValueChange={(next) => {
+      placeholder={label('chat.default')}
+      align="start"
+      className={cn('w-48 max-w-full text-xs', className)}
+      onChange={(next) => {
         const model = models.find((item) => keyOf(item) === next)
         if (model) onChange({ providerID: model.providerID, id: model.id })
       }}
-    >
-      <SelectTrigger
-        size="sm"
-        aria-label={ariaLabel ?? label('chat.model')}
-        className={cn('w-48 text-xs', className)}
-      >
-        <SelectValue placeholder={label('chat.default')}>
-          {(key: string | null) =>
-            models.find((model) => keyOf(model) === key)?.name ?? label('chat.default')
-          }
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent align="start" alignItemWithTrigger={false}>
-        {groupedModels(models).map(([provider, items]) => (
-          <SelectGroup key={provider}>
-            <SelectLabel>{provider}</SelectLabel>
-            {items.map((model) => (
-              <SelectItem key={keyOf(model)} value={keyOf(model)}>
-                {model.name}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   )
 }
 
@@ -109,37 +77,27 @@ export function ReasoningSelect({
   const models = useAppStore((state) => state.models)
   const variants = variantsOf(value, models)
   if (!value || variants.length === 0) return null
+  const options = [
+    { value: 'default', label: label('chat.default') },
+    ...variants.map((variant) => ({ value: variant, label: variant }))
+  ]
 
   return (
-    <Select
+    <SelectField
+      ariaLabel={ariaLabel ?? label('chat.reasoning')}
       value={value.variant ?? 'default'}
+      options={options}
       disabled={disabled}
-      onValueChange={(next) =>
+      align="start"
+      className={cn('w-24 text-xs capitalize', className)}
+      onChange={(next) =>
         onChange({
           providerID: value.providerID,
           id: value.id,
-          variant: next && next !== 'default' ? next : undefined
+          variant: next !== 'default' ? next : undefined
         })
       }
-    >
-      <SelectTrigger
-        size="sm"
-        aria-label={ariaLabel ?? label('chat.reasoning')}
-        className={cn('w-24 text-xs capitalize', className)}
-      >
-        <SelectValue>
-          {(key: string | null) => (key && key !== 'default' ? key : label('chat.default'))}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent align="start" alignItemWithTrigger={false}>
-        <SelectItem value="default">{label('chat.default')}</SelectItem>
-        {variants.map((variant) => (
-          <SelectItem key={variant} value={variant}>
-            {variant}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   )
 }
 

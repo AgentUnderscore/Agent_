@@ -60,6 +60,7 @@
   "gates": {
     "extra": [
       { "name": "ui-contract", "script": "scripts/checks/check-ui-contract.mjs" },
+      { "name": "select-primitive", "script": "scripts/checks/check-select-primitive.mjs" },
       { "name": "class-families", "script": "scripts/checks/check-class-families.mjs" },
       { "name": "doc-hygiene", "script": "scripts/checks/check-doc-hygiene.mjs" },
       { "name": "surfaces-sync", "script": "scripts/anti-slop/check-surfaces.mjs", "args": ["--check"] },

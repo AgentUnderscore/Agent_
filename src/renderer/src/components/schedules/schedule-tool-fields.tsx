@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { label } from '../../../../shared/labels'
 import { SEED_CATEGORIES } from '../../../../shared/tool-categories'
 import type { ToolSummary } from '../../../../shared/tool-types'
-import { EnumSelect, HintText, LabeledField, MetaText, Row, Stack } from '@/components/common'
+import { SelectField, HintText, LabeledField, MetaText, Row, Stack } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -77,7 +77,7 @@ function ToolPicker({
         />
       </LabeledField>
       <LabeledField label={label('schedules.form.toolCategory')}>
-        <EnumSelect
+        <SelectField
           value={category}
           options={CATEGORY_OPTIONS}
           ariaLabel={label('schedules.form.toolCategory')}
@@ -86,7 +86,7 @@ function ToolPicker({
         />
       </LabeledField>
       <LabeledField label={label('schedules.form.tool')}>
-        <EnumSelect
+        <SelectField
           id="schedule-tool-select"
           value={options.some((option) => option.value === toolID) ? toolID : ''}
           options={options}

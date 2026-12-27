@@ -3,7 +3,7 @@ import type { Project } from '../../../../shared/project-types'
 import type { ReportMode, ScheduleRunKind } from '../../../../shared/schedule-types'
 import type { Bot } from '../../../../shared/types'
 import {
-  EnumSelect,
+  SelectField,
   HintText,
   LabeledField,
   MetaText,
@@ -62,7 +62,7 @@ function RunKindField({
 }): React.JSX.Element {
   return (
     <LabeledField label={label('schedules.form.runKind')}>
-      <EnumSelect
+      <SelectField
         value={value}
         options={RUN_KIND_OPTIONS}
         ariaLabel={label('schedules.form.runKind')}
@@ -90,7 +90,7 @@ function AgentField({
   const agentUnavailable = botID !== '' && !bots.some((bot) => bot.id === botID)
   return (
     <LabeledField label={label('schedules.form.agent')}>
-      <EnumSelect
+      <SelectField
         value={bots.some((bot) => bot.id === botID) ? botID : ''}
         options={bots.map((bot) => ({ value: bot.id, label: bot.name }))}
         ariaLabel={label('schedules.form.chooseAgent')}
@@ -118,7 +118,7 @@ function ProjectField({
   const unavailable = projectID !== '' && !projects.some((project) => project.id === projectID)
   return (
     <LabeledField label={label('schedules.form.project')}>
-      <EnumSelect
+      <SelectField
         value={projectID}
         options={[
           { value: '', label: label('schedules.form.standalone') },
@@ -156,7 +156,7 @@ function ReportField({
     reportSessionID !== '' && !sessions.some((session) => session.id === reportSessionID)
   return (
     <LabeledField label={label('schedules.form.report')}>
-      <EnumSelect
+      <SelectField
         value={reportSessionID}
         options={[
           { value: '', label: label('schedules.form.reportOwn') },
@@ -175,7 +175,7 @@ function ReportField({
       </div>
       {reportSessionID !== '' ? (
         <>
-          <EnumSelect
+          <SelectField
             value={reportMode}
             options={REPORT_MODE_OPTIONS}
             ariaLabel={label('schedules.form.reportMode')}
@@ -193,7 +193,7 @@ function ReportField({
 }
 
 /** A labelled select with its hint line, shared by the simple form fields. */
-function SelectField({
+function SimpleSelectField({
   label: fieldLabel,
   hint,
   hintID,
@@ -212,7 +212,7 @@ function SelectField({
 }): React.JSX.Element {
   return (
     <LabeledField label={fieldLabel}>
-      <EnumSelect
+      <SelectField
         value={value}
         options={options}
         ariaLabel={ariaLabel}
@@ -236,7 +236,7 @@ function RotationField({
   onChange: (value: string) => void
 }): React.JSX.Element {
   return (
-    <SelectField
+    <SimpleSelectField
       label={label('schedules.form.rotation')}
       hint={label('schedules.form.rotationHint')}
       hintID="schedule-rotation-hint"
@@ -282,7 +282,7 @@ function RetentionField({
   onChange: (value: string) => void
 }): React.JSX.Element {
   return (
-    <SelectField
+    <SimpleSelectField
       label={label('schedules.form.retention')}
       hint={label('schedules.form.retentionHint')}
       hintID="schedule-retention-hint"

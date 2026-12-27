@@ -5,7 +5,7 @@ import { CreateDialog, HintText, Stack } from '@/components/common'
 import { useAppStore } from '@/stores/app-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useProjectStore } from '@/stores/project-store'
-import { SelectField } from './select-field'
+import { SelectField } from '@/components/common/select-field'
 
 function MoveTargets({
   projects,
@@ -26,9 +26,9 @@ function MoveTargets({
   return (
     <>
       <SelectField
-        label={label('sessions.move.project')}
+        ariaLabel={label('sessions.move.project')}
         value={projectID}
-        maxWidth="max-w-full"
+        className="max-w-full"
         options={[
           { value: 'none', label: label('sessions.move.project') },
           ...projects.map((item) => ({ value: item.id, label: item.name }))
@@ -37,9 +37,9 @@ function MoveTargets({
       />
       {projectTeams.length > 0 ? (
         <SelectField
-          label={label('sessions.move.team')}
+          ariaLabel={label('sessions.move.team')}
           value={teamID}
-          maxWidth="max-w-full"
+          className="max-w-full"
           options={[
             { value: 'none', label: label('sessions.move.team') },
             ...projectTeams.map((team) => ({ value: team.id, label: team.name }))
@@ -71,9 +71,9 @@ function AgentStep({
         })}
       </HintText>
       <SelectField
-        label={label('sessions.move.addAgent')}
+        ariaLabel={label('sessions.move.addAgent')}
         value={agentID}
-        maxWidth="max-w-full"
+        className="max-w-full"
         options={[
           { value: 'none', label: label('sessions.move.addAgentNone') },
           ...bots.map((bot) => ({ value: bot.id, label: bot.name }))

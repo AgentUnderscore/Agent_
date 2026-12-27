@@ -1,8 +1,7 @@
 import { label } from '../../../../shared/labels'
 import type { Bot } from '../../../../shared/types'
 import { DEFAULT_ROLE_ID } from '../../../../shared/roles'
-import { EnumSelect, HintText, LabeledField, Stack, Title } from '@/components/common'
-import { modelSelectOptions } from '@/lib/model-options'
+import { SelectField, HintText, LabeledField, Stack, Title } from '@/components/common'
 import { useAppStore } from '@/stores/app-store'
 import { useAgentSettingsStore } from '@/stores/agent-settings-store'
 import type { BotProfilePatch } from '@/stores/app-state'
@@ -13,9 +12,7 @@ import { ModelSlot } from './model-slot'
 /** Role, model slots, definition, and extra skills for one agent. */
 export function AgentSetup({ bot }: { bot: Bot }): React.JSX.Element {
   const updateBot = useAppStore((state) => state.updateBot)
-  const models = useAppStore((state) => state.models)
   const roles = useAgentSettingsStore((state) => state.roles)
-  const options = modelSelectOptions(models)
   const profile = bot.profile ?? { roleID: DEFAULT_ROLE_ID, skillIDs: [] }
 
   const setProfile = (patch: BotProfilePatch): void => {
@@ -36,7 +33,7 @@ export function AgentSetup({ bot }: { bot: Bot }): React.JSX.Element {
       </Title>
       <Stack className="gap-4">
         <LabeledField label={label('agents.role')}>
-          <EnumSelect
+          <SelectField
             value={profile.roleID}
             options={roles.map((role) => ({ value: role.id, label: role.name }))}
             ariaLabel={label('agents.role')}
@@ -50,13 +47,11 @@ export function AgentSetup({ bot }: { bot: Bot }): React.JSX.Element {
           <ModelSlot
             name={label('agents.freeModel')}
             model={profile.freeModel}
-            options={options}
             onChange={(model) => setProfile({ freeModel: model })}
           />
           <ModelSlot
             name={label('agents.paidModel')}
             model={profile.paidModel}
-            options={options}
             onChange={(model) => setProfile({ paidModel: model })}
           />
         </div>

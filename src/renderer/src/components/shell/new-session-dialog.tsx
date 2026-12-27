@@ -15,7 +15,7 @@ import {
 import { useAppStore } from '@/stores/app-store'
 import { ChatParticipantPicker } from './chat-participant-picker'
 import { NewSessionTeam } from './new-session-team'
-import { SelectField } from './select-field'
+import { SelectField } from '@/components/common/select-field'
 import { useNewConversation } from './use-new-conversation'
 
 function WorkspaceLocation({
@@ -86,7 +86,7 @@ function PickerRow({
     <div className="flex items-center gap-2">
       <span className="text-sm font-medium">{heading}</span>
       <SelectField
-        label={heading}
+        ariaLabel={heading}
         value={value}
         disabled={disabled}
         options={options}

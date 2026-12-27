@@ -1,7 +1,7 @@
 import { XIcon } from 'lucide-react'
 import { label } from '../../../../shared/labels'
 import { Button } from '@/components/ui/button'
-import { EnumSelect, HintText, LabeledField, Stack } from '@/components/common'
+import { SelectField, HintText, LabeledField, Stack } from '@/components/common'
 
 /** One attachable entry in a compact roster picker. */
 export interface RosterOption {
@@ -77,7 +77,7 @@ export function RosterMultiSelect({
   return (
     <Stack className="gap-2">
       <LabeledField label={heading}>
-        <EnumSelect
+        <SelectField
           value=""
           options={[
             { value: '', label: addLabel },

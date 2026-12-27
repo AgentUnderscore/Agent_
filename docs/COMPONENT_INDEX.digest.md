@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-508 modules, 1298 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+547 modules, 1447 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -10,12 +10,15 @@
 | `main/bots/registry.ts` | 2: BotRegistry, BotPatch |
 | `main/bots/workspace.ts` | 4: buildAgentsDocument, scaffoldWorkspace, upsertImagesRule, writeAgentsDocument |
 | `main/chats/adopt.ts` | 2: adoptIntoEmptyProject, AdoptDeps |
+| `main/chats/agent-names.ts` | 3: sessionAgentNames, applyAgentNames, AgentNameSources |
 | `main/chats/convert.ts` | 2: convertSession, ConvertDeps |
+| `main/chats/paid-fallback.ts` | 2: PaidFallback, PaidFallbackDeps |
 | `main/chats/participants.ts` | 1: resolveParticipants |
-| `main/chats/project-session.ts` | 4: projectTeams, resolveProjectPool, teamParticipants, requireTeam |
-| `main/chats/registry.ts` | 5: chatHandle, buildChatDocument, buildParticipantAgent, ChatRegistry, ResolvedParticipant |
+| `main/chats/project-session.ts` | 5: projectTeams, resolveProjectPool, loadProjectPool, teamParticipants, requireTeam |
+| `main/chats/registry.ts` | 6: chatHandle, buildChatDocument, buildParticipantAgent, ChatRegistry, RosterMeta, ResolvedParticipant |
 | `main/chats/runner.ts` | 1: ChatRunner |
 | `main/chats/store.ts` | 1: ChatStore |
+| `main/chats/switch-team.ts` | 2: switchTeam, SwitchTeamDeps |
 | `main/composition.ts` | 2: createServices, Services |
 | `main/computer/contained.ts` | 1: insideRoot |
 | `main/computer/provider.ts` | 4: FileCapability, OsFileApi, ComputerCapabilities, ComputerProvider |
@@ -65,20 +68,21 @@
 | `main/opencode/adapter/directory-bridge.ts` | 2: withMcpBridges, DirectoryBridge |
 | `main/opencode/adapter/events.ts` | 1: OpenCodeEvents |
 | `main/opencode/adapter/fork.ts` | 1: forkSession |
-| `main/opencode/adapter/inbox.ts` | 3: inbox, compactionPending, clearInbox |
+| `main/opencode/adapter/inbox.ts` | 5: inbox, inboxMessages, setInboxDelivery, compactionPending, clearInbox |
 | `main/opencode/adapter/index.ts` | 1: createOpenCodeAdapter |
 | `main/opencode/adapter/instructions.ts` | 1: setInstruction |
 | `main/opencode/adapter/mcp.ts` | 1: clientMcp |
 | `main/opencode/adapter/move.ts` | 1: moveSession |
 | `main/opencode/adapter/permissions.ts` | 1: OpenCodePermissions |
 | `main/opencode/adapter/ready-socket.ts` | 3: readySocket, readyWhenListed, ReadySocket |
-| `main/opencode/adapter/sessions.ts` | 2: sessionDirectory, OpenCodeSessions |
+| `main/opencode/adapter/sessions.ts` | 3: sessionDirectory, sessionInfo, OpenCodeSessions |
 | `main/opencode/adapter/wait.ts` | 1: waitSession |
 | `main/opencode/normalize/content.ts` | 2: textFromContent, imagesFromContent |
 | `main/opencode/normalize/event.ts` | 1: normalizeEvent |
+| `main/opencode/normalize/inbox.ts` | 5: toDelivery, promptFileNames, pendingContent, toPendingMessage, PendingContent |
 | `main/opencode/normalize/session.ts` | 5: toSessionSummary, toModelOption, toAgentOption, toApprovalPart, toChatTurns |
 | `main/opencode/normalize/types.ts` | 7: RawEvent, RawSessionInfo, RawToolState, RawAssistantContent, RawUserMessage, RawAssistantMessage, RawMessage |
-| `main/opencode/port.ts` | 4: CompactionState, ClientMcpHandle, CreateSessionRequest, OpenCodePort |
+| `main/opencode/port.ts` | 5: CompactionState, ClientMcpHandle, CreateSessionRequest, SessionInfo, OpenCodePort |
 | `main/opencode/supervisor.ts` | 1: OpenCodeSupervisor |
 | `main/projects/config.ts` | 6: teamInstruction, rosterInstruction, removeProjectConfig, applyManagedBlock, writeProjectConfig, writeManagedAgents |
 | `main/projects/handoff.ts` | 1: writeHandoffBrief |
@@ -108,6 +112,8 @@
 | `main/settings.ts` | 1: SettingsService |
 | `main/storage/json-store.ts` | 1: JsonStore |
 | `main/storage/sqlite.ts` | 1: openDatabase |
+| `main/teams/preset-settings.ts` | 2: setPresetTeamMode, markPresetInstalled |
+| `main/teams/presets.ts` | 3: ensurePresetTeam, installPreinstalledPresets, PresetTeamDeps |
 | `main/teams/registry.ts` | 2: TeamRegistry, TeamPatch |
 | `main/terminal/activity.ts` | 1: broadcastTerminalActivity |
 | `main/terminal/io.ts` | 1: TerminalIO |
@@ -120,15 +126,9 @@
 | `main/tools/bridge-args.ts` | 6: readString, readOptionalString, readOptionalInteger, readOptionalEnum, readOptionalObject, BridgeArgs |
 | `main/tools/bridge-format.ts` | 9: searchPayload, checkPayload, proposePayload, describePayload, runPayload, messageOf, text, fail, … (9) |
 | `main/tools/bridge-tools.ts` | 2: buildBridgeTools, BridgeToolbox |
-| `main/tools/bridge.ts` | 1: ToolboxBridge |
-| `main/tools/catalog.ts` | 3: ToolCatalog, ToolDecisionRecord, ToolDecisionInput |
-| `main/tools/check.ts` | 1: checkTool |
-| `main/tools/exec.ts` | 3: scriptInvocation, ScriptInvocation, CommandProbe |
-| `main/tools/manifest.ts` | 9: hashCode, assertToolID, assertEntry, runtimeForEntry, assertEntryRuntime, toolPaths, isToolManifest, toSummary, … (9) |
-| `main/tools/proposals.ts` | 1: ToolProposals |
 
-… and 371 more module(s) — grep the full index.
+… and 410 more module(s) — grep the full index.
 
 > Capped at 120 modules so it can be loaded into every session; the full index is the source of truth.
 
-> 32 user-facing surface(s) (+27 primitive(s)) are catalogued in [SURFACES.md](SURFACES.md) — one surface per capability; find one before adding one (`check-surfaces.mjs --find "<job>"`).
+> 32 user-facing surface(s) (+34 primitive(s)) are catalogued in [SURFACES.md](SURFACES.md) — one surface per capability; find one before adding one (`check-surfaces.mjs --find "<job>"`).

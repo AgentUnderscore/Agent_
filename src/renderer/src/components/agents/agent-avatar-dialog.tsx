@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { cn } from 'cn'
 import { label } from '../../../../shared/labels'
 import { BackgroundSwatches, LabeledField } from '@/components/common'
+import { SelectField } from '@/components/common/select-field'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -11,13 +12,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import type { AgentIconRef, Bot } from '../../../../shared/types'
 import { AGENT_ROLES, roleName } from '../../../../shared/roles'
 import { AGENT_ICON_PACKS } from '@/lib/agent-icons'
@@ -158,24 +152,15 @@ function PickerTopRow({
   return (
     <div className="flex items-end justify-between gap-4">
       <PickerSection name={label('agentAvatar.style')}>
-        <Select
+        <SelectField
           value={pack.id}
-          onValueChange={(value) => {
-            if (value) onStyleChange(value)
+          ariaLabel={label('agentAvatar.style')}
+          options={packs.map((item) => ({ value: item.id, label: item.name }))}
+          onChange={(next) => {
+            if (next) onStyleChange(next)
           }}
-          items={packs.map((item) => ({ value: item.id, label: item.name }))}
-        >
-          <SelectTrigger className="w-40" aria-label={label('agentAvatar.style')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {packs.map((item) => (
-              <SelectItem key={item.id} value={item.id}>
-                {item.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          className="w-40"
+        />
       </PickerSection>
       <PickerSection name={label('agentAvatar.preview')}>
         <AvatarPreview

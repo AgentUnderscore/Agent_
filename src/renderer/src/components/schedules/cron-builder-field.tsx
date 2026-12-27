@@ -1,6 +1,6 @@
 import { label } from '../../../../shared/labels'
 import type { LabelKey } from '../../../../shared/labels'
-import { EnumSelect, HintText, LabeledField, MetaText, Row } from '@/components/common'
+import { SelectField, HintText, LabeledField, MetaText, Row } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { summarizeCron, type CronKind, type CronShape } from './cron-builder'
@@ -282,7 +282,7 @@ export function CronBuilderField({
 }): React.JSX.Element {
   return (
     <LabeledField label={label('schedules.form.repeat')}>
-      <EnumSelect
+      <SelectField
         value={kind}
         options={KIND_OPTIONS.map((option) => ({
           value: option.value,

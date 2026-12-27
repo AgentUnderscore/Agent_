@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { label } from '../../../../shared/labels'
 import type { Project } from '../../../../shared/project-types'
-import { EnumSelect, HintText } from '@/components/common'
+import { SelectField, HintText } from '@/components/common'
 import { ConfirmDialog } from '@/components/settings/confirm-dialog'
 
 /** What to do with a project's sessions and schedules when it is deleted. */
@@ -31,7 +31,7 @@ function ChoiceRow({
       <div className="min-w-0">
         <div className="font-medium">{summary}</div>
       </div>
-      <EnumSelect
+      <SelectField
         value={value}
         ariaLabel={summary}
         options={[

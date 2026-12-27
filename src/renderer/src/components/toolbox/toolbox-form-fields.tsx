@@ -1,7 +1,7 @@
 import { label } from '../../../../shared/labels'
 import { SEED_CATEGORIES } from '../../../../shared/tool-categories'
 import type { ToolRuntime } from '../../../../shared/tool-types'
-import { EnumSelect, FieldLabel, HintText, LabeledField, Row, Stack } from '@/components/common'
+import { SelectField, FieldLabel, HintText, LabeledField, Row, Stack } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -222,7 +222,7 @@ function TaxonomyFields({
     <Group heading={label('toolbox.taxonomy')}>
       <FieldColumns>
         <FieldColumn labelText={label('toolbox.category')} field="category" error={errors.category}>
-          <EnumSelect
+          <SelectField
             id={FIELD_IDS.category}
             value={draft.category}
             options={CATEGORY_OPTIONS}
@@ -278,7 +278,7 @@ function RuntimeFields({ draft, errors, onChange }: FieldsProps): React.JSX.Elem
     <Group heading={label('toolbox.runtime')}>
       <FieldColumns>
         <LabeledField label={label('toolbox.runtime')}>
-          <EnumSelect
+          <SelectField
             value={draft.runtime}
             options={RUNTIME_OPTIONS}
             ariaLabel={label('toolbox.runtime')}
@@ -337,7 +337,7 @@ function AdvancedFields({ draft, errors, onChange }: FieldsProps): React.JSX.Ele
         onChange={(value) => onChange('inputsJson', value)}
       />
       <LabeledField label={label('toolbox.output')}>
-        <EnumSelect
+        <SelectField
           value={draft.output}
           options={OUTPUT_OPTIONS}
           ariaLabel={label('toolbox.output')}

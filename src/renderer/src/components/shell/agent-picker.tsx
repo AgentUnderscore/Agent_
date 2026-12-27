@@ -1,13 +1,6 @@
 import { label } from '../../../../shared/labels'
 import { switchSessionAgent } from '@/components/chat/agent-switch'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { SelectField } from '@/components/common/select-field'
 import { useCurrentSessionAgent, useSessionAgents } from '@/hooks/use-active-session'
 import { useAppStore } from '@/stores/app-store'
 
@@ -25,34 +18,18 @@ export function AgentPicker({
   const blocked = disabled || running
 
   return (
-    <Select
-      value={current || null}
+    <SelectField
+      ariaLabel={label('chat.agent')}
+      title={running ? label('chat.agent.busy') : undefined}
+      placeholder={label('chat.default')}
+      value={current}
+      options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
       disabled={!session || agents.length === 0 || blocked}
-      onValueChange={(next) => {
+      align="end"
+      className="w-36 text-xs"
+      onChange={(next) => {
         if (next && session && !blocked) void switchSessionAgent(session.id, next)
       }}
-    >
-      <SelectTrigger
-        size="sm"
-        aria-label={label('chat.agent')}
-        title={running ? label('chat.agent.busy') : undefined}
-        className="w-36 text-xs"
-      >
-        <SelectValue placeholder={label('chat.default')}>
-          {(key: string | null) =>
-            agents.find((agent) => agent.id === key)?.name ?? label('chat.default')
-          }
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent align="end" alignItemWithTrigger={false}>
-        <SelectGroup>
-          {agents.map((agent) => (
-            <SelectItem key={agent.id} value={agent.id}>
-              {agent.name}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    />
   )
 }

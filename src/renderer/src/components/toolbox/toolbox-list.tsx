@@ -3,7 +3,7 @@ import { label } from '../../../../shared/labels'
 import { SEED_CATEGORIES } from '../../../../shared/tool-categories'
 import type { ToolSummary } from '../../../../shared/tool-types'
 import {
-  EnumSelect,
+  SelectField,
   HintText,
   MetaText,
   Row,
@@ -175,7 +175,7 @@ function ToolboxFilters({
         clearLabel={label('toolbox.searchClear')}
       />
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <EnumSelect
+        <SelectField
           value={category}
           options={CATEGORY_FILTERS}
           ariaLabel={label('toolbox.categoryFilter')}

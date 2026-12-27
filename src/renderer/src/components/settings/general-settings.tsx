@@ -3,7 +3,6 @@ import { label } from '../../../../shared/labels'
 import { HintText, ToggleSwitch } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { ModelSlot } from '@/components/agents/model-slot'
-import { modelSelectOptions } from '@/lib/model-options'
 import { useAppStore } from '@/stores/app-store'
 import { useAgentSettingsStore } from '@/stores/agent-settings-store'
 import { SettingsRow } from './settings-row'
@@ -137,11 +136,9 @@ export function GeneralSettings(): React.JSX.Element {
   const setShowOpenCodeAgents = useAppStore((state) => state.setShowOpenCodeAgents)
   const autoPaidFallback = useAppStore((state) => state.autoPaidFallback)
   const setAutoPaidFallback = useAppStore((state) => state.setAutoPaidFallback)
-  const models = useAppStore((state) => state.models)
   const defaultFreeModel = useAgentSettingsStore((state) => state.defaultFreeModel)
   const defaultPaidModel = useAgentSettingsStore((state) => state.defaultPaidModel)
   const setAgentDefaults = useAgentSettingsStore((state) => state.setAgentDefaults)
-  const options = modelSelectOptions(models)
 
   return (
     <div className="flex flex-col gap-4">
@@ -169,14 +166,12 @@ export function GeneralSettings(): React.JSX.Element {
             <ModelSlot
               name={label('agents.freeModel')}
               model={defaultFreeModel}
-              options={options}
               clearLabel={label('settings.general.clearModel')}
               onChange={(model) => void setAgentDefaults({ freeModel: model })}
             />
             <ModelSlot
               name={label('agents.paidModel')}
               model={defaultPaidModel}
-              options={options}
               clearLabel={label('settings.general.clearModel')}
               onChange={(model) => void setAgentDefaults({ paidModel: model })}
             />

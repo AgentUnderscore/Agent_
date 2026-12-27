@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { label, type LabelKey } from '../../../../shared/labels'
 import type { PresetInstallMode } from '../../../../shared/preset-settings'
 import type { TeamPreset } from '../../../../shared/team-presets'
-import { EnumSelect, HintText, MetaText, Row, Title } from '@/components/common'
+import { SelectField, HintText, MetaText, Row, Title } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { SettingsCard } from '@/components/settings/settings-cards'
 import {
@@ -100,7 +100,7 @@ function PresetModeRow({
     <>
       <CardRow>
         <MetaText>{label('teams.preset.mode')}</MetaText>
-        <EnumSelect
+        <SelectField
           id={`preset-mode-${preset.id}`}
           value={mode}
           options={[

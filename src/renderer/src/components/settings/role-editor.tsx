@@ -3,16 +3,10 @@ import { label } from '../../../../shared/labels'
 import { AGENT_ROLES, ROLE_TOOLS, roleName, type RoleTool } from '../../../../shared/roles'
 import type { AgentRole, ToolPermission } from '../../../../shared/types'
 import { HintText, LabeledField, Stack } from '@/components/common'
+import { SelectField } from '@/components/common/select-field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { AgentAvatar } from '@/components/shell/agent-avatar'
 import { roleIcon } from './role-icon'
@@ -25,6 +19,12 @@ export type RolePatch = {
   instructions: string
   toolPolicy: Record<string, ToolPermission>
 }
+
+const PERMISSION_OPTIONS: Array<{ value: ToolPermission; label: string }> = [
+  { value: 'allow', label: label('roles.permission.allow') },
+  { value: 'ask', label: label('roles.permission.ask') },
+  { value: 'deny', label: label('roles.permission.deny') }
+]
 
 function PermissionSelect({
   tool,
@@ -41,26 +41,13 @@ function PermissionSelect({
         <div className="text-sm">{tool.name}</div>
         <HintText className="p-0">{tool.description}</HintText>
       </div>
-      <Select
+      <SelectField
         value={value}
-        onValueChange={(next) => {
-          if (next === 'allow' || next === 'ask' || next === 'deny') onChange(next)
-        }}
-        items={[
-          { value: 'allow', label: label('roles.permission.allow') },
-          { value: 'ask', label: label('roles.permission.ask') },
-          { value: 'deny', label: label('roles.permission.deny') }
-        ]}
-      >
-        <SelectTrigger size="sm" className="w-24 shrink-0" aria-label={tool.name}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="allow">{label('roles.permission.allow')}</SelectItem>
-          <SelectItem value="ask">{label('roles.permission.ask')}</SelectItem>
-          <SelectItem value="deny">{label('roles.permission.deny')}</SelectItem>
-        </SelectContent>
-      </Select>
+        ariaLabel={tool.name}
+        options={PERMISSION_OPTIONS}
+        onChange={onChange}
+        className="w-24 shrink-0"
+      />
     </div>
   )
 }
@@ -114,24 +101,15 @@ function RoleIdentity({
             src={icon.src}
             size="lg"
           />
-          <Select
+          <SelectField
             value={iconRole}
-            onValueChange={(value) => {
-              if (value) onChange({ iconRole: value })
+            ariaLabel={label('roles.icon')}
+            options={AGENT_ROLES.map((role) => ({ value: role, label: roleName(role) }))}
+            onChange={(next) => {
+              if (next) onChange({ iconRole: next })
             }}
-            items={AGENT_ROLES.map((role) => ({ value: role, label: roleName(role) }))}
-          >
-            <SelectTrigger className="w-56" aria-label={label('roles.icon')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {AGENT_ROLES.map((role) => (
-                <SelectItem key={role} value={role}>
-                  {roleName(role)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            className="w-56"
+          />
         </div>
       </LabeledField>
 

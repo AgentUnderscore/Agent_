@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { label } from '../../../../shared/labels'
 import type { McpTransport } from '../../../../shared/mcp'
 import type { AddMcpServerInput } from '../../../../shared/mcp-settings'
-import { CreateDialog, EnumSelect, HintText, LabeledField, Stack } from '@/components/common'
+import { CreateDialog, SelectField, HintText, LabeledField, Stack } from '@/components/common'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -367,7 +367,7 @@ function McpFields({ form }: { form: McpDraftState }): React.JSX.Element {
         onBlur={() => blur('name')}
       />
       <LabeledField label={label('settings.mcp.create.type')}>
-        <EnumSelect
+        <SelectField
           id={IDS.transport}
           value={draft.transport}
           options={TRANSPORT_OPTIONS}

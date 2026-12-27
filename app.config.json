@@ -405,6 +405,8 @@
     "common.save": "Save",
     "common.close": "Close",
     "common.dismiss": "Dismiss",
+    "common.searchOptions": "Search options",
+    "common.noOptions": "No matching options.",
     "settings.modules.description": "Modules are compiled into this build. Turn optional ones on or off; core modules stay on.",
     "settings.appearance.replies": "Agent replies",
     "settings.appearance.thinkingSize": "Thinking text size",

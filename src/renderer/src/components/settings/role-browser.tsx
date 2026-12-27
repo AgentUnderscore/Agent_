@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { label } from '../../../../shared/labels'
 import type { AgentRole } from '../../../../shared/types'
-import { EnumSelect, SearchField, Stack, Title } from '@/components/common'
+import { SelectField, SearchField, Stack, Title } from '@/components/common'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { AgentAvatar } from '@/components/shell/agent-avatar'
@@ -63,7 +63,7 @@ function RoleFilters({
         clearLabel={label('roles.search.clear')}
         className="min-w-48 flex-1 basis-64"
       />
-      <EnumSelect
+      <SelectField
         value={kind}
         options={[
           { value: 'all', label: label('roles.filter.all') },

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { label } from '../../../../shared/labels'
 import type { TerminalPalette } from '../../../../shared/settings'
-import { EnumSelect, useColourModeTick } from '@/components/common'
+import { SelectField, useColourModeTick } from '@/components/common'
 import { ansiSwatches } from '@/components/tools/terminal-theme'
 import { useAppStore } from '@/stores/app-store'
 import { SettingsRow } from './settings-row'
@@ -58,7 +58,7 @@ export function TerminalSettings(): React.JSX.Element {
         title={label('settings.general.terminalColours')}
         detail={label('settings.general.terminalColoursDetail')}
       >
-        <EnumSelect
+        <SelectField
           value={palette}
           size="sm"
           ariaLabel={label('settings.general.terminalColours')}

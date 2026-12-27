@@ -7,7 +7,7 @@ import type {
   ReplyTextSize,
   ReplyTextTarget
 } from '../../../../shared/reply-text-settings'
-import { EnumSelect, HintText, Stack } from '@/components/common'
+import { SelectField, HintText, Stack } from '@/components/common'
 import { useAppStore } from '@/stores/app-store'
 import { SettingsRow } from './settings-row'
 import { SettingsSection } from './settings-section'
@@ -46,7 +46,7 @@ function SizeRow({
 }): React.JSX.Element {
   return (
     <SettingsRow title={title} detail={detail}>
-      <EnumSelect
+      <SelectField
         value={value}
         size="sm"
         ariaLabel={title}
