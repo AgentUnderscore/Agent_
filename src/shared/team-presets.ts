@@ -18,6 +18,8 @@ export interface TeamPreset {
   name: string
   brief: string
   members: TeamPresetMember[]
+  /** Member key that owns planning, when the team delegates planning to one member. */
+  planner?: string
 }
 
 /** The id of the shipped development team preset. */
@@ -31,7 +33,8 @@ export const DEVELOPMENT_PRESET_ID = 'development'
 export const DEVELOPMENT_TEAM_PRESET: TeamPreset = {
   id: DEVELOPMENT_PRESET_ID,
   name: 'Development team',
-  brief: `Development team. The Builder is the lead: it implements the plan and coordinates the team. Work flows plan -> build -> UI designer -> UI builder -> UI critic -> review -> test, with documentation kept current. The Architect designs architecture, plans, roadmaps and documentation (plans/ and docs/, plus Markdown except AGENTS.md and .opencode/**). The Researcher runs sustained research missions and keeps evidence under research/. The UI Designer writes the spec, the UI Builder implements it and the UI Critic reviews it against the spec. The Reviewer checks the diff; the Tester writes and runs tests; Documentation keeps README, guides and changelog current. When called from Plan mode, return design as a report and do not edit files. Nobody commits or pushes unless the human asks.`,
+  brief: `Development team. The Builder is the lead: it implements the plan and coordinates the team. Work flows plan -> build -> UI designer -> UI builder -> UI critic -> review -> test, with documentation kept current. \`/plan <message>\` delegates planning to @architect for that turn and returns the session to the Builder lead afterwards; \`/plan\` alone switches the session to @architect, and \`/build\` returns to the Builder lead. The Architect designs architecture, plans, roadmaps and documentation (plans/ and docs/, plus Markdown except AGENTS.md and .opencode/**), returns a design as a report without editing application code. The Researcher runs sustained research missions and keeps evidence under research/. The UI Designer writes the spec, the UI Builder implements it and the UI Critic reviews it against the spec. The Reviewer checks the diff; the Tester writes and runs tests; Documentation keeps README, guides and changelog current. Nobody commits or pushes unless the human asks.`,
+  planner: 'architect',
   members: [
     {
       key: 'builder',
