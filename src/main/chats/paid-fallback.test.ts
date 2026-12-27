@@ -80,7 +80,15 @@ function harness(input: {
   settings?: Settings
   sessions?: Record<string, SessionInfo>
   projects?: PaidFallbackDeps['projects']
-}) {
+}): {
+  fallback: PaidFallback
+  updates: UpdateChatParticipantsInput[]
+  models: Array<{ sessionID: string; model: ModelRef }>
+  prompts: Array<{ sessionID: string; text: string }>
+  notices: string[]
+  changed: () => number
+  chat: () => Chat | undefined
+} {
   const updates: UpdateChatParticipantsInput[] = []
   const models: Array<{ sessionID: string; model: ModelRef }> = []
   const prompts: Array<{ sessionID: string; text: string }> = []
@@ -115,7 +123,8 @@ function harness(input: {
         participants: chat.participants.map((item) => {
           const next = byKey.get(`${item.kind}:${item.id}`)
           if (!next) return item
-          const { model: _drop, ...rest } = item
+          const rest = { ...item }
+          delete rest.model
           return next.spendMode === 'paid'
             ? { ...rest, spendMode: 'paid' as const }
             : { ...item, spendMode: next.spendMode ?? item.spendMode }
@@ -140,8 +149,6 @@ function harness(input: {
   }
 }
 
-const failure = { type: 'ProviderError', message: 'Rate limit exceeded', status: 429 }
-
 describe('PaidFallback', () => {
   const builder = bot('bot-1', 'Builder', freeA, paidP)
   const tester = bot('bot-2', 'Tester', freeA, paidP)
@@ -155,7 +162,7 @@ describe('PaidFallback', () => {
   it('switches free agents sharing the failed model, updates the session model and retries', async () => {
     const h = harness({ chat, bots: [builder, tester, reviewer] })
 
-    const recovered = await h.fallback.recover('ses_main', failure)
+    const recovered = await h.fallback.recover('ses_main')
 
     expect(recovered).toBe(true)
     expect(h.updates).toHaveLength(1)
@@ -182,7 +189,7 @@ describe('PaidFallback', () => {
       settings: settingsOf({ autoPaidFallback: false })
     })
 
-    expect(await h.fallback.recover('ses_main', failure)).toBe(false)
+    expect(await h.fallback.recover('ses_main')).toBe(false)
     expect(h.updates).toEqual([])
     expect(h.models).toEqual([])
     expect(h.prompts).toEqual([])
@@ -193,7 +200,7 @@ describe('PaidFallback', () => {
     const solo = chatOf([participant('bot-1', 'Builder', 'builder')])
     const h = harness({ chat: solo, bots: [noPaid], settings: settingsOf({ defaultPaidModel: freeA }) })
 
-    expect(await h.fallback.recover('ses_main', failure)).toBe(false)
+    expect(await h.fallback.recover('ses_main')).toBe(false)
     expect(h.updates).toEqual([])
     expect(h.models).toEqual([])
   })
@@ -207,7 +214,7 @@ describe('PaidFallback', () => {
       }
     })
 
-    expect(await h.fallback.recover('ses_main', failure)).toBe(true)
+    expect(await h.fallback.recover('ses_main')).toBe(true)
     expect(h.updates[0].participants.map((item) => [item.name, item.spendMode])).toEqual([
       ['Builder', 'free'],
       ['Tester', 'free'],
@@ -233,7 +240,7 @@ describe('PaidFallback', () => {
     })
     h.fallback.observe({ type: 'run.status', sessionID: 'ses_main', status: 'running' })
 
-    expect(await h.fallback.recover('ses_child', failure)).toBe(true)
+    expect(await h.fallback.recover('ses_child')).toBe(true)
     expect(h.prompts).toEqual([])
     expect(h.updates[0].participants.map((item) => item.spendMode)).toEqual(['paid', 'paid', 'free'])
     expect(h.models).toEqual([{ sessionID: 'ses_main', model: paidP }])
@@ -264,7 +271,7 @@ describe('PaidFallback', () => {
       }
     })
 
-    expect(await h.fallback.recover('ses_child', failure)).toBe(true)
+    expect(await h.fallback.recover('ses_child')).toBe(true)
     expect(h.updates[0].participants.map((item) => [item.name, item.spendMode])).toEqual([
       ['Builder', 'paid'],
       ['Tester', 'paid']
@@ -286,7 +293,7 @@ describe('PaidFallback', () => {
       }
     })
 
-    expect(await h.fallback.recover('ses_main', failure)).toBe(true)
+    expect(await h.fallback.recover('ses_main')).toBe(true)
     expect(h.updates[0].participants.map((item) => [item.name, item.spendMode])).toEqual([
       ['Builder', 'paid'],
       ['Tester', 'paid']
@@ -301,7 +308,7 @@ describe('PaidFallback', () => {
       }
     })
 
-    expect(await h.fallback.recover('ses_plain', failure)).toBe(true)
+    expect(await h.fallback.recover('ses_plain')).toBe(true)
     expect(h.models).toEqual([{ sessionID: 'ses_plain', model: paidP }])
     expect(h.prompts[0].sessionID).toBe('ses_plain')
     expect(h.notices[0]).toContain('Builder')
@@ -344,7 +351,7 @@ describe('PaidFallback', () => {
       }
     })
 
-    expect(await h.fallback.recover('ses_main', failure)).toBe(true)
+    expect(await h.fallback.recover('ses_main')).toBe(true)
     expect(roster.map((item) => [item.name, item.spendMode])).toEqual([
       ['Builder', 'paid'],
       ['Tester', 'paid']

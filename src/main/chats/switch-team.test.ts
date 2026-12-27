@@ -115,7 +115,13 @@ function fakeProjects(initial: Project): ProjectRegistry {
   } as unknown as ProjectRegistry
 }
 
-function recordingPort() {
+function recordingPort(): {
+  port: OpenCodePort
+  agents: string[]
+  instructions: string[]
+  moves: string[]
+  failNextMove: (error: Error) => void
+} {
   const agents: string[] = []
   const instructions: string[] = []
   const moves: string[] = []
@@ -170,7 +176,11 @@ async function startChat(input: {
   return chats.attachSession(created.id, 'ses_chat')
 }
 
-const entry = (bot: Bot) => ({ kind: 'agent' as const, id: bot.id, name: bot.name })
+const entry = (bot: Bot): { kind: 'agent'; id: string; name: string } => ({
+  kind: 'agent',
+  id: bot.id,
+  name: bot.name
+})
 
 function deps(overrides: Partial<SwitchTeamDeps> & { port: OpenCodePort }): SwitchTeamDeps {
   return {

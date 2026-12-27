@@ -3,7 +3,7 @@ import type { UpdateChatParticipantsInput } from '../../shared/chat-contracts'
 import type { Chat, ChatParticipant } from '../../shared/chat-types'
 import type { AppEvent } from '../../shared/events'
 import { label } from '../../shared/labels'
-import { isQuotaFailure, type RunFailure } from '../../shared/run-failure'
+import { isQuotaFailure } from '../../shared/run-failure'
 import type { Settings } from '../../shared/settings'
 import type { Bot, ModelRef } from '../../shared/types'
 import type { BotRegistry } from '../bots/registry'
@@ -142,7 +142,8 @@ async function markProjectPaid(
     projectID,
     project.participants.map((participant) => {
       if (!targets.has(participantKey(participant))) return participant
-      const { model: _drop, ...rest } = participant
+      const rest = { ...participant }
+      delete rest.model
       return { ...rest, spendMode: 'paid' as const }
     })
   )
@@ -170,9 +171,7 @@ export class PaidFallback {
     this.continuing.delete(event.sessionID)
     const failure = event.status === 'failed' ? event.error : undefined
     const work =
-      failure && isQuotaFailure(failure)
-        ? this.recover(event.sessionID, failure)
-        : Promise.resolve(false)
+      failure && isQuotaFailure(failure) ? this.recover(event.sessionID) : Promise.resolve(false)
     void work
       .catch((error: unknown) => console.error('[fallback] recovery failed', error))
       .finally(() => {
@@ -181,7 +180,7 @@ export class PaidFallback {
   }
 
   /** Switch the affected free models to paid and continue, when eligible. */
-  async recover(failedSessionID: string, _failure: RunFailure): Promise<boolean> {
+  async recover(failedSessionID: string): Promise<boolean> {
     const settings = await this.deps.settings.read()
     if (!settings.autoPaidFallback) return false
     const info = await this.deps.port.sessionInfo(failedSessionID)
