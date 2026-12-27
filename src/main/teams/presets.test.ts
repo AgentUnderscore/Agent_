@@ -36,6 +36,9 @@ describe('team presets', () => {
     expect(team.brief).toBe(DEVELOPMENT_TEAM_PRESET.brief)
     expect(team.brief).toContain('In Plan mode (`/plan`)')
     expect(team.brief).toContain('@architect')
+    expect(team.brief).toContain('@tester writes tests')
+    expect(team.brief).toContain('@reviewer reviews the diff')
+    expect(team.brief).toContain('@documentation updates README')
     expect(team.members).toHaveLength(9)
     expect(team.members.every((member) => member.kind === 'agent')).toBe(true)
 
