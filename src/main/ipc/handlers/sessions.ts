@@ -15,6 +15,7 @@ import { resolveModel } from '../../../shared/agent-config'
 import type { SessionSummary } from '../../../shared/types'
 import type { Services } from '../../composition'
 import { requireBot } from '../require-bot'
+import { applyAgentNames, sessionAgentNames } from '../../chats/agent-names'
 import { listSessions, sessionDirectories } from '../../sessions/owned'
 
 /** List every workspace's sessions, so the sidebar sees one entry per session. */
@@ -33,7 +34,15 @@ function registerReadHandlers(services: Services): void {
   ipcMain.handle('session:agents', async (_event, input: unknown) => {
     const { sessionID } = sessionIDSchema.parse(input)
     const directory = await services.port.sessionDirectory(sessionID)
-    return directory ? services.port.agents(directory) : []
+    if (!directory) return []
+    const [agents, names] = await Promise.all([
+      services.port.agents(directory),
+      sessionAgentNames(
+        { bots: services.registry, chats: services.chats, projects: services.projects },
+        sessionID
+      )
+    ])
+    return applyAgentNames(agents, names)
   })
 
   ipcMain.handle('session:diff', async (_event, input: unknown) => {

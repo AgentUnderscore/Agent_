@@ -91,10 +91,27 @@ function fakeTeams(teams: Team[]): TeamRegistry {
   } as unknown as TeamRegistry
 }
 
-function fakeProjects(project: Project): ProjectRegistry {
+function fakeProjects(initial: Project): ProjectRegistry {
+  let project = initial
   return {
     get: async (id: string) => (id === project.id ? project : undefined),
-    list: async () => [project]
+    list: async () => [project],
+    update: async (id: string, patch: Partial<Project>) => {
+      if (id !== project.id) throw new Error('Project not found')
+      project = {
+        ...project,
+        ...(patch.teams !== undefined
+          ? { teams: patch.teams.length ? patch.teams : undefined }
+          : {}),
+        updatedAt: Date.now()
+      }
+      return project
+    },
+    setRoster: async (id: string, participants: Project['participants']) => {
+      if (id !== project.id) throw new Error('Project not found')
+      project = { ...project, participants, updatedAt: Date.now() }
+      return project
+    }
   } as unknown as ProjectRegistry
 }
 
@@ -419,29 +436,42 @@ describe('switchTeam on a project chat', () => {
     expect(document).toContain('### Review crew')
   })
 
-  it('refuses a team that is not attached to the project', async () => {
+  it('attaches an unattached team to the project and switches to it', async () => {
     const folder = join(root, 'unattached')
     const project = await projectAt(folder, [{ id: 'team-a', name: 'Launch crew' }])
     const created = await startChat({
       entries: [entry(ada)],
       project: { id: project.id, workspace: folder, teamID: 'team-a', teamName: 'Launch crew' }
     })
-    const { port } = recordingPort()
+    const { port, instructions } = recordingPort()
     const intruder: Team = {
       id: 'team-x',
       name: 'Elsewhere',
-      brief: '',
+      brief: 'Ship elsewhere.',
       members: [{ kind: 'agent', id: grace.id, name: grace.name }],
       createdAt: 0,
       updatedAt: 0
     }
+    const projects = fakeProjects(project)
 
-    await expect(
-      switchTeam(
-        deps({ port, teams: fakeTeams([intruder]), projects: fakeProjects(project) }),
-        { sessionID: theSession(created), teamID: intruder.id }
-      )
-    ).rejects.toThrow('not attached')
+    const next = await switchTeam(
+      deps({ port, teams: fakeTeams([intruder]), projects }),
+      { sessionID: theSession(created), teamID: intruder.id }
+    )
+
+    expect(next.projectTeamID).toBe('team-x')
+    expect(next.projectTeamName).toBe('Elsewhere')
+    expect(next.participants.map((item) => item.name)).toEqual(['Grace Hopper'])
+    expect(instructions[0]).toContain('Active team: Elsewhere')
+    const stored = await projects.get(project.id)
+    expect(stored?.teams).toEqual([
+      { id: 'team-a', name: 'Launch crew' },
+      { id: 'team-x', name: 'Elsewhere' }
+    ])
+    expect(stored?.participants.map((item) => item.id)).toEqual([grace.id])
+    const document = await readFile(join(folder, 'AGENTS.md'), 'utf8')
+    expect(document).toContain('### Elsewhere')
+    expect(document).toContain('@grace-hopper')
   })
 
   it('keeps an app agent host and marks custom when the project team has none', async () => {

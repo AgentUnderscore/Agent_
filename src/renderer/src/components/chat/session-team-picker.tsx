@@ -44,12 +44,24 @@ function currentTeamText(chat: Chat | undefined): string {
 }
 
 /** Build the command options for the native select, in helper order. */
-function commandOptions(input: { teams: Team[]; presets: TeamPreset[] }): SelectOption[] {
+function commandOptions(input: {
+  teams: Team[]
+  presets: TeamPreset[]
+  unattachedIDs: string[]
+  project: boolean
+}): SelectOption[] {
   return [
-    ...input.teams.map((team) => ({ value: `team:${team.id}`, label: team.name })),
+    ...input.teams.map((team) => ({
+      value: `team:${team.id}`,
+      label: input.unattachedIDs.includes(team.id)
+        ? label('chat.team.attachOption', { name: team.name })
+        : team.name
+    })),
     ...input.presets.map((preset) => ({
       value: `preset:${preset.id}`,
-      label: label('chat.team.presetOption', { name: presetDisplayName(preset) })
+      label: label(input.project ? 'chat.team.projectPresetOption' : 'chat.team.presetOption', {
+        name: presetDisplayName(preset)
+      })
     }))
   ]
 }
@@ -74,8 +86,8 @@ function feedbackText(input: {
   }
   if (input.running) return label('chat.team.busy')
   if (input.projectMissing) return label('chat.team.projectMissing')
-  if (input.empty) return label(input.project ? 'chat.team.projectEmpty' : 'chat.team.empty')
-  return label('chat.team.switchHint')
+  if (input.empty) return label('chat.team.empty')
+  return label(input.project ? 'chat.team.projectHint' : 'chat.team.switchHint')
 }
 
 /** Revalidate a chosen command against latest stores, then switch the session. */
@@ -191,7 +203,12 @@ function useTeamCommand(input: {
     showRefresh: !pending && (projectMissing || Boolean(error?.unavailable)),
     alert: Boolean(error),
     notice: current?.notice ?? '',
-    options: commandOptions(options),
+    options: commandOptions({
+      teams: options.teams,
+      presets: options.presets,
+      unattachedIDs: options.unattachedIDs,
+      project: options.project
+    }),
     select,
     refresh
   }

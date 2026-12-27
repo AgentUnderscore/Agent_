@@ -67,7 +67,7 @@ describe('team switch options', () => {
     expect(options.teams.map((team) => team.id)).toEqual(['team-a'])
   })
 
-  it('offers a project session only the teams attached to its project', () => {
+  it('offers a project session attached teams first, then other teams and presets', () => {
     const options = teamSwitchOptions({
       teams: [teamA, teamB],
       chat: chat({ projectID: 'project-1' }),
@@ -75,7 +75,21 @@ describe('team switch options', () => {
       presets: [DEVELOPMENT_TEAM_PRESET]
     })
     expect(options.project).toBe(true)
-    expect(options.teams.map((team) => team.id)).toEqual(['team-b'])
+    expect(options.teams.map((team) => team.id)).toEqual(['team-b', 'team-a'])
+    expect(options.unattachedIDs).toEqual(['team-a'])
+    expect(options.presets.map((preset) => preset.id)).toEqual([DEVELOPMENT_TEAM_PRESET.id])
+  })
+
+  it('hides a preset installed as an unattached team, keeping the team to attach', () => {
+    const installed: Team = { ...teamA, presetID: DEVELOPMENT_TEAM_PRESET.id }
+    const options = teamSwitchOptions({
+      teams: [installed],
+      chat: chat({ projectID: 'project-1' }),
+      project: project(undefined),
+      presets: [DEVELOPMENT_TEAM_PRESET]
+    })
+    expect(options.teams.map((team) => team.id)).toEqual(['team-a'])
+    expect(options.unattachedIDs).toEqual(['team-a'])
     expect(options.presets).toEqual([])
   })
 
@@ -89,6 +103,16 @@ describe('team switch options', () => {
       ])
     })
     expect(options.teams.map((team) => team.id)).toEqual(['team-a'])
+    expect(options.unattachedIDs).toEqual([])
+  })
+
+  it('offers nothing while the session project is missing', () => {
+    const options = teamSwitchOptions({
+      teams: [teamA],
+      chat: chat({ projectID: 'project-1' }),
+      presets: [DEVELOPMENT_TEAM_PRESET]
+    })
+    expect(options).toEqual({ teams: [], presets: [], project: true, unattachedIDs: [] })
   })
 })
 

@@ -90,16 +90,24 @@ function projectRoster(
   return { roster, host, custom: true }
 }
 
-/** Switch one project chat to another team attached to its project. */
+/**
+ * Switch one project chat to a team, attaching that team to the project first
+ * when it was not there yet. That makes a shipped team reachable from the
+ * session picker without a separate visit to the project editor.
+ */
 async function switchProjectTeam(
   deps: SwitchTeamDeps,
   chat: Chat,
   team: Team
 ): Promise<Chat> {
-  const project = chat.projectID && deps.projects ? await deps.projects.get(chat.projectID) : undefined
+  const projects = deps.projects
+  if (!chat.projectID || !projects) throw new Error('Project not found')
+  let project = await projects.get(chat.projectID)
   if (!project) throw new Error('Project not found')
   if (!project.teams?.some((ref) => ref.id === team.id)) {
-    throw new Error('That team is not attached to this project')
+    project = await projects.update(project.id, {
+      teams: [...(project.teams ?? []), { id: team.id, name: team.name }]
+    })
   }
   const { teams, resolved } = await loadProjectPool({
     project,
@@ -110,7 +118,11 @@ async function switchProjectTeam(
   })
   const chosen = projectRoster(team, resolved)
   if (!chosen.host) throw new Error('This team has no app agent to host the session')
-  await writeProjectConfig(project, teams, resolved)
+  const synced = await projects.setRoster(
+    project.id,
+    resolved.map((item) => item.participant)
+  )
+  await writeProjectConfig(synced, teams, resolved)
   const updated = await deps.chats.updateParticipants(chat.id, chosen.roster, {
     botID: chosen.host,
     projectTeamID: team.id,

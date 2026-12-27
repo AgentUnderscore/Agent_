@@ -36,6 +36,7 @@ export async function switchSessionTeam(input: SwitchTeamInput): Promise<Chat | 
   if (!chat) return undefined
   const app = useAppStore.getState()
   await app.refreshSessions()
+  if (chat.projectID) await useProjectStore.getState().load()
   app.recordAgent(input.sessionID, 'build')
   await app.loadSessionAgents(input.sessionID)
   return chat
