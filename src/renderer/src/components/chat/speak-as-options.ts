@@ -1,6 +1,6 @@
 import type { Chat, ChatParticipant } from '../../../../shared/chat-types'
-import type { ChatTurn } from '../../../../shared/types'
 import type { ChatCandidate } from '@/components/shell/chat-candidates'
+export { lastTurnAgent } from '@/lib/session-agent'
 
 /** The option that leaves the session on the agent it already has. */
 export const LEAD = 'lead'
@@ -71,16 +71,4 @@ export function speakAsOptions(
   return [lead, ...others.map((item) => speakAsOption(item, candidates))]
 }
 
-/**
- * The agent id the last assistant turn records, or nothing before the first
- * answer. An OpenCode agent id is the one identity a specialist turn can be
- * restored from: a participant's handle or a bot id proves nothing about what
- * the engine runs.
- */
-export function lastTurnAgent(turns: ChatTurn[] | undefined): string | undefined {
-  for (let index = (turns?.length ?? 0) - 1; index >= 0; index -= 1) {
-    const turn = turns?.[index]
-    if (turn?.role === 'assistant' && turn.agent) return turn.agent
-  }
-  return undefined
-}
+

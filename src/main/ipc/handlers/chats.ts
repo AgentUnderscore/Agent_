@@ -3,10 +3,12 @@ import {
   chatIDSchema,
   convertSessionSchema,
   createChatSchema,
+  switchTeamSchema,
   updateChatParticipantsSchema
 } from '../../../shared/chat-contracts'
 import type { Services } from '../../composition'
 import { convertSession } from '../../chats/convert'
+import { switchTeam } from '../../chats/switch-team'
 
 /** Register chat handlers. */
 export function registerChatHandlers(services: Services): void {
@@ -38,6 +40,22 @@ export function registerChatHandlers(services: Services): void {
   ipcMain.handle('chat:updateParticipants', async (_event, input: unknown) => {
     const parsed = updateChatParticipantsSchema.parse(input)
     return services.chatRunner.updateParticipants(parsed)
+  })
+  ipcMain.handle('chat:switchTeam', async (_event, input: unknown) => {
+    const parsed = switchTeamSchema.parse(input)
+    return switchTeam(
+      {
+        bots: services.registry,
+        chats: services.chats,
+        roles: services.roles,
+        settings: services.settings,
+        port: services.port,
+        teams: services.teams,
+        projects: services.projects,
+        chatParent: (parent) => services.locations.chatParent(parent)
+      },
+      parsed
+    )
   })
   ipcMain.handle('chat:remove', async (_event, input: unknown) => {
     const { id } = chatIDSchema.parse(input)

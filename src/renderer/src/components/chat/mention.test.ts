@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatParticipant } from '../../../../shared/chat-types'
+import type { AgentOption } from '../../../../shared/types'
 import {
+  agentNameToken,
+  applyAgentName,
   applyMention,
   applyToken,
   inlineToken,
+  matchAgents,
   matchMentions,
   matchSessions,
   mentionToken
@@ -25,6 +29,45 @@ const PLAN: ChatParticipant = {
   handle: 'plan',
   description: ''
 }
+
+describe('agent name completion after /agent', () => {
+  const AGENTS: AgentOption[] = [
+    { id: 'build', name: 'Build', mode: 'primary' },
+    { id: 'ui-designer', name: 'UI Designer', mode: 'all' },
+    { id: 'architect', name: 'Architect', mode: 'all' }
+  ]
+
+  it('finds the name token only after a leading /agent', () => {
+    expect(agentNameToken('/agent bui', 10)).toEqual({ start: 7, end: 10, query: 'bui' })
+    expect(agentNameToken('/agent ', 7)).toEqual({ start: 7, end: 7, query: '' })
+    expect(agentNameToken('/agent', 6)).toBeNull()
+    expect(agentNameToken('/agent build do it', 18)).toBeNull()
+    expect(agentNameToken('hi /agent bui', 14)).toBeNull()
+    expect(agentNameToken('/agent bui plan', 10)).toEqual({ start: 7, end: 10, query: 'bui' })
+  })
+
+  it('replaces the name token with the agent id and one trailing space', () => {
+    const token = { start: 7, end: 10, query: 'bui' }
+    expect(applyAgentName('/agent bui plan it', token, 'build')).toEqual({
+      text: '/agent build plan it',
+      caret: 13
+    })
+    expect(applyAgentName('/agent bui', token, 'build')).toEqual({
+      text: '/agent build ',
+      caret: 13
+    })
+  })
+
+  it('matches agents by id prefix first, then name', () => {
+    expect(matchAgents(AGENTS, 'bui').map((agent) => agent.id)).toEqual(['build'])
+    expect(matchAgents(AGENTS, 'design').map((agent) => agent.id)).toEqual(['ui-designer'])
+    expect(matchAgents(AGENTS, '').map((agent) => agent.id)).toEqual([
+      'build',
+      'ui-designer',
+      'architect'
+    ])
+  })
+})
 
 describe('mention completion', () => {
   it('finds a token only when @ opens the word', () => {

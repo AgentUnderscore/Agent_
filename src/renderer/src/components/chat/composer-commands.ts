@@ -1,3 +1,4 @@
+import type { AgentSwitchCommand } from './agent-commands'
 import type { ComposerCommand } from './commands'
 import type { SessionCandidate } from './session-candidates'
 
@@ -11,6 +12,10 @@ export interface CommandContext {
   send(text: string): void
   link(ownerID: string, sessionID: string, title: string): void
   forkLinked(): void
+  /** Switch the active session's agent, then send any message through it. */
+  agentCommand?(name: AgentSwitchCommand, args: string): void
+  /** Switch the active session to a team. */
+  teamCommand?(args: string): void
 }
 
 /** Run one local slash command. An unknown name is ignored. */
@@ -25,6 +30,10 @@ export function runComposerCommand(
     context.rename(context.activeSessionID, args)
   } else if (name === 'review') {
     context.send('Review the current changes and report correctness issues with file and line.')
+  } else if (name === 'plan' || name === 'build' || name === 'agent') {
+    context.agentCommand?.(name, args)
+  } else if (name === 'team') {
+    context.teamCommand?.(args)
   } else if (name === 'link' && context.activeSessionID) {
     const ref = args.replace(/^#/, '').trim().toLowerCase()
     const target = context.targets.find(

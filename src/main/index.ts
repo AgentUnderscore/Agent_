@@ -7,6 +7,7 @@ import { createServices, type Services } from './composition'
 import { BackgroundService } from './background'
 import { installContextMenu } from './context-menu'
 import { registerIpc } from './ipc/router'
+import { installPreinstalledPresets } from './teams/presets'
 import { backfillWorkspaceRepos } from './workspaces/repos'
 import { registerWorkspaceProtocol, registerWorkspaceScheme } from './workspace-protocol'
 
@@ -146,9 +147,16 @@ app.whenReady().then(() => {
   // forward so the click that started it does something visible.
   app.on('second-instance', () => showWindow())
 
+  const presetDeps = {
+    bots: services.registry,
+    teams: services.teams,
+    roles: services.roles,
+    settings: services.settings
+  }
   void services.locations
     .ensureImages()
     .then(() => services.registry.ensureDefault())
+    .then(() => installPreinstalledPresets(presetDeps))
     .then(() => backfillWorkspaces(services))
     .then(() => services.supervisor.start())
     .then(() => services.scheduler.ticker.start())

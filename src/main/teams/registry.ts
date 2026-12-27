@@ -26,7 +26,7 @@ export class TeamRegistry {
     return (await this.list()).find((team) => team.id === id)
   }
 
-  async create(input: CreateTeamInput): Promise<Team> {
+  async create(input: CreateTeamInput & { presetID?: string }): Promise<Team> {
     const teams = await this.list()
     const now = Date.now()
     const team: Team = {
@@ -34,6 +34,7 @@ export class TeamRegistry {
       name: input.name.trim(),
       brief: input.brief?.trim() ?? '',
       members: input.members ?? [],
+      ...(input.presetID ? { presetID: input.presetID } : {}),
       createdAt: now,
       updatedAt: now
     }

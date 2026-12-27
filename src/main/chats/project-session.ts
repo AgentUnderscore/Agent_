@@ -3,7 +3,9 @@ import type { Project } from '../../shared/project-types'
 import type { Settings } from '../../shared/settings'
 import type { Team } from '../../shared/team-types'
 import type { Bot } from '../../shared/types'
+import type { BotRegistry } from '../bots/registry'
 import type { RoleRegistry } from '../roles/registry'
+import type { SettingsService } from '../settings'
 import type { TeamRegistry } from '../teams/registry'
 import { resolveParticipants } from './participants'
 import type { ResolvedParticipant } from './registry'
@@ -66,6 +68,24 @@ export async function resolveProjectPool(input: {
       input.project.participants
     )
   }
+}
+
+/** Read bots and settings, then resolve a project's pool and teams. */
+export async function loadProjectPool(input: {
+  project: Project
+  bots: Pick<BotRegistry, 'list'>
+  settings: Pick<SettingsService, 'read'>
+  roles: RoleRegistry
+  teams?: TeamRegistry
+}): Promise<{ teams: Team[]; resolved: ResolvedParticipant[] }> {
+  const [bots, settings] = await Promise.all([input.bots.list(), input.settings.read()])
+  return resolveProjectPool({
+    project: input.project,
+    bots,
+    settings,
+    roles: input.roles,
+    teams: input.teams
+  })
 }
 
 /** Limit the project pool to the members of one team. */

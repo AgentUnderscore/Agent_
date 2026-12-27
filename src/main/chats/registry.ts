@@ -9,6 +9,18 @@ import { imagesRule, type ImagesFolderResolver } from '../workspaces/images'
 import { workspaceFolder } from '../workspaces/locations'
 import type { ChatStore } from './store'
 
+/** Record fields a roster replacement can set alongside the participants. */
+export interface RosterMeta {
+  botID?: string
+  brief?: string
+  /** Replaces the team provenance list; null clears it. */
+  teams?: ChatTeamRef[] | null
+  /** Replaces the project team scope; null clears it. */
+  projectTeamID?: string | null
+  projectTeamName?: string | null
+  customRoster?: boolean
+}
+
 /** One participant plus the body its subagent file should carry. */
 export interface ResolvedParticipant {
   participant: ChatParticipant
@@ -293,8 +305,13 @@ export class ChatRegistry {
   /**
    * Replace a chat's roster and rewrite the workspace it runs from.
    * Removed app agents lose their subagent file; everyone left keeps theirs.
+   * The optional `meta` sets team ownership and host fields in the same write.
    */
-  async updateParticipants(id: string, resolved: ResolvedParticipant[]): Promise<Chat> {
+  async updateParticipants(
+    id: string,
+    resolved: ResolvedParticipant[],
+    meta: RosterMeta = {}
+  ): Promise<Chat> {
     const chats = await this.store.read()
     const index = chats.findIndex((chat) => chat.id === id)
     if (index === -1) throw new Error('Chat not found')
@@ -302,6 +319,7 @@ export class ChatRegistry {
     const current = chats[index]
     const projectChat = Boolean(current.projectID)
     const participants = resolved.map((item) => item.participant)
+    const brief = meta.brief ?? current.brief
     if (!projectChat) {
       const agentsDir = join(current.workspace, '.opencode', 'agents')
       await mkdir(agentsDir, { recursive: true })
@@ -330,7 +348,7 @@ export class ChatRegistry {
 
       await writeFile(
         join(current.workspace, 'AGENTS.md'),
-        buildChatDocument(current.name, participants, current.brief, await docImages(this.images)),
+        buildChatDocument(current.name, participants, brief, await docImages(this.images)),
         'utf8'
       )
     }
@@ -338,7 +356,16 @@ export class ChatRegistry {
     const chat: Chat = {
       ...current,
       participants,
-      customRoster: projectChat ? true : current.customRoster,
+      brief,
+      botID: meta.botID ?? current.botID,
+      ...(meta.teams !== undefined ? { teams: meta.teams ?? undefined } : {}),
+      ...(meta.projectTeamID !== undefined
+        ? { projectTeamID: meta.projectTeamID ?? undefined }
+        : {}),
+      ...(meta.projectTeamName !== undefined
+        ? { projectTeamName: meta.projectTeamName ?? undefined }
+        : {}),
+      customRoster: meta.customRoster ?? true,
       updatedAt: Date.now()
     }
     const next = [...chats]

@@ -7,10 +7,7 @@ import { useAppStore } from '@/stores/app-store'
 import { useChatStore } from '@/stores/chat-store'
 import type { Submission } from './session-candidates'
 import { LEAD, lastTurnAgent, speakAsOptions, type SpeakAsOption } from './speak-as-options'
-import { serialise } from './send-queue'
-
-/** Sends per session, so a switch, send and restore sequence cannot interleave. */
-const queues = new Map<string, Promise<unknown>>()
+import { serialise, sessionQueues } from './send-queue'
 
 /** Who answers the next message, plus the switch that makes it true. */
 export interface SpeakAs {
@@ -159,13 +156,19 @@ export function useSpeakAs(): SpeakAs {
   const speak = (text: string, files?: PromptFile[]): Promise<void> => {
     // A follow-up queues behind the running turn and stays on the lead; a
     // specialist pick only applies to a message that starts the next turn.
-    if (!session || !chosen || !lead || running) {
+    if (!session) {
       setPick(null)
       return send(text, files)
     }
     const sessionID = session.id
+    if (!chosen || !lead || running) {
+      setPick(null)
+      // Queue behind any pending agent switch so the message lands on the
+      // agent the user just asked for, not the one still being replaced.
+      return serialise(sessionQueues, sessionID, () => send(text, files))
+    }
     const work = speakWork({ sessionID, lead, chosen, text, files, send, setAgent, notify })
-    return serialise(queues, sessionID, work).finally(() => setPick(null))
+    return serialise(sessionQueues, sessionID, work).finally(() => setPick(null))
   }
 
   const blocks = (kind: Submission['kind']): boolean => {

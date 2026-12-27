@@ -45,17 +45,39 @@ export function Title({
   )
 }
 
-/** Small muted line under a title or beside a row. */
-export function MetaText({
-  as: Tag = 'span',
-  className,
-  children
-}: {
+/** Shared text primitive props: tag, anchor id, live role, and classes. */
+interface TextProps {
   as?: 'span' | 'p' | 'div'
+  /** Lets a control point at this text with aria-describedby. */
+  id?: string
+  /** Keeps a live region on a status line. */
+  role?: React.AriaRole
   className?: string
   children: React.ReactNode
-}): React.JSX.Element {
-  return <Tag className={cn('text-xs leading-4 text-muted-foreground', className)}>{children}</Tag>
+}
+
+/** Small muted line under a title or beside a row; `wrap` lets long text wrap. */
+export function MetaText({
+  as: Tag = 'span',
+  id,
+  role,
+  wrap = false,
+  className,
+  children
+}: TextProps & { wrap?: boolean }): React.JSX.Element {
+  return (
+    <Tag
+      id={id}
+      role={role}
+      className={cn(
+        'text-xs leading-4 text-muted-foreground',
+        wrap && 'min-w-0 break-words',
+        className
+      )}
+    >
+      {children}
+    </Tag>
+  )
 }
 
 /** Takes the leftover width of a flex row and clips its content. */
@@ -78,18 +100,13 @@ export function Grow({
 /** A flex child whose long text wraps instead of widening the row. */
 export function WrapText({
   as: Tag = 'span',
+  id,
   role,
   className,
   children
-}: {
-  as?: 'span' | 'p' | 'div'
-  /** Keeps a live region on a wrapping status line. */
-  role?: React.AriaRole
-  className?: string
-  children: React.ReactNode
-}): React.JSX.Element {
+}: TextProps): React.JSX.Element {
   return (
-    <Box as={Tag} className={cn('min-w-0 break-words', className)} role={role}>
+    <Box as={Tag} id={id} role={role} className={cn('min-w-0 break-words', className)}>
       {children}
     </Box>
   )

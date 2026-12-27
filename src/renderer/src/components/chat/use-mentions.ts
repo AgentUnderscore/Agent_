@@ -1,7 +1,17 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { ChatParticipant } from '../../../../shared/chat-types'
+import type { AgentOption } from '../../../../shared/types'
 import { matchCommands, SLASH_COMMANDS, type SlashCommand } from './commands'
-import { applyToken, inlineToken, matchMentions, matchSessions, type InlineToken } from './mention'
+import {
+  agentNameToken,
+  applyAgentName,
+  applyToken,
+  inlineToken,
+  matchAgents,
+  matchMentions,
+  matchSessions,
+  type InlineToken
+} from './mention'
 import type { SessionCandidate } from './session-candidates'
 
 /** One row in the composer's completion list. */
@@ -9,6 +19,7 @@ export type Completion =
   | { kind: 'agent'; participant: ChatParticipant }
   | { kind: 'session'; session: SessionCandidate }
   | { kind: 'command'; command: SlashCommand }
+  | { kind: 'agentCommand'; agent: AgentOption }
 
 /** Where the composer's text comes from and where each change goes. */
 export interface MentionsOptions {
@@ -16,6 +27,8 @@ export interface MentionsOptions {
   initial?: string
   /** Called with the new text on every edit, including reset. */
   onChange?: (text: string) => void
+  /** Catalogue agents offered after `/agent ` in the composer. */
+  agents?: AgentOption[]
 }
 
 /** Text, caret, and the completion list the composer shows above it. */
@@ -31,6 +44,74 @@ export interface Mentions {
   keyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean
   dismiss: () => void
   reset: () => void
+}
+
+/** One completion row's replacement text, caret, and closed-token key. */
+interface PickResult {
+  text: string
+  caret: number
+  dismissed: string | null
+}
+
+/** The active token and completion rows for the current text and caret. */
+function completionState(input: {
+  text: string
+  caret: number
+  catalogue: AgentOption[]
+  participants: ChatParticipant[]
+  sessions: SessionCandidate[]
+  commands: SlashCommand[]
+}): {
+  agentToken: ReturnType<typeof agentNameToken>
+  token: InlineToken | null
+  key: string
+  items: Completion[]
+} {
+  const agentToken = input.catalogue.length > 0 ? agentNameToken(input.text, input.caret) : null
+  const token = agentToken ? null : inlineToken(input.text, input.caret)
+  const key = agentToken
+    ? `agent:${agentToken.start}:${agentToken.query}`
+    : token
+      ? `${token.sigil}${token.start}:${token.query}`
+      : ''
+  const items: Completion[] = agentToken
+    ? matchAgents(input.catalogue, agentToken.query).map((agent) => ({
+        kind: 'agentCommand' as const,
+        agent
+      }))
+    : completionsFor(token, input.participants, input.sessions, input.commands)
+  return { agentToken, token, key, items }
+}
+
+/** Apply a picked completion to the text; null when its token is gone. */
+function pickResult(input: {
+  item: Completion
+  text: string
+  token: InlineToken | null
+  agentToken: ReturnType<typeof agentNameToken>
+}): PickResult | null {
+  const { item, text, token, agentToken } = input
+  if (item.kind === 'agentCommand') {
+    if (!agentToken) return null
+    const result = applyAgentName(text, agentToken, item.agent.id)
+    return { text: result.text, caret: result.caret, dismissed: null }
+  }
+  if (!token) return null
+  const handle =
+    item.kind === 'agent'
+      ? item.participant.handle
+      : item.kind === 'session'
+        ? item.session.handle
+        : item.command.name
+  const result = applyToken(text, token, handle)
+  const next = inlineToken(result.text, result.caret)
+  // Keep the list closed for the token just inserted, even if the caret
+  // repaints a character earlier and lands back inside it.
+  return {
+    text: result.text,
+    caret: result.caret,
+    dismissed: next ? `${next.sigil}${next.start}:${next.query}` : null
+  }
 }
 
 function completionsFor(
@@ -58,7 +139,7 @@ function completionsFor(
   }))
 }
 
-/** Track the composer text and complete `@handle`, `#session` and `/command`. */
+/** Track the composer text and complete `@handle`, `#session`, `/command` and `/agent <name>`. */
 export function useMentions(
   participants: ChatParticipant[],
   sessions: SessionCandidate[] = [],
@@ -69,11 +150,16 @@ export function useMentions(
   const [caret, setCaret] = useState(options.initial?.length ?? 0)
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(null)
-
-  const token = inlineToken(text, caret)
-  const key = token ? `${token.sigil}${token.start}:${token.query}` : ''
-  const items = completionsFor(token, participants, sessions, commands)
-  const open = Boolean(token) && items.length > 0 && dismissed !== key
+  const catalogue = options.agents ?? []
+  const { agentToken, token, key, items } = completionState({
+    text,
+    caret,
+    catalogue,
+    participants,
+    sessions,
+    commands
+  })
+  const open = Boolean(key) && items.length > 0 && dismissed !== key
 
   const change = (value: string, next: number): void => {
     setText(value)
@@ -86,21 +172,12 @@ export function useMentions(
   const select = (next: number): void => setCaret(next)
 
   const pick = (item: Completion): void => {
-    if (!token) return
-    const handle =
-      item.kind === 'agent'
-        ? item.participant.handle
-        : item.kind === 'session'
-          ? item.session.handle
-          : item.command.name
-    const result = applyToken(text, token, handle)
-    const next = inlineToken(result.text, result.caret)
+    const result = pickResult({ item, text, token, agentToken })
+    if (!result) return
     setText(result.text)
     setCaret(result.caret)
     setActive(0)
-    // Keep the list closed for the token just inserted, even if the caret
-    // repaints a character earlier and lands back inside it.
-    setDismissed(next ? `${next.sigil}${next.start}:${next.query}` : null)
+    setDismissed(result.dismissed)
     options.onChange?.(result.text)
   }
 
@@ -130,7 +207,7 @@ export function useMentions(
   }
 
   const dismiss = (): void => {
-    if (token) setDismissed(key)
+    if (key) setDismissed(key)
   }
 
   const reset = (): void => {

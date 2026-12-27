@@ -1,3 +1,5 @@
+import type { PermissionRule } from './permissions'
+
 /** Lifecycle of the OpenCode connection shown in the UI. */
 export type ConnectionStatus = 'starting' | 'connected' | 'degraded' | 'disconnected'
 
@@ -76,6 +78,8 @@ export interface AgentRole {
   iconRole: string
   instructions: string
   toolPolicy: Record<string, ToolPermission>
+  /** Ordered rules appended after the base tool rules, scoping edits and shell. */
+  permissionRules?: PermissionRule[]
   skillIDs: string[]
   builtin: boolean
 }
@@ -91,6 +95,8 @@ export interface Bot {
   profile: AgentProfile
   avatar?: AgentIconRef
   avatarBackground?: string | null
+  /** Set on agents created from a shipped team preset, so a reinstall reuses them. */
+  presetID?: string
 }
 
 /** The session fields the sidebar and top bar need. */

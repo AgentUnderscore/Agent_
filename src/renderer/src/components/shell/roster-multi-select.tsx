@@ -9,6 +9,35 @@ export interface RosterOption {
   name: string
 }
 
+/** One applied roster entry with its remove control. */
+function AppliedRosterRow({
+  item,
+  disabled,
+  onRemove
+}: {
+  item: RosterOption
+  disabled: boolean
+  onRemove: (id: string) => void
+}): React.JSX.Element {
+  return (
+    <li className="flex items-center gap-2 rounded-md border border-border px-2 py-1">
+      <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        disabled={disabled}
+        aria-label={label('common.removeNamed', { name: item.name })}
+        onClick={() => {
+          if (!disabled) onRemove(item.id)
+        }}
+      >
+        <XIcon className="size-4" />
+      </Button>
+    </li>
+  )
+}
+
 /**
  * When to use: attach a handful of named agents or teams to a record — an add
  * dropdown, one removable row per entry, and optional detail under the list.
@@ -21,6 +50,7 @@ export function RosterMultiSelect({
   emptyHint,
   options,
   applied,
+  disabled = false,
   onAdd,
   onRemove,
   onClear,
@@ -34,6 +64,8 @@ export function RosterMultiSelect({
   emptyHint: string
   options: RosterOption[]
   applied: RosterOption[]
+  /** Disables every mutation control while a related action is pending. */
+  disabled?: boolean
   onAdd: (id: string) => void
   onRemove: (id: string) => void
   onClear: () => void
@@ -52,8 +84,9 @@ export function RosterMultiSelect({
             ...available.map((item) => ({ value: item.id, label: item.name }))
           ]}
           ariaLabel={heading}
+          disabled={disabled || available.length === 0}
           onChange={(value) => {
-            if (value) onAdd(value)
+            if (value && !disabled) onAdd(value)
           }}
           className="w-full"
         />
@@ -63,21 +96,7 @@ export function RosterMultiSelect({
         <>
           <ul className="flex flex-col gap-1">
             {applied.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-2 rounded-md border border-border px-2 py-1"
-              >
-                <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={label('common.removeNamed', { name: item.name })}
-                  onClick={() => onRemove(item.id)}
-                >
-                  <XIcon className="size-4" />
-                </Button>
-              </li>
+              <AppliedRosterRow key={item.id} item={item} disabled={disabled} onRemove={onRemove} />
             ))}
           </ul>
           {children}
@@ -86,7 +105,10 @@ export function RosterMultiSelect({
             variant="link"
             size="xs"
             className="h-auto justify-start px-0"
-            onClick={onClear}
+            disabled={disabled}
+            onClick={() => {
+              if (!disabled) onClear()
+            }}
           >
             {clearLabel}
           </Button>

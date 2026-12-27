@@ -1,14 +1,10 @@
+import type { PermissionRule } from './permissions'
 import type { AgentProfile, AgentRole, ModelRef, ToolPermission } from './types'
 import type { SpendMode } from './spend'
 import { DEFAULT_ROLE_TOOLS, ROLE_TOOLS } from './roles'
 import { resolveSkills } from './skills'
 
-/** One ordered OpenCode permission rule. */
-export interface PermissionRule {
-  action: string
-  resource: string
-  effect: ToolPermission
-}
+export type { PermissionRule }
 
 /** A role's instructions, the agent's own sections, and each extra skill. */
 export function resolveInstructions(
@@ -49,7 +45,8 @@ export function resolveTools(
  *
  * Local discovery (`glob`, `grep`) stays allowed; every role tool maps to its
  * own action with the policy's effect, and anything the role does not name
- * falls back to that tool's default.
+ * falls back to that tool's default. A role's ordered `permissionRules` are
+ * appended last, so they can carve paths out of a tool-wide decision.
  */
 export function resolvePermissions(
   role: AgentRole | undefined,
@@ -63,7 +60,8 @@ export function resolvePermissions(
       action: tool.id,
       resource: '*',
       effect: policy[tool.id] ?? tool.defaultPermission
-    }))
+    })),
+    ...(role?.permissionRules ?? [])
   ]
 }
 

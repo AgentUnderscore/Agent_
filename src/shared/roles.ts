@@ -1,3 +1,4 @@
+import { buildDevRoles } from './dev-roles'
 import type { AgentRole, ToolPermission } from './types'
 
 /** A capability that a role can expose to its agents by default. */
@@ -202,5 +203,7 @@ export function buildDefaultRoles(): AgentRole[] {
     }
   )
 
-  return roles
+  // The development team's roles are shipped builtins too; existing installs
+  // pick them up through the registry's missing-builtin merge.
+  return [...roles, ...buildDevRoles(DEFAULT_ROLE_TOOLS)]
 }

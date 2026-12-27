@@ -1,4 +1,5 @@
 import type { ChatParticipant } from '../../../../shared/chat-types'
+import type { AgentOption } from '../../../../shared/types'
 import type { SessionCandidate } from './session-candidates'
 
 /** The `@query`, `#query` or `/query` the caret sits in, if any. */
@@ -50,18 +51,24 @@ export function mentionToken(text: string, caret: number): MentionToken | null {
   return inlineToken(text, caret, ['@']) as MentionToken | null
 }
 
+/** Replace one token range with `insert`, keeping a single trailing space. */
+function replaceToken(
+  text: string,
+  start: number,
+  end: number,
+  insert: string
+): { text: string; caret: number } {
+  const rest = text[end] === ' ' ? text.slice(end + 1) : text.slice(end)
+  return { text: text.slice(0, start) + insert + rest, caret: start + insert.length }
+}
+
 /** Replace a token with `@handle` or `#handle`, keeping a single trailing space. */
 export function applyToken(
   text: string,
   token: InlineToken,
   handle: string
 ): { text: string; caret: number } {
-  const rest = text[token.end] === ' ' ? text.slice(token.end + 1) : text.slice(token.end)
-  const insert = `${token.sigil}${handle} `
-  return {
-    text: text.slice(0, token.start) + insert + rest,
-    caret: token.start + insert.length
-  }
+  return replaceToken(text, token.start, token.end, `${token.sigil}${handle} `)
 }
 
 /** Replace an `@` token, kept for callers that only complete agents. */
@@ -85,6 +92,49 @@ export function matchMentions(
     (item) => !prefix.includes(item) && item.name.toLowerCase().includes(needle)
   )
   return [...prefix, ...named].slice(0, limit)
+}
+
+/** The agent name a `/agent <partial>` token covers, without the command. */
+export interface AgentNameToken {
+  /** Index where the agent name starts. */
+  start: number
+  /** Index just past the agent name, so a pick replaces the whole word. */
+  end: number
+  query: string
+}
+
+/**
+ * Find the agent-name token the caret sits in after a leading `/agent `. The
+ * command has to open the message; the name runs to the next whitespace.
+ */
+export function agentNameToken(text: string, caret: number): AgentNameToken | null {
+  if (caret < 0 || caret > text.length) return null
+  const before = text.slice(0, caret)
+  const match = /^\s*\/agent\s+(\S*)$/.exec(before)
+  if (!match) return null
+  const query = match[1]
+  const start = caret - query.length
+  const rest = text.slice(caret).search(/\s/)
+  return { start, end: rest < 0 ? text.length : caret + rest, query }
+}
+
+/** Replace the `/agent` name token with the agent's id and one trailing space. */
+export function applyAgentName(
+  text: string,
+  token: AgentNameToken,
+  id: string
+): { text: string; caret: number } {
+  return replaceToken(text, token.start, token.end, `${id} `)
+}
+
+/** Catalogue agents whose id or name matches, id prefixes first. */
+export function matchAgents(agents: AgentOption[], query: string, limit = 6): AgentOption[] {
+  const needle = query.toLowerCase()
+  const ids = agents.filter((agent) => agent.id.toLowerCase().startsWith(needle))
+  const named = agents.filter(
+    (agent) => !ids.includes(agent) && agent.name.toLowerCase().includes(needle)
+  )
+  return [...ids, ...named].slice(0, limit)
 }
 
 /**

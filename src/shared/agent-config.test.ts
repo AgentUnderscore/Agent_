@@ -58,6 +58,25 @@ describe('agent configuration', () => {
     expect(denied.find((rule) => rule.action === 'shell')?.effect).toBe('deny')
   })
 
+  it('appends a role’s ordered permission rules after the base tool rules', () => {
+    const scoped: AgentRole = {
+      ...role,
+      toolPolicy: { ...role.toolPolicy, edit: 'deny' },
+      permissionRules: [
+        { action: 'edit', resource: 'plans/**', effect: 'allow' },
+        { action: 'edit', resource: 'AGENTS.md', effect: 'deny' }
+      ]
+    }
+    const rules = resolvePermissions(scoped, [])
+    expect(rules.slice(-2)).toEqual(scoped.permissionRules)
+    const baseDeny = rules.findIndex(
+      (rule) => rule.action === 'edit' && rule.resource === '*' && rule.effect === 'deny'
+    )
+    expect(baseDeny).toBeGreaterThanOrEqual(0)
+    expect(baseDeny).toBeLessThan(rules.length - 2)
+    expect(resolvePermissions(role, [])).toHaveLength(9)
+  })
+
   it('layers skill tool grants over the role defaults', () => {
     const tools = resolveTools(role, ['web-research', 'shell-tasks'])
     expect(tools.read).toBe('allow')

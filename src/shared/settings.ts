@@ -10,6 +10,7 @@ import {
 import type { ModelRef } from './types'
 import type { SpendMode } from './spend'
 import type { McpServerConfig } from './mcp'
+import { presetInstallModeSchema, type PresetInstallMode } from './preset-settings'
 
 /** The terminal ANSI palette: the muted default or the vivid alternative. */
 export type TerminalPalette = 'pastel' | 'vivid'
@@ -45,6 +46,10 @@ export interface Settings {
   mcpServers: McpServerConfig[]
   /** OpenCode-installed servers the app disables through a workspace override. */
   mcpDisabled: string[]
+  /** How each shipped team preset is installed; absent means on first use. */
+  presetTeamMode?: Record<string, PresetInstallMode>
+  /** Shipped presets installed at least once, so a deleted team is not recreated at boot. */
+  installedPresets?: string[]
 }
 
 /** Validate persisted user settings read from disk. */
@@ -71,7 +76,9 @@ export const settingsSchema = z.object({
   keepRunningInTray: z.boolean().optional(),
   toolboxShortcut: z.boolean().optional(),
   mcpServers: z.array(mcpServerConfigSchema).optional(),
-  mcpDisabled: z.array(z.string().min(1)).optional()
+  mcpDisabled: z.array(z.string().min(1)).optional(),
+  presetTeamMode: z.record(z.string(), presetInstallModeSchema).optional(),
+  installedPresets: z.array(z.string().min(1)).optional()
 })
 
 /** Validate a module enablement change. */

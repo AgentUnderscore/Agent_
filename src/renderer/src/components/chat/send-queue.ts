@@ -1,3 +1,16 @@
+/** The one queue table a session's agent switches and sends share. */
+export const sessionQueues = new Map<string, Promise<unknown>>()
+
+/** Sessions with an agent or team switch waiting in the queue. */
+export const sessionSwitches = new Set<string>()
+
+/** Claim a session's switch slot; false when another switch is already pending. */
+export function reserveSwitch(key: string): boolean {
+  if (sessionSwitches.has(key)) return false
+  sessionSwitches.add(key)
+  return true
+}
+
 /**
  * Run work for one key at a time, in order.
  *

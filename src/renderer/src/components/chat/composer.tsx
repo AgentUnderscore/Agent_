@@ -1,6 +1,9 @@
 import { XIcon } from 'lucide-react'
 import { label } from '../../../../shared/labels'
+import type { Chat } from '../../../../shared/chat-types'
+import type { Project } from '../../../../shared/project-types'
 import type { MessageDelivery, PromptFile } from '../../../../shared/prompt-types'
+import type { SessionSummary } from '../../../../shared/types'
 import { Grow } from '@/components/common'
 import { useAppStore } from '@/stores/app-store'
 import { useChatStore } from '@/stores/chat-store'
@@ -12,7 +15,7 @@ import { ComposerError } from './composer-error'
 import { ComposerHint } from './composer-hint'
 import { ComposerInput } from './composer-input'
 import { LinkedSession } from './linked-session'
-import { sessionCandidates, type Submission } from './session-candidates'
+import { sessionCandidates, type SessionCandidate, type Submission } from './session-candidates'
 import { useComposerCommands } from './use-composer-commands'
 import { useSpeakAs, type SpeakAs } from './use-speak-as'
 
@@ -109,6 +112,23 @@ function routeSubmission({
   else void speakAs.send(submission.text, files)
 }
 
+/** The other sessions a `#session` submission can address from this one. */
+function composerTargets(
+  sessions: SessionSummary[],
+  projects: Project[],
+  chats: Chat[],
+  activeSessionID: string | null,
+  chat: Chat | undefined
+): SessionCandidate[] {
+  return sessionCandidates({
+    sessions,
+    projects,
+    chats,
+    excludeID: activeSessionID ?? undefined,
+    currentProjectID: chat?.projectID
+  })
+}
+
 /** Capture a prompt and submit it to the active session, or to a `#session`. */
 export function Composer(): React.JSX.Element {
   const activeSessionID = useAppStore((state) => state.activeSessionID)
@@ -131,21 +151,16 @@ export function Composer(): React.JSX.Element {
   )
   const chats = useChatStore((state) => state.chats)
   const projects = useProjectStore((state) => state.projects)
-  const targets = sessionCandidates({
-    sessions,
-    projects,
-    chats,
-    excludeID: activeSessionID ?? undefined,
-    currentProjectID: chat?.projectID
-  })
+  const targets = composerTargets(sessions, projects, chats, activeSessionID, chat)
+  const sessionAgents = useAppStore((state) => state.sessionAgents)
   const current = sessions.find((session) => session.id === activeSessionID)
-  const runCommand = useComposerCommands(
+  const commands = useComposerCommands(
     targets,
     current ? { id: current.id, title: current.title } : undefined
   )
   const speakAs = useSpeakAs()
   const submit = (submission: Submission, files: PromptFile[]): void => {
-    routeSubmission({ submission, files, link, sendToSession, runCommand, speakAs })
+    routeSubmission({ submission, files, link, sendToSession, runCommand: commands.run, speakAs })
     // The quote belongs to the session it was taken in, which is the active one;
     // a `#session` submit hands the text elsewhere but still consumes that quote.
     if (activeQuote) clearQuote(activeQuote.sessionID)
@@ -174,8 +189,10 @@ export function Composer(): React.JSX.Element {
           }
           participants={chat?.participants ?? []}
           sessions={targets}
+          agents={activeSessionID ? (sessionAgents[activeSessionID] ?? []) : []}
           quote={activeQuote}
           speakAs={speakAs}
+          validate={commands.validate}
           onSubmit={submit}
           onStop={() => void interrupt()}
         />

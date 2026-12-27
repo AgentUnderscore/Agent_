@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   ConvertSessionInput,
   CreateChatInput,
+  SwitchTeamInput,
   UpdateChatParticipantsInput
 } from '../../../shared/chat-contracts'
 import type { Chat, CreatedChat } from '../../../shared/chat-types'
@@ -16,9 +17,19 @@ interface ChatState {
   create(input: CreateChatInput): Promise<CreatedChat | undefined>
   convert(input: ConvertSessionInput): Promise<Chat | undefined>
   updateParticipants(input: UpdateChatParticipantsInput): Promise<Chat | undefined>
+  switchTeam(input: SwitchTeamInput): Promise<Chat | undefined>
   moveToProject(input: MoveSessionToProjectInput): Promise<Chat | undefined>
   remove(id: string): Promise<void>
   clearError(): void
+}
+
+/** Add a chat or replace the stored one with the same id. */
+function upsertChat(chat: Chat, state: ChatState): Pick<ChatState, 'chats'> {
+  return {
+    chats: state.chats.some((item) => item.id === chat.id)
+      ? state.chats.map((item) => (item.id === chat.id ? chat : item))
+      : [...state.chats, chat]
+  }
 }
 
 /** Chats with invited participants, keyed to their OpenCode sessions. */
@@ -71,16 +82,12 @@ export const useChatStore = create<ChatState>()((set) => ({
     )
   },
 
+  async switchTeam(input) {
+    return settle(set, () => window.api.switchTeam(input), upsertChat)
+  },
+
   async moveToProject(input) {
-    return settle(
-      set,
-      () => window.api.moveSessionToProject(input),
-      (chat, state) => ({
-        chats: state.chats.some((item) => item.id === chat.id)
-          ? state.chats.map((item) => (item.id === chat.id ? chat : item))
-          : [...state.chats, chat]
-      })
-    )
+    return settle(set, () => window.api.moveSessionToProject(input), upsertChat)
   },
 
   clearError() {

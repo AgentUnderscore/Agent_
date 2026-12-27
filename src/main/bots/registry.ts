@@ -96,7 +96,16 @@ export class BotRegistry {
     return [bot]
   }
 
-  async create(name: string, instructions?: string): Promise<Bot> {
+  async create(
+    name: string,
+    instructions?: string,
+    options: {
+      roleID?: string
+      description?: string
+      steps?: number
+      presetID?: string
+    } = {}
+  ): Promise<Bot> {
     const bots = await this.list()
     const id = randomUUID()
     const workspace = join(await this.agentParent(), workspaceFolder(name, id))
@@ -106,7 +115,13 @@ export class BotRegistry {
       color: COLORS[bots.length % COLORS.length],
       createdAt: Date.now(),
       workspace,
-      profile: { roleID: DEFAULT_ROLE_ID, skillIDs: [] }
+      profile: {
+        roleID: options.roleID ?? DEFAULT_ROLE_ID,
+        skillIDs: [],
+        ...(options.description ? { description: options.description } : {}),
+        ...(options.steps ? { steps: options.steps } : {})
+      },
+      ...(options.presetID ? { presetID: options.presetID } : {})
     }
     await scaffoldWorkspace(bot, instructions, await this.imagesFolder())
     await initializeWorkspaceRepo(bot.workspace)

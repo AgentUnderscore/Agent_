@@ -1,5 +1,18 @@
+import { label } from '../../../../shared/labels'
+
 /** Commands the composer runs itself. */
-export type ComposerCommand = 'stop' | 'new' | 'rename' | 'review' | 'link' | 'fork' | 'handoff'
+export type ComposerCommand =
+  | 'stop'
+  | 'new'
+  | 'rename'
+  | 'review'
+  | 'link'
+  | 'fork'
+  | 'handoff'
+  | 'plan'
+  | 'build'
+  | 'agent'
+  | 'team'
 
 /** One slash command the composer offers. */
 export interface SlashCommand {
@@ -19,6 +32,14 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: 'new', summary: 'Start a new session' },
   { name: 'rename', summary: 'Rename the active session', usage: '/rename <title>' },
   { name: 'review', summary: 'Ask the active session to review the current changes' },
+  { name: 'plan', summary: label('chat.command.plan'), usage: '/plan [message]' },
+  { name: 'build', summary: label('chat.command.build'), usage: '/build [message]' },
+  {
+    name: 'agent',
+    summary: label('chat.command.agent'),
+    usage: '/agent <name> [message]'
+  },
+  { name: 'team', summary: label('chat.command.team'), usage: '/team <name>' },
   { name: 'link', summary: 'Link this chat to another session', usage: '/link <session>' },
   { name: 'fork', summary: 'Fork the linked session and link the copy' },
   {

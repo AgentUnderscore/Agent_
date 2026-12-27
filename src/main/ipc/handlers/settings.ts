@@ -13,6 +13,7 @@ import {
   setReplyHighlightSchema,
   setReplyTextSizeSchema
 } from '../../../shared/reply-text-settings'
+import { setPresetTeamModeSchema } from '../../../shared/preset-settings'
 import {
   setAgentDefaultsSchema,
   setAvatarPackSchema,
@@ -24,6 +25,7 @@ import {
   setTerminalPaletteSchema,
   setWorkspaceRootSchema
 } from '../../../shared/settings'
+import { setPresetTeamMode } from '../../teams/preset-settings'
 import type { Services } from '../../composition'
 
 /** Register the preferences that change how the app looks. */
@@ -120,5 +122,9 @@ export function registerSettingsHandlers(services: Services): void {
   ipcMain.handle('settings:setMcpClientId', async (_event, input: unknown) => {
     const parsed = setMcpClientIdSchema.parse(input)
     return services.mcp.setClientId(requirePreset(parsed.id), parsed.clientId)
+  })
+  ipcMain.handle('settings:setPresetTeamMode', async (_event, input: unknown) => {
+    const parsed = setPresetTeamModeSchema.parse(input)
+    return setPresetTeamMode(services.settings, parsed.presetID, parsed.mode)
   })
 }

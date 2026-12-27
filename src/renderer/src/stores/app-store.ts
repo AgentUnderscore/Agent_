@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import type { SessionSummary } from '../../../shared/types'
+import { readAgentChoices, writeAgentChoices } from '../lib/session-agent'
 import type { AppState } from './app-state'
 import { EMPTY_SESSION_FACETS } from './app-state'
+import { createAgentActions, forgetSessionAgents } from './agent-actions'
 import { useAgentSettingsStore } from './agent-settings-store'
 import { createChatActions } from './chat-actions'
 import { applyEvent } from './event-reducer'
@@ -31,6 +33,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   bots: [],
   models: [],
   agents: [],
+  sessionAgents: {},
+  agentChoice: readAgentChoices(),
   activeBotID: null,
   selectedAgentID: null,
   sessions: [],
@@ -55,6 +59,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   keepRunningInTray: false,
   toolboxShortcut: false,
   mcpServers: [],
+  presetTeamMode: {},
   workspaceInfo: null,
   sessionQuery: '',
   sessionFacets: EMPTY_SESSION_FACETS,
@@ -117,7 +122,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       await useProjectStore.getState().load()
       await get().loadApprovals()
       const active = get().activeSessionID
-      if (active) await get().loadInbox(active)
+      if (active) {
+        await get().loadInbox(active)
+        await get().loadSessionAgents(active)
+      }
     } catch (error) {
       set({ error: messageOf(error) })
     }
@@ -199,6 +207,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     await get().reloadTurns(sessionID)
     void get().loadInbox(sessionID)
     void get().loadApprovals()
+    void get().loadSessionAgents(sessionID)
   },
 
   async openSession(session) {
@@ -220,6 +229,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     await get().reloadTurns(session.id)
     void get().loadInbox(session.id)
     void get().loadApprovals()
+    void get().loadSessionAgents(session.id)
   },
 
   async createSession(botID, agent, options) {
@@ -245,6 +255,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         sessionFacets: EMPTY_SESSION_FACETS
       }))
       void get().loadApprovals()
+      void get().loadSessionAgents(session.id)
     } catch (error) {
       set({ error: messageOf(error) })
     }
@@ -260,7 +271,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
         delete turns[sessionID]
         const inbox = { ...state.inbox }
         delete inbox[sessionID]
-        return { sessions, turns, inbox, activeSessionID }
+        forgetSessionAgents(sessionID)
+        const sessionAgents = { ...state.sessionAgents }
+        delete sessionAgents[sessionID]
+        const agentChoice = { ...state.agentChoice }
+        delete agentChoice[sessionID]
+        writeAgentChoices(agentChoice)
+        return { sessions, turns, inbox, sessionAgents, agentChoice, activeSessionID }
       })
       await useChatStore.getState().load()
       useReadStore.getState().forget(sessionID)
@@ -320,21 +337,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       set((state) => ({
         sessions: state.sessions.map((session) =>
           session.id === sessionID ? { ...session, model: { ...model } } : session
-        )
-      }))
-    } catch (error) {
-      set({ error: messageOf(error) })
-    }
-  },
-
-  async setAgent(agent) {
-    const sessionID = get().activeSessionID
-    if (!sessionID) return
-    try {
-      await window.api.setAgent({ sessionID, agent })
-      set((state) => ({
-        sessions: state.sessions.map((session) =>
-          session.id === sessionID ? { ...session, agent } : session
         )
       }))
     } catch (error) {
@@ -462,5 +464,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   ...createViewActions(set),
   ...createSettingsActions(set),
-  ...createChatActions(set, get)
+  ...createChatActions(set, get),
+  ...createAgentActions(set, get)
 }))

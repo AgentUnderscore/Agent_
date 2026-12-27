@@ -3,6 +3,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { ChatParticipant } from '../../../../shared/chat-types'
 import { label } from '../../../../shared/labels'
 import type { PromptFile } from '../../../../shared/prompt-types'
+import type { AgentOption } from '../../../../shared/types'
 import type { QuotedReply } from '@/stores/app-state'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -29,6 +30,7 @@ function useComposerDraft(
   sessionID: string | null,
   participants: ChatParticipant[],
   sessions: SessionCandidate[],
+  agents: AgentOption[],
   textarea: RefObject<HTMLTextAreaElement | null>
 ): Mentions {
   const draft = useDraftStore((state) => draftText(state.drafts, sessionID))
@@ -37,7 +39,8 @@ function useComposerDraft(
     initial: draft,
     onChange: (value) => {
       if (sessionID) setDraft(sessionID, value)
-    }
+    },
+    agents
   })
   const caretAtMount = useRef(mentions.caret)
 
@@ -55,6 +58,7 @@ interface SubmitInput {
   quote: QuotedReply | null
   sessions: SessionCandidate[]
   blocks: (kind: Submission['kind']) => boolean
+  validate?: (submission: Submission) => string | null
   fail: (message: string) => void
   reset: () => void
   onSubmit: (submission: Submission, files: PromptFile[]) => void
@@ -73,6 +77,13 @@ function submitInput(input: SubmitInput): boolean {
   // A command or another session is not the chosen specialist's to take; the
   // draft stays put so the message can be sent once the lead is back.
   if (input.blocks(submission.kind)) return false
+  // A refused command (switching while running, unknown agent) keeps the draft
+  // and its attachments so it can be fixed or sent again.
+  const problem = input.validate?.(submission)
+  if (problem) {
+    input.fail(problem)
+    return false
+  }
   input.reset()
   input.onSubmit(submission, input.files)
   return true
@@ -248,8 +259,10 @@ interface ComposerInputProps {
   placeholder: string
   participants: ChatParticipant[]
   sessions: SessionCandidate[]
+  agents: AgentOption[]
   quote: QuotedReply | null
   speakAs: SpeakAs
+  validate?: (submission: Submission) => string | null
   onSubmit: (submission: Submission, files: PromptFile[]) => void
   onStop: () => void
 }
@@ -276,12 +289,22 @@ function useComposerState({
   disabled,
   participants,
   sessions,
+  agents,
   quote,
   speakAs,
+  validate,
   onSubmit
 }: Pick<
   ComposerInputProps,
-  'sessionID' | 'disabled' | 'participants' | 'sessions' | 'quote' | 'speakAs' | 'onSubmit'
+  | 'sessionID'
+  | 'disabled'
+  | 'participants'
+  | 'sessions'
+  | 'agents'
+  | 'quote'
+  | 'speakAs'
+  | 'validate'
+  | 'onSubmit'
 >): ComposerState {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -295,7 +318,7 @@ function useComposerState({
   const clearAttachments = useDraftStore((state) => state.clearAttachments)
   const { reading, addFiles } = useAttachmentReader(sessionID)
   const { dragging, dropHandlers } = useFileDrop(disabled, addFiles)
-  const mentions = useComposerDraft(sessionID, participants, sessions, textarea)
+  const mentions = useComposerDraft(sessionID, participants, sessions, agents, textarea)
 
   useEffect(() => {
     const element = textarea.current
@@ -312,6 +335,7 @@ function useComposerState({
       quote,
       sessions,
       blocks: speakAs.blocks,
+      validate,
       fail,
       reset: () => {
         mentions.reset()
@@ -350,8 +374,10 @@ export function ComposerInput({
   placeholder,
   participants,
   sessions,
+  agents,
   quote,
   speakAs,
+  validate,
   onSubmit,
   onStop
 }: ComposerInputProps): React.JSX.Element {
@@ -373,8 +399,10 @@ export function ComposerInput({
     disabled,
     participants,
     sessions,
+    agents,
     quote,
     speakAs,
+    validate,
     onSubmit
   })
 

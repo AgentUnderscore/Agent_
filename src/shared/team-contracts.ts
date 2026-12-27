@@ -25,7 +25,12 @@ export const updateTeamSchema = z.object({
 /** Validate a team-scoped request. */
 export const teamIDSchema = z.object({ id: z.string().min(1) })
 
+/** Validate installing one shipped team preset. */
+export const installTeamPresetSchema = z.object({ presetID: z.string().min(1) })
+
 /** Inferred input for creating a team. */
 export type CreateTeamInput = z.infer<typeof createTeamSchema>
 /** Inferred input for editing a team. */
 export type UpdateTeamInput = z.infer<typeof updateTeamSchema>
+/** Inferred input for installing a shipped team preset. */
+export type InstallTeamPresetInput = z.infer<typeof installTeamPresetSchema>

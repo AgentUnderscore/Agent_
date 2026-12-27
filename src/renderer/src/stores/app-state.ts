@@ -17,6 +17,7 @@ import type {
 } from '../../../shared/types'
 import type { WorkspaceInfo } from '../../../shared/workspace'
 import type { ReplyHighlight, ReplyTextSize } from '../../../shared/reply-text-settings'
+import type { PresetInstallMode } from '../../../shared/preset-settings'
 import type { TerminalPalette } from '../../../shared/settings'
 import type { McpServerConfig, McpTransport } from '../../../shared/mcp'
 import type { RunState } from './event-reducer'
@@ -90,6 +91,10 @@ export interface AppState {
   bots: Bot[]
   models: ModelOption[]
   agents: AgentOption[]
+  /** OpenCode agents in each session's own workspace, keyed by session id. */
+  sessionAgents: Record<string, AgentOption[]>
+  /** Last agent chosen for each session, remembered across reloads. */
+  agentChoice: Record<string, string>
   activeBotID: string | null
   selectedAgentID: string | null
   sessions: SessionSummary[]
@@ -123,6 +128,8 @@ export interface AppState {
   toolboxShortcut: boolean
   /** Every app-owned MCP server, enabled or not, persisted with settings. */
   mcpServers: McpServerConfig[]
+  /** How each shipped team preset installs; absent from the map means first use. */
+  presetTeamMode: Record<string, PresetInstallMode>
   workspaceInfo: WorkspaceInfo | null
   sessionQuery: string
   sessionFacets: SessionFacets
@@ -150,6 +157,8 @@ export interface AppState {
   removeSession(sessionID: string): Promise<void>
   /** Send a message to the active session, as a queued follow-up while it runs. */
   send(text: string, files?: PromptFile[]): Promise<void>
+  /** Send a message to one session as its own turn, not a relay from another. */
+  sendInSession(sessionID: string, text: string, files?: PromptFile[]): Promise<void>
   /** Send a message to another session, keeping that session's context. */
   sendToSession(sessionID: string, text: string, delivery?: MessageDelivery): Promise<void>
   /** Read the session's undelivered follow-up messages from the server. */
@@ -159,6 +168,12 @@ export interface AppState {
   interrupt(): Promise<void>
   setModel(model: ModelRef): Promise<void>
   setAgent(agent: string): Promise<void>
+  /** Switch a specific session's OpenCode agent and remember the choice. */
+  switchAgent(sessionID: string, agent: string): Promise<boolean>
+  /** Record an agent the main process already switched to, without calling again. */
+  recordAgent(sessionID: string, agent: string): void
+  /** Read the agents available in a session's workspace; defaults to the active one. */
+  loadSessionAgents(sessionID?: string | null): Promise<void>
   renameSession(sessionID: string, title: string): Promise<void>
   loadApprovals(): Promise<void>
   reloadTurns(sessionID: string): Promise<void>
@@ -173,6 +188,8 @@ export interface AppState {
   setSettingsSection(section: SettingsTab): void
   setNewSessionOpen(open: boolean): void
   setShowOpenCodeAgents(enabled: boolean): Promise<void>
+  /** Choose whether a shipped team preset installs on first use or at startup. */
+  setPresetTeamMode(presetID: string, mode: PresetInstallMode): Promise<void>
   setTerminalPalette(palette: TerminalPalette): Promise<void>
   setReplyTextSize(target: 'thinking' | 'tools', size: ReplyTextSize): Promise<void>
   setReplyHighlight(highlight: ReplyHighlight): Promise<void>

@@ -119,26 +119,40 @@ async function startTurn(set: SetState, input: SendInput): Promise<void> {
   }
 }
 
+/** Send one message as the session's own turn, or queue it behind a running one. */
+async function sendIn(
+  set: SetState,
+  get: GetState,
+  sessionID: string | null,
+  text: string,
+  files: PromptFile[]
+): Promise<void> {
+  const trimmed = text.trim()
+  if (!sessionID || (!trimmed && files.length === 0)) return
+  const input: SendInput = {
+    sessionID,
+    id: messageID(),
+    trimmed,
+    outbound: outboundText(get(), sessionID, trimmed),
+    names: fileNames(files),
+    files: files.length > 0 ? files : undefined
+  }
+  if (get().run[sessionID] === 'running') return queueFollowUp(set, input)
+  await startTurn(set, input)
+}
+
 /** Prompt sending plus the inbox of queued follow-ups. */
 export function createChatActions(
   set: SetState,
   get: GetState
-): Pick<AppState, 'send' | 'loadInbox' | 'setInboxDelivery'> {
+): Pick<AppState, 'send' | 'sendInSession' | 'loadInbox' | 'setInboxDelivery'> {
   return {
     async send(text, files = []) {
-      const sessionID = get().activeSessionID
-      const trimmed = text.trim()
-      if (!sessionID || (!trimmed && files.length === 0)) return
-      const input: SendInput = {
-        sessionID,
-        id: messageID(),
-        trimmed,
-        outbound: outboundText(get(), sessionID, trimmed),
-        names: fileNames(files),
-        files: files.length > 0 ? files : undefined
-      }
-      if (get().run[sessionID] === 'running') return queueFollowUp(set, input)
-      await startTurn(set, input)
+      await sendIn(set, get, get().activeSessionID, text, files)
+    },
+
+    async sendInSession(sessionID, text, files = []) {
+      await sendIn(set, get, sessionID, text, files)
     },
 
     async loadInbox(sessionID) {

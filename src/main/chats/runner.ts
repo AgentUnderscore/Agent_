@@ -21,7 +21,7 @@ import type { SettingsService } from '../settings'
 import type { TeamRegistry } from '../teams/registry'
 import type { ImagesFolderResolver } from '../workspaces/images'
 import { resolveParticipants } from './participants'
-import { requireTeam, resolveProjectPool, teamParticipants } from './project-session'
+import { loadProjectPool, requireTeam, resolveProjectPool, teamParticipants } from './project-session'
 import type { ChatRegistry, ResolvedParticipant } from './registry'
 
 /** What resolving a project's pool needs, so both writers share one code path. */
@@ -42,12 +42,10 @@ async function poolFor(
   deps: PoolDeps,
   project: Project
 ): Promise<{ teams: Team[]; resolved: ResolvedParticipant[]; updated: Project }> {
-  const bots = await deps.bots.list()
-  const settings = await deps.settings.read()
-  const { teams, resolved } = await resolveProjectPool({
+  const { teams, resolved } = await loadProjectPool({
     project,
-    bots,
-    settings,
+    bots: deps.bots,
+    settings: deps.settings,
     roles: deps.roles,
     teams: deps.teams
   })

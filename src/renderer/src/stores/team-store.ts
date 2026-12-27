@@ -11,6 +11,8 @@ interface TeamState {
   create(input: CreateTeamInput): Promise<Team | undefined>
   update(input: UpdateTeamInput): Promise<Team | undefined>
   remove(id: string): Promise<void>
+  /** Install a shipped team preset once, reusing its agents on a reinstall. */
+  installPreset(presetID: string): Promise<Team | undefined>
   clearError(): void
 }
 
@@ -53,6 +55,18 @@ export const useTeamStore = create<TeamState>()((set) => ({
       set,
       () => window.api.removeTeam(id),
       (teams) => ({ teams })
+    )
+  },
+
+  async installPreset(presetID) {
+    return settle(
+      set,
+      () => window.api.installTeamPreset({ presetID }),
+      (team, state) => ({
+        teams: state.teams.some((item) => item.id === team.id)
+          ? state.teams.map((item) => (item.id === team.id ? team : item))
+          : [...state.teams, team]
+      })
     )
   },
 

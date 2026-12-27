@@ -23,12 +23,15 @@ export class RoleRegistry {
 
   async list(): Promise<AgentRole[]> {
     const roles = await this.store.read()
-    if (roles.length === 0) {
-      const seeded = buildDefaultRoles()
-      await this.store.write(seeded)
-      return seeded
-    }
-    return roles
+    const defaults = buildDefaultRoles()
+    const known = new Set(roles.map((role) => role.id))
+    const missing = defaults.filter((role) => !known.has(role.id))
+    if (missing.length === 0) return roles
+    // A newly shipped builtin must reach existing installs without touching
+    // roles the user already has or has edited.
+    const merged = [...roles, ...missing]
+    await this.store.write(merged)
+    return merged
   }
 
   /** One role by id, or undefined when it no longer exists. */

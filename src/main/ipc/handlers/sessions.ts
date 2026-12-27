@@ -30,6 +30,12 @@ function registerReadHandlers(services: Services): void {
     return services.port.messages(sessionID)
   })
 
+  ipcMain.handle('session:agents', async (_event, input: unknown) => {
+    const { sessionID } = sessionIDSchema.parse(input)
+    const directory = await services.port.sessionDirectory(sessionID)
+    return directory ? services.port.agents(directory) : []
+  })
+
   ipcMain.handle('session:diff', async (_event, input: unknown) => {
     const { sessionID, from, to } = sessionIDSchema
       .extend({ from: z.string().optional(), to: z.string().optional() })

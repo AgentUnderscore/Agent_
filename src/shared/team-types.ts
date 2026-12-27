@@ -12,6 +12,8 @@ export interface Team {
   name: string
   brief: string
   members: TeamMember[]
+  /** Set on teams created from a shipped preset. */
+  presetID?: string
   createdAt: number
   updatedAt: number
 }

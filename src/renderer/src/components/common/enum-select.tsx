@@ -20,6 +20,7 @@ export function EnumSelect<T extends string>({
   ariaLabel,
   describedBy,
   invalid = false,
+  disabled = false,
   placeholder,
   onChange,
   size = 'sm',
@@ -34,6 +35,8 @@ export function EnumSelect<T extends string>({
   describedBy?: string
   /** Marks the trigger invalid for assistive technology and styling. */
   invalid?: boolean
+  /** Disables the control while a related write is pending. */
+  disabled?: boolean
   /** Shown in the trigger when the value is empty. */
   placeholder?: string
   onChange: (value: T) => void
@@ -44,6 +47,7 @@ export function EnumSelect<T extends string>({
   return (
     <Select
       value={value}
+      disabled={disabled}
       onValueChange={(next) => {
         if (typeof next !== 'string') return
         const option = options.find((item) => item.value === next)

@@ -78,7 +78,14 @@ export function RosterHeading(): React.JSX.Element {
  * gutter matches the heading's right padding so the columns stay aligned.
  * Exposed as a table so screen readers get column semantics for the grid.
  */
-export function RosterTable({ rows }: { rows: React.ReactNode }): React.JSX.Element {
+export function RosterTable({
+  rows,
+  scroll = true
+}: {
+  rows: React.ReactNode
+  /** False lets rows grow inside a dialog body that owns the scrolling. */
+  scroll?: boolean
+}): React.JSX.Element {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
       <div
@@ -89,7 +96,10 @@ export function RosterTable({ rows }: { rows: React.ReactNode }): React.JSX.Elem
         <RosterHeading />
         <div
           role="rowgroup"
-          className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto [scrollbar-gutter:stable]"
+          className={cn(
+            'flex min-h-0 flex-1 flex-col gap-1',
+            scroll && 'overflow-y-auto [scrollbar-gutter:stable]'
+          )}
         >
           {rows}
         </div>
@@ -153,6 +163,7 @@ function CandidateRow({
   host,
   showPaid,
   readOnly,
+  disabled,
   onToggle,
   onTogglePaid,
   onSetHost
@@ -163,6 +174,7 @@ function CandidateRow({
   host: boolean
   showPaid: boolean
   readOnly: boolean
+  disabled: boolean
   onToggle: () => void
   onTogglePaid: () => void
   onSetHost?: () => void
@@ -180,6 +192,7 @@ function CandidateRow({
           type="button"
           variant="ghost"
           size="xs"
+          disabled={disabled}
           aria-label={label('chat.makeHost', { name: candidate.name })}
           onClick={onSetHost}
         >
@@ -194,6 +207,7 @@ function CandidateRow({
         ) : (
           <ToggleSwitch
             checked={paid}
+            disabled={disabled}
             labelText={label('chat.participantPaid', { name: candidate.name })}
             onChange={onTogglePaid}
           />
@@ -202,6 +216,7 @@ function CandidateRow({
       {readOnly ? null : (
         <ToggleSwitch
           checked={selected}
+          disabled={disabled}
           labelText={label('chat.participantToggle', { name: candidate.name })}
           onChange={onToggle}
         />
@@ -218,6 +233,8 @@ export function ChatParticipantPicker({
   hostKey,
   showPaid = true,
   readOnly = false,
+  disabled = false,
+  scroll = true,
   onToggle,
   onTogglePaid,
   onSetHost
@@ -228,6 +245,10 @@ export function ChatParticipantPicker({
   hostKey?: string | null
   showPaid?: boolean
   readOnly?: boolean
+  /** Disables every roster mutation while a related action is pending. */
+  disabled?: boolean
+  /** False lets rows grow inside a dialog body that owns the scrolling. */
+  scroll?: boolean
   onToggle: (key: string) => void
   onTogglePaid: (key: string) => void
   onSetHost?: (key: string) => void
@@ -239,7 +260,7 @@ export function ChatParticipantPicker({
   const openCodeAgents = visible.filter((candidate) => candidate.kind === 'opencode')
 
   return (
-    <div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+    <div className={cn('flex flex-col gap-1', scroll && 'max-h-72 overflow-y-auto')}>
       <span className="text-xs font-medium text-muted-foreground">{label('chat.appAgents')}</span>
       {appAgents.map((candidate) => (
         <CandidateRow
@@ -250,6 +271,7 @@ export function ChatParticipantPicker({
           host={candidate.key === hostKey}
           showPaid={showPaid}
           readOnly={readOnly}
+          disabled={disabled}
           onToggle={() => onToggle(candidate.key)}
           onTogglePaid={() => onTogglePaid(candidate.key)}
           onSetHost={onSetHost ? () => onSetHost(candidate.key) : undefined}
@@ -269,6 +291,7 @@ export function ChatParticipantPicker({
           host={false}
           showPaid={showPaid}
           readOnly={readOnly}
+          disabled={disabled}
           onToggle={() => onToggle(candidate.key)}
           onTogglePaid={() => undefined}
         />

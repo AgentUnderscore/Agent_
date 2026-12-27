@@ -1,9 +1,10 @@
 import { PlusIcon, XIcon } from 'lucide-react'
 import { label } from '../../../../shared/labels'
 import { resolveModel } from '../../../../shared/agent-config'
+import type { CreateChatParticipant } from '../../../../shared/chat-contracts'
 import type { Chat, ChatParticipant } from '../../../../shared/chat-types'
-import type { ModelRef } from '../../../../shared/types'
-import { MetaText } from '@/components/common'
+import type { Bot, ModelRef } from '../../../../shared/types'
+import { HintText, MetaText } from '@/components/common'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,6 +41,30 @@ function candidateOf(
   )
 }
 
+/** Save a roster edit, then refresh the session's workspace agents on success. */
+function useRosterSave(
+  chat: Chat,
+  disabled: boolean
+): (participants: CreateChatParticipant[]) => Promise<void> {
+  const update = useChatStore((state) => state.updateParticipants)
+  return async (participants) => {
+    if (disabled) return
+    const updated = await update({ chatID: chat.id, participants })
+    if (updated) void useAppStore.getState().loadSessionAgents(chat.sessionID)
+  }
+}
+
+/** The participant's derived model from agent defaults and its spend slot. */
+function modelFor(
+  participant: ChatParticipant,
+  bots: Bot[],
+  defaults: { freeModel?: ModelRef; paidModel?: ModelRef }
+): ModelRef | undefined {
+  if (participant.kind !== 'agent') return undefined
+  const bot = bots.find((item) => item.id === participant.id)
+  return resolveModel(bot?.profile, defaults, participant.spendMode ?? 'free')
+}
+
 /** The dashed row that opens a menu of candidates to add. */
 export function AddParticipantMenu({
   available,
@@ -72,9 +97,15 @@ export function AddParticipantMenu({
 }
 
 /** Add one candidate the chat does not already have. */
-function AddParticipant({ chat }: { chat: Chat }): React.JSX.Element {
+function AddParticipant({
+  chat,
+  disabled = false
+}: {
+  chat: Chat
+  disabled?: boolean
+}): React.JSX.Element {
   const roster = useAgentRoster()
-  const update = useChatStore((state) => state.updateParticipants)
+  const save = useRosterSave(chat, disabled)
   const available = chatCandidates(roster.bots, roster.agents, roster.showOpenCodeAgents).filter(
     (candidate) => !chat.participants.some((item) => `${item.kind}:${item.id}` === candidate.key)
   )
@@ -82,16 +113,51 @@ function AddParticipant({ chat }: { chat: Chat }): React.JSX.Element {
   return (
     <AddParticipantMenu
       available={available}
+      disabled={disabled}
       onAdd={(candidate) =>
-        void update({
-          chatID: chat.id,
-          participants: [
-            ...rosterOf(chat),
-            { kind: candidate.kind, id: candidate.id, name: candidate.name }
-          ]
-        })
+        void save([
+          ...rosterOf(chat),
+          { kind: candidate.kind, id: candidate.id, name: candidate.name }
+        ])
       }
     />
+  )
+}
+
+/** Host and free/paid badges for one participant row. */
+function ParticipantStatus({
+  participant,
+  host,
+  disabled,
+  onTogglePaid
+}: {
+  participant: ChatParticipant
+  host: boolean
+  disabled: boolean
+  onTogglePaid: () => void
+}): React.JSX.Element {
+  const paid = participant.spendMode === 'paid'
+  return (
+    <>
+      {host ? <Badge variant="secondary">{label('chat.host')}</Badge> : null}
+      {participant.kind === 'agent' ? (
+        <Badge
+          variant={paid ? 'secondary' : 'outline'}
+          className="cursor-pointer"
+          render={
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={paid}
+              aria-label={label('chat.participantPaid', { name: participant.name })}
+              onClick={onTogglePaid}
+            />
+          }
+        >
+          {paid ? label('chat.spend.paid') : label('chat.spend.free')}
+        </Badge>
+      ) : null}
+    </>
   )
 }
 
@@ -102,6 +168,7 @@ function ParticipantCard({
   candidate,
   host,
   model,
+  disabled = false,
   onModelChange
 }: {
   chat: Chat
@@ -109,9 +176,10 @@ function ParticipantCard({
   candidate: ChatCandidate
   host: boolean
   model?: ModelRef
+  disabled?: boolean
   onModelChange: (model: ModelRef) => void
 }): React.JSX.Element {
-  const update = useChatStore((state) => state.updateParticipants)
+  const save = useRosterSave(chat, disabled)
   const paid = participant.spendMode === 'paid'
 
   return (
@@ -122,6 +190,7 @@ function ParticipantCard({
         participant.kind === 'agent' ? (
           <ModelSelect
             value={model}
+            disabled={disabled}
             ariaLabel={label('chat.modelFor', { name: participant.name })}
             className="w-full"
             onChange={onModelChange}
@@ -134,6 +203,7 @@ function ParticipantCard({
         participant.kind === 'agent' ? (
           <ReasoningSelect
             value={model}
+            disabled={disabled}
             ariaLabel={label('chat.reasoningFor', { name: participant.name })}
             className="w-full"
             onChange={onModelChange}
@@ -141,30 +211,12 @@ function ParticipantCard({
         ) : undefined
       }
       status={
-        <>
-          {host ? <Badge variant="secondary">{label('chat.host')}</Badge> : null}
-          {participant.kind === 'agent' ? (
-            <Badge
-              variant={paid ? 'secondary' : 'outline'}
-              className="cursor-pointer"
-              render={
-                <button
-                  type="button"
-                  aria-pressed={paid}
-                  aria-label={label('chat.participantPaid', { name: participant.name })}
-                  onClick={() =>
-                    void update({
-                      chatID: chat.id,
-                      participants: withSpendMode(chat, participant, !paid)
-                    })
-                  }
-                />
-              }
-            >
-              {paid ? label('chat.spend.paid') : label('chat.spend.free')}
-            </Badge>
-          ) : null}
-        </>
+        <ParticipantStatus
+          participant={participant}
+          host={host}
+          disabled={disabled}
+          onTogglePaid={() => void save(withSpendMode(chat, participant, !paid))}
+        />
       }
       action={
         host ? undefined : (
@@ -172,10 +224,9 @@ function ParticipantCard({
             type="button"
             variant="ghost"
             size="icon-xs"
+            disabled={disabled}
             aria-label={label('chat.removeParticipant', { name: participant.name })}
-            onClick={() =>
-              void update({ chatID: chat.id, participants: withoutParticipant(chat, participant) })
-            }
+            onClick={() => void save(withoutParticipant(chat, participant))}
           >
             <XIcon />
           </Button>
@@ -185,35 +236,72 @@ function ParticipantCard({
   )
 }
 
+/** The add-participant footer, roster error line, and team provenance subtitle. */
+function ChatRosterFooter({
+  chat,
+  disabled,
+  error
+}: {
+  chat: Chat
+  disabled: boolean
+  error: string | null
+}): React.JSX.Element {
+  const project = useProjectStore((state) =>
+    state.projects.find((item) => item.id === chat.projectID)
+  )
+  return (
+    <div className="flex shrink-0 flex-col gap-1">
+      <AddParticipant chat={chat} disabled={disabled} />
+      {error ? (
+        <div role="alert">
+          <HintText tone="danger" className="p-0">
+            {error}
+          </HintText>
+        </div>
+      ) : null}
+      {chat.projectID || chat.teams?.length ? (
+        <MetaText as="div" className="truncate">
+          {chat.projectID
+            ? project
+              ? chat.projectTeamName
+                ? label('chat.projectTeam', { project: project.name, team: chat.projectTeamName })
+                : label('chat.project', { name: project.name })
+              : label('sessions.project.roster')
+            : label('chat.fromTeams', {
+                names: (chat.teams ?? []).map((team) => team.name).join(', ')
+              })}
+        </MetaText>
+      ) : null}
+    </div>
+  )
+}
+
 /** One row per participant, with its model, host badge and model slot. */
-export function ChatParticipants({ chat }: { chat: Chat }): React.JSX.Element {
+export function ChatParticipants({
+  chat,
+  disabled = false
+}: {
+  chat: Chat
+  /** Blocks roster edits while another configuration action is pending. */
+  disabled?: boolean
+}): React.JSX.Element {
   const bots = useAppStore((state) => state.bots)
   const agents = useAppStore((state) => state.agents)
   const setModel = useAppStore((state) => state.setModel)
-  const update = useChatStore((state) => state.updateParticipants)
   const session = useActiveSession()
   const error = useChatStore((state) => state.error)
   const defaultFreeModel = useAgentSettingsStore((state) => state.defaultFreeModel)
   const defaultPaidModel = useAgentSettingsStore((state) => state.defaultPaidModel)
-  const project = useProjectStore((state) =>
-    state.projects.find((item) => item.id === chat.projectID)
-  )
+  const save = useRosterSave(chat, disabled)
   const byKey = new Map(chatCandidates(bots, agents, true).map((item) => [item.key, item]))
-  const derivedModel = (participant: ChatParticipant): ModelRef | undefined => {
-    if (participant.kind !== 'agent') return undefined
-    const bot = bots.find((item) => item.id === participant.id)
-    return resolveModel(
-      bot?.profile,
-      { freeModel: defaultFreeModel, paidModel: defaultPaidModel },
-      participant.spendMode ?? 'free'
-    )
-  }
+  const defaults = { freeModel: defaultFreeModel, paidModel: defaultPaidModel }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <RosterTable
         rows={chat.participants.map((participant) => {
           const host = participant.kind === 'agent' && participant.id === chat.botID
+          const derived = modelFor(participant, bots, defaults)
           return (
             <ParticipantCard
               key={participant.handle}
@@ -221,40 +309,17 @@ export function ChatParticipants({ chat }: { chat: Chat }): React.JSX.Element {
               participant={participant}
               candidate={candidateOf(participant, byKey)}
               host={host}
-              model={
-                host
-                  ? (session?.model ?? derivedModel(participant))
-                  : (participant.model ?? derivedModel(participant))
-              }
+              disabled={disabled}
+              model={host ? (session?.model ?? derived) : (participant.model ?? derived)}
               onModelChange={(model) => {
                 if (host) void setModel(model)
-                else
-                  void update({
-                    chatID: chat.id,
-                    participants: withModel(chat, participant, model)
-                  })
+                else void save(withModel(chat, participant, model))
               }}
             />
           )
         })}
       />
-      <div className="flex shrink-0 flex-col gap-1">
-        <AddParticipant chat={chat} />
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
-        {chat.projectID || chat.teams?.length ? (
-          <MetaText as="div" className="truncate">
-            {chat.projectID
-              ? project
-                ? chat.projectTeamName
-                  ? label('chat.projectTeam', { project: project.name, team: chat.projectTeamName })
-                  : label('chat.project', { name: project.name })
-                : label('sessions.project.roster')
-              : label('chat.fromTeams', {
-                  names: (chat.teams ?? []).map((team) => team.name).join(', ')
-                })}
-          </MetaText>
-        ) : null}
-      </div>
+      <ChatRosterFooter chat={chat} disabled={disabled} error={error} />
     </div>
   )
 }

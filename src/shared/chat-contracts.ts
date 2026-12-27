@@ -53,6 +53,16 @@ export const updateChatParticipantsSchema = z.object({
   participants: z.array(chatParticipantSchema).min(1).max(12)
 })
 
+/** Validate switching a session to a team. */
+export const switchTeamSchema = z.object({
+  sessionID: z.string().min(1),
+  teamID: z.string().min(1),
+  /** Host bot for a plain session whose team has no app agent. */
+  botID: z.string().min(1).optional(),
+  /** Title for a plain session becoming a chat. */
+  title: z.string().trim().max(120).optional()
+})
+
 /** One invited participant as the renderer sends it. */
 export type CreateChatParticipant = z.infer<typeof chatParticipantSchema>
 /** Inferred input for opening a chat. */
@@ -61,3 +71,5 @@ export type CreateChatInput = z.infer<typeof createChatSchema>
 export type ConvertSessionInput = z.infer<typeof convertSessionSchema>
 /** Inferred input for editing a chat roster. */
 export type UpdateChatParticipantsInput = z.infer<typeof updateChatParticipantsSchema>
+/** Inferred input for switching a session to a team. */
+export type SwitchTeamInput = z.infer<typeof switchTeamSchema>

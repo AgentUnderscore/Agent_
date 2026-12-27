@@ -1,7 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { settingsSchema } from '../shared/settings'
-import type { SetAgentDefaultsInput } from '../shared/settings'
-import type { Settings } from '../shared/settings'
+import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import { JsonStore } from './storage/json-store'
 
 const defaults = (): Settings => ({
@@ -18,7 +17,9 @@ const defaults = (): Settings => ({
   keepRunningInTray: false,
   toolboxShortcut: false,
   mcpServers: [],
-  mcpDisabled: []
+  mcpDisabled: [],
+  presetTeamMode: {},
+  installedPresets: []
 })
 
 /** Persist per-user settings (module overrides, visibility, avatar packs, models). */
@@ -53,7 +54,9 @@ export class SettingsService {
       keepRunningInTray: parsed.data.keepRunningInTray ?? false,
       toolboxShortcut: parsed.data.toolboxShortcut ?? false,
       mcpServers: parsed.data.mcpServers ?? [],
-      mcpDisabled: parsed.data.mcpDisabled ?? []
+      mcpDisabled: parsed.data.mcpDisabled ?? [],
+      presetTeamMode: parsed.data.presetTeamMode ?? {},
+      installedPresets: parsed.data.installedPresets ?? []
     }
   }
 
@@ -147,6 +150,8 @@ export class SettingsService {
         | 'toolboxShortcut'
         | 'mcpServers'
         | 'mcpDisabled'
+        | 'presetTeamMode'
+        | 'installedPresets'
       >
     >
   ): Promise<Settings> {

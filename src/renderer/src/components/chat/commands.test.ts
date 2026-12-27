@@ -18,7 +18,8 @@ describe('slash commands', () => {
   })
 
   it('matches commands by prefix, and lists all on an empty query', () => {
-    expect(matchCommands('te').map((command) => command.name)).toEqual(['tell'])
+    expect(matchCommands('te').map((command) => command.name)).toEqual(['tell', 'team'])
+    expect(matchCommands('age').map((command) => command.name)).toEqual(['agent'])
     expect(matchCommands('').map((command) => command.name)).toEqual(
       SLASH_COMMANDS.map((command) => command.name)
     )
@@ -29,6 +30,10 @@ describe('slash commands', () => {
     expect(isComposerCommand('stop')).toBe(true)
     expect(isComposerCommand('rename')).toBe(true)
     expect(isComposerCommand('fork')).toBe(true)
+    expect(isComposerCommand('plan')).toBe(true)
+    expect(isComposerCommand('build')).toBe(true)
+    expect(isComposerCommand('agent')).toBe(true)
+    expect(isComposerCommand('team')).toBe(true)
     expect(isComposerCommand('tell')).toBe(false)
     expect(isComposerCommand('zzz')).toBe(false)
   })

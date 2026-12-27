@@ -1,10 +1,13 @@
 import { CircleStopIcon, FolderIcon, Settings2Icon } from 'lucide-react'
 import { label } from '../../../../shared/labels'
+import { Title } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useActiveRun } from '@/hooks/use-active-session'
 import { useAppStore } from '@/stores/app-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useProjectStore } from '@/stores/project-store'
+import { AgentPill } from './agent-pill'
 import { ConnectionBadge } from './connection-badge'
 
 /** The session name, run controls, and the settings toggle for this column. */
@@ -18,9 +21,7 @@ export function TopBar({
   const sessions = useAppStore((state) => state.sessions)
   const activeSessionID = useAppStore((state) => state.activeSessionID)
   const interrupt = useAppStore((state) => state.interrupt)
-  const running = useAppStore((state) =>
-    state.activeSessionID ? state.run[state.activeSessionID] === 'running' : false
-  )
+  const running = useActiveRun()
   const chat = useChatStore((state) =>
     state.chats.find((item) => item.sessionID === activeSessionID)
   )
@@ -40,10 +41,11 @@ export function TopBar({
             <span className="text-muted-foreground">/</span>
           </>
         ) : null}
-        <span className="truncate font-medium">{session?.title ?? label('chat.noSession')}</span>
+        <Title truncate>{session?.title ?? label('chat.noSession')}</Title>
       </div>
 
       <div className="ms-auto flex items-center gap-2">
+        <AgentPill />
         <ConnectionBadge />
         {running ? (
           <Button variant="outline" size="sm" onClick={() => void interrupt()}>

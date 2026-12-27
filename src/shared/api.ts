@@ -22,11 +22,13 @@ import type { CredentialProfile, EnvRequirement } from './oauth'
 import type {
   ConvertSessionInput,
   CreateChatInput,
+  SwitchTeamInput,
   UpdateChatParticipantsInput
 } from './chat-contracts'
 import type { Chat, CreatedChat } from './chat-types'
 import type { CreateRoleInput, UpdateRoleInput } from './role-contracts'
 import type { ReplyHighlight, ReplyTextSize } from './reply-text-settings'
+import type { PresetInstallMode } from './preset-settings'
 import type { Settings, SetAgentDefaultsInput, TerminalPalette } from './settings'
 import type { CreateTeamInput, UpdateTeamInput } from './team-contracts'
 import type { Team } from './team-types'
@@ -54,6 +56,7 @@ import type {
 } from './schedule-proposal-types'
 import type {
   AgentIconRef,
+  AgentOption,
   AgentRole,
   ApprovalPart,
   Bootstrap,
@@ -178,6 +181,10 @@ export interface DesktopApi {
   createTeam(input: CreateTeamInput): Promise<Team>
   updateTeam(input: UpdateTeamInput): Promise<Team>
   removeTeam(id: string): Promise<Team[]>
+  /** Install a shipped team preset once; returns the team it made or already had. */
+  installTeamPreset(input: { presetID: string }): Promise<Team>
+  /** Choose whether a shipped team preset installs on first use or at startup. */
+  setPresetTeamMode(input: { presetID: string; mode: PresetInstallMode }): Promise<Settings>
   listProjects(): Promise<Project[]>
   writeHandoff(input: { directory: string; content: string }): Promise<void>
   createProject(input: CreateProjectInput): Promise<Project>
@@ -187,6 +194,8 @@ export interface DesktopApi {
   createChat(input: CreateChatInput): Promise<CreatedChat>
   convertSession(input: ConvertSessionInput): Promise<Chat>
   updateChatParticipants(input: UpdateChatParticipantsInput): Promise<Chat>
+  /** Switch a session to a team, replacing its roster and brief in place. */
+  switchTeam(input: SwitchTeamInput): Promise<Chat>
   removeChat(id: string): Promise<Chat[]>
   createBot(input: { name: string; instructions?: string }): Promise<Bot>
   updateBot(input: {
@@ -203,6 +212,8 @@ export interface DesktopApi {
     spendMode?: 'free' | 'paid'
   }): Promise<SessionSummary>
   messages(sessionID: string): Promise<ChatTurn[]>
+  /** Agents available in the session's own workspace, for switching. */
+  sessionAgents(sessionID: string): Promise<AgentOption[]>
   sessionDiff(input: { sessionID: string; from?: string; to?: string }): Promise<TurnFileDiff[]>
   prompt(input: {
     sessionID: string

@@ -37,7 +37,9 @@ export async function resolveParticipants(
       const role = await roles.get(bot.profile.roleID)
       const skillIDs = [...new Set([...bot.profile.skillIDs, ...(role?.skillIDs ?? [])])]
       const mode: SpendMode = entry.spendMode ?? before?.spendMode ?? settings.defaultSpendMode
-      const model = entry.model ?? resolveModel(bot.profile, defaults, mode)
+      // A kept member keeps the model chosen for it in this session.
+      const override = entry.model ?? before?.model
+      const model = override ?? resolveModel(bot.profile, defaults, mode)
       const description =
         entry.description?.trim() ||
         bot.profile.description?.trim() ||
@@ -51,7 +53,7 @@ export async function resolveParticipants(
           handle: before?.handle ?? chatHandle(entry.name, taken),
           description,
           spendMode: mode,
-          model: entry.model
+          ...(override ? { model: override } : {})
         },
         instructions: resolveInstructions(role, skillIDs, bot.profile),
         model,

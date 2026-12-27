@@ -10,6 +10,7 @@ export function createSettingsActions(
   AppState,
   | 'loadSettings'
   | 'setShowOpenCodeAgents'
+  | 'setPresetTeamMode'
   | 'setTerminalPalette'
   | 'setReplyTextSize'
   | 'setReplyHighlight'
@@ -41,6 +42,7 @@ export function createSettingsActions(
           keepRunningInTray: settings.keepRunningInTray ?? false,
           toolboxShortcut: settings.toolboxShortcut ?? false,
           mcpServers: settings.mcpServers,
+          presetTeamMode: settings.presetTeamMode ?? {},
           workspaceInfo
         })
       } catch (error) {
@@ -52,6 +54,15 @@ export function createSettingsActions(
       try {
         const settings = await window.api.setShowOpenCodeAgents({ enabled })
         set({ showOpenCodeAgents: settings.showOpenCodeAgents })
+      } catch (error) {
+        set({ error: messageOf(error) })
+      }
+    },
+
+    async setPresetTeamMode(presetID, mode) {
+      try {
+        const settings = await window.api.setPresetTeamMode({ presetID, mode })
+        set({ presetTeamMode: settings.presetTeamMode ?? {} })
       } catch (error) {
         set({ error: messageOf(error) })
       }
