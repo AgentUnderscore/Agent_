@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { label } from '../../../../shared/labels'
 import type { ModelRef } from '../../../../shared/types'
 import { cn } from 'cn'
@@ -33,11 +34,17 @@ export function ModelSelect({
   onChange: (model: ModelRef) => void
 }): React.JSX.Element {
   const models = useAppStore((state) => state.models)
+  const status = useAppStore((state) => state.status.status)
+  const refreshCatalog = useAppStore((state) => state.refreshCatalog)
   const options = models.map((model) => ({
     value: keyOf(model),
     label: model.name,
     group: model.providerID
   }))
+
+  useEffect(() => {
+    if (status === 'connected' && models.length === 0) void refreshCatalog()
+  }, [status, models.length, refreshCatalog])
 
   return (
     <SelectField
@@ -45,7 +52,7 @@ export function ModelSelect({
       ariaLabel={ariaLabel ?? label('chat.model')}
       value={value ? keyOf(value) : ''}
       options={options}
-      disabled={disabled || models.length === 0}
+      disabled={disabled}
       placeholder={label('chat.default')}
       align="start"
       className={cn('w-48 max-w-full text-xs', className)}

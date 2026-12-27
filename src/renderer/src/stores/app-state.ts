@@ -144,6 +144,8 @@ export interface AppState {
 
   init(): Promise<void>
   refresh(): Promise<void>
+  /** Reload only the model and agent catalogue, leaving panels and sessions alone. */
+  refreshCatalog(): Promise<void>
   refreshSessions(): Promise<void>
   selectBot(botID: string): Promise<void>
   setSelectedAgentID(botID: string | null): void

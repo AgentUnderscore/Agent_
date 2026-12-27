@@ -17,6 +17,7 @@ import { createSettingsActions } from './settings-actions'
 import { createViewActions } from './view-actions'
 
 let started = false
+let catalogPending: Promise<void> | null = null
 let sessionRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
@@ -130,6 +131,21 @@ export const useAppStore = create<AppState>()((set, get) => ({
     } catch (error) {
       set({ error: messageOf(error) })
     }
+  },
+
+  async refreshCatalog() {
+    if (catalogPending) return catalogPending
+    catalogPending = (async () => {
+      try {
+        const data = await window.api.bootstrap()
+        set({ status: data.status, models: data.models, agents: data.agents })
+      } catch (error) {
+        set({ error: messageOf(error) })
+      } finally {
+        catalogPending = null
+      }
+    })()
+    return catalogPending
   },
 
   async refreshSessions() {
