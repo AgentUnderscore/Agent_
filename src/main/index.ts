@@ -33,10 +33,7 @@ let background: BackgroundService | null = null
 if (is.dev) {
   // Overridable because a stale socket can hold the default port on Windows, and
   // then devtools never binds again until a reboot. AGENT_DEBUG_PORT moves it.
-  app.commandLine.appendSwitch(
-    'remote-debugging-port',
-    process.env.AGENT_DEBUG_PORT ?? '9222'
-  )
+  app.commandLine.appendSwitch('remote-debugging-port', process.env.AGENT_DEBUG_PORT ?? '9222')
 }
 
 function broadcast(event: AppEvent): void {
@@ -123,6 +120,8 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  services.a2ui.setNotifier(broadcast)
+  services.supervisor.onEvent((event) => services.a2ui.observe(event))
   services.supervisor.onEvent(broadcast)
   services.supervisor.onEvent((event) => services.scheduler.ticker.observe(event))
   const fallback = new PaidFallback({
@@ -186,6 +185,7 @@ app.on('before-quit', () => {
   void services.toolboxBridge.close()
   void services.scheduleBridge.close()
   void services.mcpBridge.close()
+  void services.a2uiBridge.close()
   void services.supervisor.stop()
 })
 

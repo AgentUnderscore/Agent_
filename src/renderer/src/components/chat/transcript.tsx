@@ -1,3 +1,5 @@
+import { Fragment } from 'react'
+import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../../shared/a2ui-channel'
 import type { Chat } from '../../../../shared/chat-types'
 import { label } from '../../../../shared/labels'
 import type { PendingMessage } from '../../../../shared/prompt-types'
@@ -11,6 +13,9 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport
 } from '@/components/ui/message-scroller'
+import { A2uiToolView } from './a2ui'
+import { A2uiActionCard } from './a2ui/a2ui-action-card'
+import { actionForTurn, isA2uiActionMessage } from './a2ui/a2ui-match'
 import { PendingFollowUp } from './pending-follow-up'
 import { TurnAnchorReveal } from './turn-anchor-reveal'
 import { awaitingReply, groupTurns, latestRequest, type TurnGroup } from './turn-groups'
@@ -97,6 +102,67 @@ function WorkingRow({ text }: { text: string }): React.JSX.Element {
  */
 const VIEWPORT_INSET = 'ms-2.5 w-[calc(100%-1.25rem)]'
 
+/** One bridge-recorded surface, drawn with the same card as inline render calls. */
+function SurfaceItem({
+  surface,
+  sessionID
+}: {
+  surface: A2uiSurfaceRecord
+  sessionID: string
+}): React.JSX.Element {
+  return (
+    <MessageScrollerItem
+      key={`a2ui:${surface.id}`}
+      messageId={`a2ui:${surface.id}`}
+      role="listitem"
+      data-a2ui-surface-record={surface.id}
+    >
+      <A2uiToolView
+        input={{ title: surface.title, messages: surface.messages }}
+        sessionID={sessionID}
+      />
+    </MessageScrollerItem>
+  )
+}
+
+function FeedSurfaceItems({
+  surfaces,
+  sessionID
+}: {
+  surfaces: readonly A2uiSurfaceRecord[]
+  sessionID: string
+}): React.JSX.Element {
+  return (
+    <>
+      {surfaces.map((surface) => (
+        <SurfaceItem key={`a2ui:${surface.id}`} surface={surface} sessionID={sessionID} />
+      ))}
+    </>
+  )
+}
+
+function TrailingActionItems({
+  actions,
+  sessionID
+}: {
+  actions: readonly A2uiActionRecord[]
+  sessionID: string
+}): React.JSX.Element {
+  return (
+    <>
+      {actions.map((action) => (
+        <MessageScrollerItem
+          key={`a2ui-action:${action.id}`}
+          messageId={`a2ui-action:${action.id}`}
+          role="listitem"
+        >
+          <A2uiActionCard action={action} sessionID={sessionID} />
+        </MessageScrollerItem>
+      ))}
+    </>
+  )
+}
+
 /** Delivered bubbles, then the working row, then the undelivered follow-ups. */
 function TranscriptItems({
   turns,
@@ -104,7 +170,10 @@ function TranscriptItems({
   followUps,
   working,
   workingLabel,
-  onSteer
+  onSteer,
+  sessionID,
+  a2uiSurfaces,
+  a2uiActions
 }: {
   turns: ChatTurn[]
   groups: TurnGroup[]
@@ -112,7 +181,17 @@ function TranscriptItems({
   working: boolean
   workingLabel: string
   onSteer: (id: string) => void | Promise<void>
+  sessionID: string
+  a2uiSurfaces: readonly A2uiSurfaceRecord[]
+  a2uiActions: readonly A2uiActionRecord[]
 }): React.JSX.Element {
+  const placed = new Set<string>()
+  const matched = new Set<string>()
+  for (const turn of turns) {
+    const action = actionForTurn(turn, a2uiActions)
+    if (action) matched.add(action.id)
+  }
+  const trailingActions = a2uiActions.filter((action) => !matched.has(action.id))
   return (
     <>
       {groups.map((group, index) => {
@@ -124,18 +203,37 @@ function TranscriptItems({
         const last = group.start + group.turns.length - 1
         const to = paths.length > 0 ? nextUserAfter(turns, last) : null
         const changes = from ? { from, ...(to ? { to } : {}), paths } : undefined
+        const leading = a2uiSurfaces.filter(
+          (surface) => !placed.has(surface.id) && surface.createdAt <= group.turns[0].createdAt
+        )
+        for (const surface of leading) placed.add(surface.id)
         return (
-          <MessageScrollerItem
-            key={first}
-            messageId={first}
-            data-turn-id={first}
-            role="listitem"
-            scrollAnchor={index === groups.length - 1 && !working && followUps.length === 0}
-          >
-            <TurnView turns={group.turns} speaker={group.speaker} changes={changes} />
-          </MessageScrollerItem>
+          <Fragment key={first}>
+            <FeedSurfaceItems surfaces={leading} sessionID={sessionID} />
+            <MessageScrollerItem
+              key={first}
+              messageId={first}
+              data-turn-id={first}
+              role="listitem"
+              scrollAnchor={index === groups.length - 1 && !working && followUps.length === 0}
+            >
+              <TurnView
+                turns={group.turns}
+                speaker={group.speaker}
+                changes={changes}
+                sessionID={sessionID}
+                a2uiSurfaces={a2uiSurfaces}
+                a2uiActions={a2uiActions}
+              />
+            </MessageScrollerItem>
+          </Fragment>
         )
       })}
+      <FeedSurfaceItems
+        surfaces={a2uiSurfaces.filter((surface) => !placed.has(surface.id))}
+        sessionID={sessionID}
+      />
+      <TrailingActionItems actions={trailingActions} sessionID={sessionID} />
       {working ? (
         <MessageScrollerItem
           key="working"
@@ -170,6 +268,7 @@ function TranscriptItems({
  * anchors the scroll.
  */
 export function Transcript({
+  sessionID,
   turns,
   chat,
   bots,
@@ -179,8 +278,12 @@ export function Transcript({
   anchor,
   pending,
   running,
-  onSteer
+  onSteer,
+  a2uiSurfaces = [],
+  a2uiActions = []
 }: {
+  /** The session that owns these turns; A2UI actions return to it. */
+  sessionID: string
   turns: ChatTurn[]
   chat?: Chat
   bots: Bot[]
@@ -194,13 +297,19 @@ export function Transcript({
   running: boolean
   /** Redirect one queued follow-up into the running turn. */
   onSteer: (id: string) => void | Promise<void>
+  /** Surfaces recorded by the main-process A2UI bridge for this session. */
+  a2uiSurfaces?: readonly A2uiSurfaceRecord[]
+  /** Structured A2UI actions submitted for this session, oldest first. */
+  a2uiActions?: readonly A2uiActionRecord[]
 }): React.JSX.Element {
   const groups = groupTurns(turns, (turn) =>
     turnSpeaker(turn, { chat, bots, agents, sessionBotID })
   )
   // A follow-up already delivered into the transcript is the turn, not a pending row.
   const delivered = new Set(turns.map((turn) => turn.id))
-  const followUps = pending.filter((item) => !delivered.has(item.id))
+  const followUps = pending.filter(
+    (item) => !delivered.has(item.id) && !isA2uiActionMessage(item.id, item.text, a2uiActions)
+  )
   const working = running && awaitingReply(turns)
   const workingLabel = working
     ? workingText(turns, workingSpeaker(chat, bots, agents, sessionBotID, sessionAgent))
@@ -222,6 +331,9 @@ export function Transcript({
                   working={working}
                   workingLabel={workingLabel}
                   onSteer={onSteer}
+                  sessionID={sessionID}
+                  a2uiSurfaces={a2uiSurfaces}
+                  a2uiActions={a2uiActions}
                 />
               </MessageScrollerContent>
             </MessageScrollerViewport>

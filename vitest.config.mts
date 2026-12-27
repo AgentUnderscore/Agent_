@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'scripts/checks/**/*.test.mjs']
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/checks/**/*.test.mjs'],
+    setupFiles: ['./src/renderer/src/test/setup-dom.ts']
   }
 })

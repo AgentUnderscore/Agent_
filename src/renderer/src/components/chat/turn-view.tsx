@@ -14,7 +14,6 @@ import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { CodeBlock, CodeBlockContent } from '@/components/ui/code-block'
 import { Message, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message'
 import { AgentAvatar } from '@/components/shell/agent-avatar'
-import { useWorkspaceTarget } from '@/hooks/use-workspace-target'
 import {
   Trace,
   TraceCollapsible,
@@ -24,14 +23,20 @@ import {
   TraceLine,
   TraceTitle
 } from '@/components/ui/trace'
+import {
+  a2uiSurfaceFingerprint,
+  type A2uiActionRecord,
+  type A2uiSurfaceRecord
+} from '../../../../shared/a2ui-channel'
+import { a2uiRenderCalls } from '../../../../shared/a2ui-execute'
 import type { ChatTurn, Part, ToolPart } from '../../../../shared/types'
-import { ImageGallery } from './image-gallery'
+import { A2uiToolView, useA2uiEnabled } from './a2ui'
+import { A2uiActionCard } from './a2ui/a2ui-action-card'
+import { actionForTurn, surfaceFingerprintSet } from './a2ui/a2ui-match'
 import { toolQuestions } from './question-tool'
 import { QuestionToolView } from './question-tool-view'
 import { QuoteButton } from './quote-button'
-import { ReplyMarkdown } from './reply-markdown'
-import { resolveReplyImage } from './reply-image'
-import { groupMarkdownImages, splitMarkdownImages, type MarkdownImageRef } from './split-images'
+import { ReplyTextView } from './reply-content'
 import { groupToolRuns, toolRunSummary, type PartGroup } from './tool-run'
 import { ToolImages } from './tool-images'
 import { TurnDiff } from './turn-diff'
@@ -120,11 +125,33 @@ function ToolOutput({ part, output }: { part: ToolPart; output: string }): React
 
 function ToolView({
   part,
-  speakerName
+  speakerName,
+  sessionID,
+  surfaceFingerprints
 }: {
   part: ToolPart
   speakerName?: string
-}): React.JSX.Element {
+  sessionID?: string
+  surfaceFingerprints?: ReadonlySet<string>
+}): React.JSX.Element | null {
+  const a2uiEnabled = useA2uiEnabled()
+  const extracted = a2uiEnabled && part.status !== 'error' ? a2uiRenderCalls(part) : []
+  if (extracted.length > 0) {
+    // The main-process surface feed already shows a recorded surface; inline
+    // extraction is the fallback for calls without a feed record (old sessions,
+    // disabled bridge or a feed failure).
+    const inline = extracted.filter(
+      (input) => !surfaceFingerprints?.has(a2uiSurfaceFingerprint(input.messages))
+    )
+    if (inline.length === 0) return null
+    return (
+      <>
+        {inline.map((input, index) => (
+          <A2uiToolView key={`${part.id}:a2ui:${index}`} input={input} sessionID={sessionID} />
+        ))}
+      </>
+    )
+  }
   if (part.name === 'question') {
     const questions = toolQuestions(part.input)
     if (questions.length > 0) {
@@ -220,57 +247,19 @@ function ToolRunDrawer({ parts }: { parts: ToolPart[] }): React.JSX.Element {
   )
 }
 
-/**
- * One run of a reply's images, resolved against the workspace and laid out as a
- * gallery, so a reply that shows several examples lets the viewer step between
- * them. An image with no servable source is left out rather than drawn broken.
- */
-function GalleryBlock({ images }: { images: MarkdownImageRef[] }): React.JSX.Element | null {
-  const target = useWorkspaceTarget()
-  const shown = images.flatMap((image) => {
-    const resolved = resolveReplyImage(image.src, target)
-    return resolved ? [{ ...resolved, alt: image.alt }] : []
-  })
-  if (shown.length === 0) return null
-  return (
-    <div className="my-2">
-      <ImageGallery images={shown} />
-    </div>
-  )
-}
-
-/** A reply's prose, with any image lifted out of the markdown renderer. */
-function TextView({
-  text,
-  id,
-  quoteName
-}: {
-  text: string
-  id: string
-  quoteName?: string
-}): React.JSX.Element {
-  return (
-    <div className="min-w-0 text-sm leading-relaxed">
-      {groupMarkdownImages(splitMarkdownImages(text)).map((block, index) =>
-        block.kind === 'gallery' ? (
-          <GalleryBlock key={`${id}:gallery:${index}`} images={block.images} />
-        ) : (
-          <ReplyMarkdown key={`${id}:text:${index}`} text={block.text} quoteName={quoteName} />
-        )
-      )}
-    </div>
-  )
-}
-
 function PartView({
   part,
-  speakerName
+  speakerName,
+  sessionID,
+  surfaceFingerprints
 }: {
   part: Part
   speakerName?: string
+  sessionID?: string
+  surfaceFingerprints?: ReadonlySet<string>
 }): React.JSX.Element | null {
   if (part.type === 'text') {
-    return <TextView text={part.text} id={part.id} quoteName={speakerName} />
+    return <ReplyTextView text={part.text} id={part.id} quoteName={speakerName} />
   }
   if (part.type === 'reasoning') {
     return (
@@ -301,21 +290,48 @@ function PartView({
     )
   }
   if (part.type === 'tool') {
-    return <ToolView part={part} speakerName={speakerName} />
+    return (
+      <ToolView
+        part={part}
+        speakerName={speakerName}
+        sessionID={sessionID}
+        surfaceFingerprints={surfaceFingerprints}
+      />
+    )
   }
   return null
 }
 
 function PartGroupView({
   group,
-  speakerName
+  speakerName,
+  sessionID,
+  surfaceFingerprints
 }: {
   group: PartGroup
   speakerName?: string
+  sessionID?: string
+  surfaceFingerprints?: ReadonlySet<string>
 }): React.JSX.Element | null {
-  if (group.kind === 'part') return <PartView part={group.part} speakerName={speakerName} />
+  if (group.kind === 'part') {
+    return (
+      <PartView
+        part={group.part}
+        speakerName={speakerName}
+        sessionID={sessionID}
+        surfaceFingerprints={surfaceFingerprints}
+      />
+    )
+  }
   if (group.parts.length === 1) {
-    return <ToolView part={group.parts[0]} speakerName={speakerName} />
+    return (
+      <ToolView
+        part={group.parts[0]}
+        speakerName={speakerName}
+        sessionID={sessionID}
+        surfaceFingerprints={surfaceFingerprints}
+      />
+    )
   }
   return <ToolRunDrawer parts={group.parts} />
 }
@@ -325,12 +341,16 @@ function AgentBubble({
   turns,
   speaker,
   quoted,
-  changes
+  changes,
+  sessionID,
+  surfaceFingerprints
 }: {
   turns: ChatTurn[]
   speaker?: TurnSpeaker
   quoted: ChatTurn
   changes?: { from: string; to?: string; paths: string[] }
+  sessionID?: string
+  surfaceFingerprints?: ReadonlySet<string>
 }): React.JSX.Element {
   return (
     <Bubble variant="agent" className="w-full max-w-full">
@@ -348,6 +368,8 @@ function AgentBubble({
                 key={group.kind === 'tools' ? `run:${group.parts[0].id}` : group.part.id}
                 group={group}
                 speakerName={speaker?.name}
+                sessionID={sessionID}
+                surfaceFingerprints={surfaceFingerprints}
               />
             ))}
           </Fragment>
@@ -373,15 +395,26 @@ function AgentBubble({
 export function TurnView({
   turns,
   speaker,
-  changes
+  changes,
+  sessionID,
+  a2uiSurfaces,
+  a2uiActions
 }: {
   /** The turns this bubble shows; the first names the speaker and the time. */
   turns: ChatTurn[]
   speaker?: TurnSpeaker
   changes?: { from: string; to?: string; paths: string[] }
+  /** The session that owns these turns; A2UI actions return to it. */
+  sessionID?: string
+  /** Feed surfaces already rendered for this session; inline duplicates are skipped. */
+  a2uiSurfaces?: readonly A2uiSurfaceRecord[]
+  /** Structured actions that replace their typed user turns with action cards. */
+  a2uiActions?: readonly A2uiActionRecord[]
 }): React.JSX.Element {
   const turn = turns[0]
   if (turn.role === 'user') {
+    const action = a2uiActions ? actionForTurn(turn, a2uiActions) : undefined
+    if (action) return <A2uiActionCard action={action} sessionID={sessionID} />
     const text = turn.parts
       .filter((part) => part.type === 'text')
       .map((part) => part.text)
@@ -424,7 +457,14 @@ export function TurnView({
             <QuoteButton turn={quoted} name={speaker.name} />
           </MessageHeader>
         ) : null}
-        <AgentBubble turns={turns} speaker={speaker} quoted={quoted} changes={changes} />
+        <AgentBubble
+          turns={turns}
+          speaker={speaker}
+          quoted={quoted}
+          changes={changes}
+          sessionID={sessionID}
+          surfaceFingerprints={surfaceFingerprintSet(a2uiSurfaces)}
+        />
       </MessageContent>
     </Message>
   )

@@ -1,3 +1,4 @@
+import type { A2uiActionRecord, A2uiSurfaceRecord } from './a2ui-channel'
 import type { MessageDelivery } from './prompt-types'
 import type { RunFailure } from './run-failure'
 import type { ApprovalPart, ServerStatus, ToolStatus } from './types'
@@ -52,4 +53,6 @@ export type AppEvent =
     }
   | { type: 'inbox.delivered'; sessionID: string; inboxID: string }
   | { type: 'inbox.cancelled'; sessionID: string; inboxID: string }
+  | { type: 'a2ui.surface'; sessionID: string; surface: A2uiSurfaceRecord }
+  | { type: 'a2ui.action'; sessionID: string; action: A2uiActionRecord }
   | { type: 'error'; message: string }

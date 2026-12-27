@@ -6,6 +6,7 @@ import {
   GlobeIcon,
   MessageSquareIcon,
   PlugIcon,
+  SparklesIcon,
   TerminalIcon,
   UsersIcon,
   WrenchIcon
@@ -146,6 +147,15 @@ export const corePlugin: PluginDefinition = {
       detailKey: 'module.mcp.detail',
       defaultEnabled: true,
       contributes: { toolPanels: [{ id: 'mcp', order: 20, component: McpPane }] }
+    },
+    {
+      id: 'a2ui',
+      version: '0.1.0',
+      icon: SparklesIcon,
+      nameKey: 'module.a2ui.name',
+      summaryKey: 'module.a2ui.summary',
+      detailKey: 'module.a2ui.detail',
+      defaultEnabled: false
     },
     {
       id: 'browser',

@@ -164,5 +164,6 @@ export function registerSessionHandlers(services: Services): void {
     const { sessionID } = sessionIDSchema.parse(input)
     await services.port.removeSession(sessionID)
     await services.chats.removeBySession(sessionID)
+    await services.a2ui.forgetSession(sessionID)
   })
 }

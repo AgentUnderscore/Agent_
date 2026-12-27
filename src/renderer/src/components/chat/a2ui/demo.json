@@ -1,0 +1,1034 @@
+{
+  "title": "A2UI demo",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "demo",
+        "catalogId": "https://agent-underscore.local/a2ui/catalogs/app/v1/catalog.json"
+      }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "demo",
+        "components": [
+          {
+            "id": "root",
+            "component": "Column",
+            "gap": "lg",
+            "children": [
+              "introTitle",
+              "introCaption",
+              "questionCard",
+              "imageCard",
+              "variantCard",
+              "dashboardCard",
+              "filtersCard",
+              "extrasCard"
+            ]
+          },
+          {
+            "id": "introTitle",
+            "component": "Text",
+            "variant": "title",
+            "text": "A2UI demo surface"
+          },
+          {
+            "id": "introCaption",
+            "component": "Text",
+            "variant": "caption",
+            "text": "Everything below is live UI drawn by the app catalog: answer the question, pick an image, compare real UI directions, read the dashboard, then shape it with pickers and chips. Each action comes back to this session as a structured [A2UI action] message."
+          },
+          {
+            "id": "questionCard",
+            "component": "Card",
+            "title": "1 ? Quick question",
+            "subtitle": "Choose an option or type a note, then send the answer back.",
+            "children": ["questionPicker", "questionNote", "questionRow"]
+          },
+          {
+            "id": "questionPicker",
+            "component": "ChoicePicker",
+            "label": "How should we shape the next iteration?",
+            "description": "Pick the direction that fits best.",
+            "options": [
+              {
+                "value": "focused",
+                "label": "Keep it focused",
+                "description": "Polish one clear flow before adding anything else."
+              },
+              {
+                "value": "dense",
+                "label": "Go data-dense",
+                "description": "Put more metrics and tables on the first screen."
+              },
+              {
+                "value": "explore",
+                "label": "Explore more directions",
+                "description": "Generate another round of live variants to compare."
+              }
+            ],
+            "value": {
+              "@path": "/question/choice"
+            }
+          },
+          {
+            "id": "questionNote",
+            "component": "TextField",
+            "label": "Add a note",
+            "value": {
+              "@path": "/question/note"
+            },
+            "placeholder": "Optional context for the agent",
+            "multiline": true,
+            "description": "Typing here updates the surface data model."
+          },
+          {
+            "id": "questionRow",
+            "component": "Row",
+            "justify": "end",
+            "children": ["questionSend"]
+          },
+          {
+            "id": "questionSend",
+            "component": "Button",
+            "label": "Send answer",
+            "onClick": {
+              "event": {
+                "name": "answer",
+                "context": {
+                  "choice": {
+                    "@path": "/question/choice"
+                  },
+                  "note": {
+                    "@path": "/question/note"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "imageCard",
+            "component": "Card",
+            "title": "2 ? Choose the best image",
+            "subtitle": "Select the cover treatment that fits best; expand a tile to inspect it in the image viewer.",
+            "children": ["imageGrid"]
+          },
+          {
+            "id": "imageGrid",
+            "component": "ImageGrid",
+            "label": "Cover options",
+            "description": "Tap a tile to select it, or use the expand button to view it larger.",
+            "images": [
+              {
+                "id": "calm",
+                "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22480%22%20viewBox%3D%220%200%20640%20480%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%230f4c5c%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e8d8b8%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22640%22%20height%3D%22480%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22470%22%20cy%3D%22120%22%20r%3D%2290%22%20fill%3D%22%23f4a261%22%20opacity%3D%22.85%22%2F%3E%3Cpath%20d%3D%22M0%20360%20C140%20285%20250%20430%20400%20345%20S560%20300%20640%20350%20V480%20H0Z%22%20fill%3D%22%230b2f3a%22%20opacity%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M0%20410%20C170%20345%20300%20460%20460%20390%20S600%20370%20640%20400%20V480%20H0Z%22%20fill%3D%22%23f4f1de%22%20opacity%3D%22.35%22%2F%3E%3C%2Fsvg%3E",
+                "alt": "Calm gradient",
+                "caption": "Teal horizon with a coral sun"
+              },
+              {
+                "id": "bold",
+                "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22480%22%20viewBox%3D%220%200%20640%20480%22%3E%3Crect%20width%3D%22640%22%20height%3D%22480%22%20fill%3D%22%23f4f1de%22%2F%3E%3Crect%20x%3D%2240%22%20y%3D%2240%22%20width%3D%22250%22%20height%3D%22400%22%20rx%3D%2228%22%20fill%3D%22%23e76f51%22%2F%3E%3Crect%20x%3D%22320%22%20y%3D%2240%22%20width%3D%22280%22%20height%3D%22185%22%20rx%3D%2228%22%20fill%3D%22%23264653%22%2F%3E%3Crect%20x%3D%22320%22%20y%3D%22255%22%20width%3D%22130%22%20height%3D%22185%22%20rx%3D%2228%22%20fill%3D%22%232a9d8f%22%2F%3E%3Crect%20x%3D%22470%22%20y%3D%22255%22%20width%3D%22130%22%20height%3D%22185%22%20rx%3D%2228%22%20fill%3D%22%23e9c46a%22%2F%3E%3Ccircle%20cx%3D%22165%22%20cy%3D%22160%22%20r%3D%2262%22%20fill%3D%22%23f4f1de%22%20opacity%3D%22.9%22%2F%3E%3Cpath%20d%3D%22M100%20340%20H245%20M100%20380%20H205%22%20stroke%3D%22%23264653%22%20stroke-width%3D%2214%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E",
+                "alt": "Bold blocks",
+                "caption": "High-contrast editorial blocks"
+              },
+              {
+                "id": "signal",
+                "src": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22480%22%20viewBox%3D%220%200%20640%20480%22%3E%3Crect%20width%3D%22640%22%20height%3D%22480%22%20fill%3D%22%231d2b3a%22%2F%3E%3Cg%20fill%3D%22%23e9c46a%22%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2260%22%20r%3D%224%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%2260%22%20r%3D%226%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%2260%22%20r%3D%228%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%2260%22%20r%3D%2210%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%2260%22%20r%3D%224%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%2260%22%20r%3D%226%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%2260%22%20r%3D%228%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%2260%22%20r%3D%2210%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%2260%22%20r%3D%224%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%2260%22%20r%3D%226%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%2260%22%20r%3D%228%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22110%22%20r%3D%226%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%22110%22%20r%3D%228%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%22110%22%20r%3D%2210%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22110%22%20r%3D%224%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22110%22%20r%3D%226%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22110%22%20r%3D%228%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%22110%22%20r%3D%2210%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%22110%22%20r%3D%224%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%22110%22%20r%3D%226%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%22110%22%20r%3D%228%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%22110%22%20r%3D%2210%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22160%22%20r%3D%228%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%22160%22%20r%3D%2210%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%22160%22%20r%3D%224%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22160%22%20r%3D%226%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22160%22%20r%3D%228%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22160%22%20r%3D%2210%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%22160%22%20r%3D%224%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%22160%22%20r%3D%226%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%22160%22%20r%3D%228%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%22160%22%20r%3D%2210%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%22160%22%20r%3D%224%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22210%22%20r%3D%2210%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%22210%22%20r%3D%224%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%22210%22%20r%3D%226%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22210%22%20r%3D%228%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22210%22%20r%3D%2210%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22210%22%20r%3D%224%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%22210%22%20r%3D%226%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%22210%22%20r%3D%228%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%22210%22%20r%3D%2210%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%22210%22%20r%3D%224%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%22210%22%20r%3D%226%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22260%22%20r%3D%224%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%22260%22%20r%3D%226%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%22260%22%20r%3D%228%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22260%22%20r%3D%2210%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22260%22%20r%3D%224%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22260%22%20r%3D%226%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%22260%22%20r%3D%228%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%22260%22%20r%3D%2210%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%22260%22%20r%3D%224%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%22260%22%20r%3D%226%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%22260%22%20r%3D%228%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22310%22%20r%3D%226%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%22310%22%20r%3D%228%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%22310%22%20r%3D%2210%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22310%22%20r%3D%224%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22310%22%20r%3D%226%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22310%22%20r%3D%228%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%22310%22%20r%3D%2210%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%22310%22%20r%3D%224%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%22310%22%20r%3D%226%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%22310%22%20r%3D%228%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%22310%22%20r%3D%2210%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22360%22%20r%3D%228%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%22360%22%20r%3D%2210%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%22360%22%20r%3D%224%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22360%22%20r%3D%226%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22360%22%20r%3D%228%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22360%22%20r%3D%2210%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%22360%22%20r%3D%224%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%22360%22%20r%3D%226%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%22360%22%20r%3D%228%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%22360%22%20r%3D%2210%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%22360%22%20r%3D%224%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22410%22%20r%3D%2210%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22112%22%20cy%3D%22410%22%20r%3D%224%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22164%22%20cy%3D%22410%22%20r%3D%226%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22216%22%20cy%3D%22410%22%20r%3D%228%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22268%22%20cy%3D%22410%22%20r%3D%2210%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22320%22%20cy%3D%22410%22%20r%3D%224%22%20opacity%3D%220.73%22%2F%3E%3Ccircle%20cx%3D%22372%22%20cy%3D%22410%22%20r%3D%226%22%20opacity%3D%220.49%22%2F%3E%3Ccircle%20cx%3D%22424%22%20cy%3D%22410%22%20r%3D%228%22%20opacity%3D%220.25%22%2F%3E%3Ccircle%20cx%3D%22476%22%20cy%3D%22410%22%20r%3D%2210%22%20opacity%3D%220.61%22%2F%3E%3Ccircle%20cx%3D%22528%22%20cy%3D%22410%22%20r%3D%224%22%20opacity%3D%220.37%22%2F%3E%3Ccircle%20cx%3D%22580%22%20cy%3D%22410%22%20r%3D%226%22%20opacity%3D%220.73%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M70%20370%20L170%20310%20L270%20335%20L370%20235%20L470%20260%20L570%20130%22%20fill%3D%22none%22%20stroke%3D%22%23e76f51%22%20stroke-width%3D%2214%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%22570%22%20cy%3D%22130%22%20r%3D%2218%22%20fill%3D%22%23f4f1de%22%2F%3E%3C%2Fsvg%3E",
+                "alt": "Signal grid",
+                "caption": "Data grid with a rising trend line"
+              }
+            ],
+            "selected": {
+              "@path": "/image/selected"
+            },
+            "onSelect": {
+              "event": {
+                "name": "choose_image",
+                "context": {
+                  "imageId": {
+                    "@path": "/image/selected"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "variantCard",
+            "component": "Card",
+            "title": "3 ? Pick a UI direction",
+            "subtitle": "Every preview is built from real catalog components and is inert, so only ?Use this version? sends a choice.",
+            "children": ["variantCarousel"]
+          },
+          {
+            "id": "variantCarousel",
+            "component": "Carousel",
+            "label": "UI directions",
+            "children": ["variantA", "variantB", "variantC"]
+          },
+          {
+            "id": "variantA",
+            "component": "Card",
+            "title": "A ? Compact stat",
+            "subtitle": "One hero number and a target.",
+            "children": ["previewA", "choiceA"]
+          },
+          {
+            "id": "previewA",
+            "component": "Preview",
+            "label": "Live preview",
+            "description": "Stat + Progress",
+            "children": ["previewAStat", "previewAProgress"]
+          },
+          {
+            "id": "previewAStat",
+            "component": "Stat",
+            "label": "Monthly recurring revenue",
+            "value": "$48.2k",
+            "delta": "+12.4% vs last month",
+            "trend": "up",
+            "hint": "Net of refunds."
+          },
+          {
+            "id": "previewAProgress",
+            "component": "Progress",
+            "label": "Quarter target",
+            "value": 72,
+            "max": 100,
+            "unit": "%",
+            "showValue": true,
+            "tone": "accent"
+          },
+          {
+            "id": "choiceA",
+            "component": "VariantChoice",
+            "label": "Use this version",
+            "selectedLabel": "Selected ? direction A",
+            "badge": "Recommended",
+            "value": "A",
+            "selected": {
+              "@path": "/variant/selected"
+            },
+            "onChoose": {
+              "event": {
+                "name": "choose_variant",
+                "context": {
+                  "choice": "A",
+                  "label": "Compact stat"
+                }
+              }
+            }
+          },
+          {
+            "id": "variantB",
+            "component": "Card",
+            "title": "B ? Table first",
+            "subtitle": "Numbers side by side.",
+            "children": ["previewB", "choiceB"]
+          },
+          {
+            "id": "previewB",
+            "component": "Preview",
+            "label": "Live preview",
+            "description": "DataTable",
+            "children": ["previewBTable"]
+          },
+          {
+            "id": "previewBTable",
+            "component": "DataTable",
+            "caption": "Channel snapshot",
+            "columns": [
+              {
+                "key": "channel",
+                "label": "Channel"
+              },
+              {
+                "key": "sessions",
+                "label": "Sessions",
+                "align": "end"
+              },
+              {
+                "key": "conversion",
+                "label": "Conversion",
+                "align": "end"
+              }
+            ],
+            "rows": [
+              {
+                "channel": "Email",
+                "sessions": "12,480",
+                "conversion": "4.8%"
+              },
+              {
+                "channel": "In-app",
+                "sessions": "8,120",
+                "conversion": "6.1%"
+              },
+              {
+                "channel": "Push",
+                "sessions": "5,340",
+                "conversion": "3.2%"
+              }
+            ]
+          },
+          {
+            "id": "choiceB",
+            "component": "VariantChoice",
+            "label": "Use this version",
+            "selectedLabel": "Selected ? direction B",
+            "value": "B",
+            "selected": {
+              "@path": "/variant/selected"
+            },
+            "onChoose": {
+              "event": {
+                "name": "choose_variant",
+                "context": {
+                  "choice": "B",
+                  "label": "Table first"
+                }
+              }
+            }
+          },
+          {
+            "id": "variantC",
+            "component": "Card",
+            "title": "C ? Story rail",
+            "subtitle": "Sequence and facts first.",
+            "children": ["previewC", "choiceC"]
+          },
+          {
+            "id": "previewC",
+            "component": "Preview",
+            "label": "Live preview",
+            "description": "Timeline + KeyValueList",
+            "children": ["previewCTimeline", "previewCKeyValues"]
+          },
+          {
+            "id": "previewCTimeline",
+            "component": "Timeline",
+            "title": "Rollout",
+            "items": [
+              {
+                "title": "Prototype",
+                "time": "Week 1",
+                "status": "done",
+                "description": "Catalog and renderer wired."
+              },
+              {
+                "title": "Private preview",
+                "time": "Week 2",
+                "status": "active",
+                "description": "Collect feedback from this session."
+              },
+              {
+                "title": "Launch",
+                "time": "Apr 18",
+                "status": "pending",
+                "description": "Publish the chosen direction."
+              }
+            ]
+          },
+          {
+            "id": "previewCKeyValues",
+            "component": "KeyValueList",
+            "title": "At a glance",
+            "items": [
+              {
+                "label": "Launch",
+                "value": "Apr 18"
+              },
+              {
+                "label": "Owner",
+                "value": "Growth team"
+              },
+              {
+                "label": "Surface",
+                "value": "A2UI v1.0"
+              }
+            ]
+          },
+          {
+            "id": "choiceC",
+            "component": "VariantChoice",
+            "label": "Use this version",
+            "selectedLabel": "Selected ? direction C",
+            "value": "C",
+            "selected": {
+              "@path": "/variant/selected"
+            },
+            "onChoose": {
+              "event": {
+                "name": "choose_variant",
+                "context": {
+                  "choice": "C",
+                  "label": "Story rail"
+                }
+              }
+            }
+          },
+          {
+            "id": "dashboardCard",
+            "component": "Card",
+            "title": "4 ? Team metrics",
+            "subtitle": "A small dashboard bound to the surface data model.",
+            "children": ["dashboardStats", "dashboardBar", "dashboardLine", "dashboardTable"]
+          },
+          {
+            "id": "dashboardStats",
+            "component": "StatGroup",
+            "columns": "3",
+            "children": ["statMrr", "statUsers", "statChurn"]
+          },
+          {
+            "id": "statMrr",
+            "component": "Stat",
+            "label": "MRR",
+            "value": "$48.2k",
+            "delta": "+12.4% MoM",
+            "trend": "up",
+            "hint": "Annual run rate $578k"
+          },
+          {
+            "id": "statUsers",
+            "component": "Stat",
+            "label": "Active teams",
+            "value": "1,284",
+            "delta": "+86 this month",
+            "trend": "up",
+            "hint": "72% weekly active"
+          },
+          {
+            "id": "statChurn",
+            "component": "Stat",
+            "label": "Logo churn",
+            "value": "1.9%",
+            "delta": "-0.3 pts",
+            "trend": "down",
+            "hint": "Trailing 30 days"
+          },
+          {
+            "id": "dashboardBar",
+            "component": "BarChart",
+            "title": "Monthly recurring revenue",
+            "description": "USD thousands, last six months",
+            "data": {
+              "@path": "/metrics/monthly"
+            },
+            "xLabel": "Month",
+            "yLabel": "USD (thousands)",
+            "color": "2",
+            "height": 220
+          },
+          {
+            "id": "dashboardLine",
+            "component": "LineChart",
+            "title": "Weekly active users",
+            "description": "Distinct active users per week",
+            "data": {
+              "@path": "/metrics/weekly"
+            },
+            "xLabel": "Week",
+            "yLabel": "Active users",
+            "color": "1",
+            "height": 200
+          },
+          {
+            "id": "dashboardTable",
+            "component": "DataTable",
+            "caption": "Channel performance this month",
+            "columns": [
+              {
+                "key": "channel",
+                "label": "Channel"
+              },
+              {
+                "key": "sessions",
+                "label": "Sessions",
+                "align": "end"
+              },
+              {
+                "key": "conversion",
+                "label": "Conversion",
+                "align": "end"
+              },
+              {
+                "key": "owner",
+                "label": "Owner"
+              }
+            ],
+            "rows": {
+              "@path": "/metrics/rows"
+            }
+          },
+          {
+            "id": "filtersCard",
+            "component": "Card",
+            "title": "5 ? Pickers and chips",
+            "subtitle": "Every control updates the surface data model; Apply filters returns the final state.",
+            "children": [
+              "filterChannels",
+              "filterPeriod",
+              "filterOwner",
+              "filterRegion",
+              "filterThreshold",
+              "filterAnomalies",
+              "filterApply"
+            ]
+          },
+          {
+            "id": "filterChannels",
+            "component": "ChipSelect",
+            "label": "Channels",
+            "description": "Choose any that apply.",
+            "options": [
+              {
+                "value": "email",
+                "label": "Email"
+              },
+              {
+                "value": "in-app",
+                "label": "In-app"
+              },
+              {
+                "value": "push",
+                "label": "Push"
+              },
+              {
+                "value": "sms",
+                "label": "SMS"
+              }
+            ],
+            "value": {
+              "@path": "/filters/channels"
+            }
+          },
+          {
+            "id": "filterPeriod",
+            "component": "SegmentedControl",
+            "label": "Time window",
+            "options": [
+              {
+                "value": "7d",
+                "label": "7 days"
+              },
+              {
+                "value": "30d",
+                "label": "30 days"
+              },
+              {
+                "value": "quarter",
+                "label": "Quarter"
+              }
+            ],
+            "value": {
+              "@path": "/filters/period"
+            }
+          },
+          {
+            "id": "filterOwner",
+            "component": "Select",
+            "label": "Owner",
+            "options": [
+              {
+                "value": "all",
+                "label": "All owners"
+              },
+              {
+                "value": "maya",
+                "label": "Maya Chen"
+              },
+              {
+                "value": "liam",
+                "label": "Liam Ortiz"
+              },
+              {
+                "value": "noor",
+                "label": "Noor Haddad"
+              }
+            ],
+            "value": {
+              "@path": "/filters/owner"
+            },
+            "placeholder": "Choose an owner",
+            "description": "Backed by the app?s canonical select."
+          },
+          {
+            "id": "filterRegion",
+            "component": "Combobox",
+            "label": "Region",
+            "options": [
+              {
+                "value": "all",
+                "label": "All regions"
+              },
+              {
+                "value": "na",
+                "label": "North America"
+              },
+              {
+                "value": "emea",
+                "label": "EMEA"
+              },
+              {
+                "value": "apac",
+                "label": "APAC"
+              },
+              {
+                "value": "latam",
+                "label": "LATAM"
+              }
+            ],
+            "value": {
+              "@path": "/filters/region"
+            },
+            "placeholder": "Search regions",
+            "description": "Type to filter the list."
+          },
+          {
+            "id": "filterThreshold",
+            "component": "Slider",
+            "label": "Alert threshold",
+            "value": {
+              "@path": "/filters/threshold"
+            },
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "unit": "%",
+            "description": "Flag movements larger than this."
+          },
+          {
+            "id": "filterAnomalies",
+            "component": "CheckBox",
+            "label": "Highlight anomalies",
+            "description": "Mark rows outside the threshold.",
+            "checked": {
+              "@path": "/filters/anomalies"
+            }
+          },
+          {
+            "id": "filterApply",
+            "component": "Button",
+            "label": "Apply filters",
+            "onClick": {
+              "event": {
+                "name": "apply_filters",
+                "context": {
+                  "channels": {
+                    "@path": "/filters/channels"
+                  },
+                  "period": {
+                    "@path": "/filters/period"
+                  },
+                  "owner": {
+                    "@path": "/filters/owner"
+                  },
+                  "region": {
+                    "@path": "/filters/region"
+                  },
+                  "threshold": {
+                    "@path": "/filters/threshold"
+                  },
+                  "anomalies": {
+                    "@path": "/filters/anomalies"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "extrasCard",
+            "component": "Card",
+            "title": "6 · Dates, tabs, dialog and new charts",
+            "subtitle": "New catalog entries: temporal inputs, tabs, a modal dialog, area/pie/donut/scatter charts and a transformed table.",
+            "children": [
+              "temporalRow",
+              "extrasTabs",
+              "extrasDialog",
+              "areaChart",
+              "pieChart",
+              "donutChart",
+              "scatterChart",
+              "extrasTable"
+            ]
+          },
+          {
+            "id": "temporalRow",
+            "component": "Row",
+            "gap": "md",
+            "align": "start",
+            "children": ["datePicker", "timeField"]
+          },
+          {
+            "id": "datePicker",
+            "component": "DatePicker",
+            "label": "Launch date",
+            "value": {
+              "@path": "/extras/date"
+            },
+            "min": "2026-01-01",
+            "description": "Native date input bound to the data model."
+          },
+          {
+            "id": "timeField",
+            "component": "TimeField",
+            "label": "Kickoff time",
+            "value": {
+              "@path": "/extras/time"
+            },
+            "description": "Native time input bound to the data model."
+          },
+          {
+            "id": "extrasTabs",
+            "component": "Tabs",
+            "label": "Release details",
+            "tabs": [
+              {
+                "value": "overview",
+                "label": "Overview"
+              },
+              {
+                "value": "details",
+                "label": "Details"
+              }
+            ],
+            "panels": ["tabsOverview", "tabsDetails"]
+          },
+          {
+            "id": "tabsOverview",
+            "component": "Column",
+            "gap": "sm",
+            "children": ["tabsOverviewText"]
+          },
+          {
+            "id": "tabsOverviewText",
+            "component": "Text",
+            "variant": "caption",
+            "text": "Overview panel: keyboard arrow keys switch tabs."
+          },
+          {
+            "id": "tabsDetails",
+            "component": "Column",
+            "gap": "sm",
+            "children": ["tabsDetailsText"]
+          },
+          {
+            "id": "tabsDetailsText",
+            "component": "Text",
+            "variant": "caption",
+            "text": "Details panel: each tab renders its own component subtree."
+          },
+          {
+            "id": "extrasDialog",
+            "component": "Dialog",
+            "triggerLabel": "Open details dialog",
+            "title": "Release checklist",
+            "description": "A modal dialog built on the app Dialog primitive.",
+            "children": ["dialogBody"]
+          },
+          {
+            "id": "dialogBody",
+            "component": "Text",
+            "text": "Everything inside this dialog is still an allowlisted A2UI component, so no agent HTML or scripts run."
+          },
+          {
+            "id": "areaChart",
+            "component": "AreaChart",
+            "title": "Monthly recurring revenue (area)",
+            "description": "Same bound series as the bar chart, drawn as an area with a line overlay.",
+            "data": {
+              "@path": "/metrics/monthly"
+            },
+            "xLabel": "Month",
+            "yLabel": "USD (thousands)",
+            "color": "3",
+            "height": 190
+          },
+          {
+            "id": "pieChart",
+            "component": "PieChart",
+            "title": "Traffic mix (pie)",
+            "description": "Positive slices only, bounded to eight.",
+            "data": {
+              "@path": "/extras/mix"
+            },
+            "color": "1",
+            "height": 190
+          },
+          {
+            "id": "donutChart",
+            "component": "DonutChart",
+            "title": "Traffic mix (donut)",
+            "description": "The same slices with an inner radius.",
+            "data": {
+              "@path": "/extras/mix"
+            },
+            "height": 190
+          },
+          {
+            "id": "scatterChart",
+            "component": "ScatterChart",
+            "title": "Retention vs. activation",
+            "description": "Two quantitative measures as x/y points.",
+            "data": {
+              "@path": "/extras/scatter"
+            },
+            "xLabel": "Activation %",
+            "yLabel": "Retention %",
+            "color": "4",
+            "height": 190
+          },
+          {
+            "id": "extrasTable",
+            "component": "DataTable",
+            "caption": "Declarative transform: conversion >= 4, sorted high to low, with aggregates",
+            "columns": [
+              {
+                "key": "channel",
+                "label": "Channel"
+              },
+              {
+                "key": "sessions",
+                "label": "Sessions",
+                "align": "end"
+              },
+              {
+                "key": "conversion",
+                "label": "Conversion %",
+                "align": "end"
+              }
+            ],
+            "rows": {
+              "@path": "/extras/rows"
+            },
+            "filters": [
+              {
+                "column": "conversion",
+                "op": "greaterOrEqual",
+                "value": 4
+              }
+            ],
+            "sort": {
+              "column": "conversion",
+              "direction": "desc"
+            },
+            "aggregates": [
+              {
+                "column": "sessions",
+                "op": "sum",
+                "label": "Total sessions"
+              },
+              {
+                "column": "conversion",
+                "op": "avg",
+                "label": "Avg conversion"
+              },
+              {
+                "column": "channel",
+                "op": "count",
+                "label": "Rows"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": {
+        "surfaceId": "demo",
+        "path": "/",
+        "value": {
+          "question": {
+            "choice": "focused",
+            "note": ""
+          },
+          "image": {
+            "selected": ""
+          },
+          "variant": {
+            "selected": ""
+          },
+          "filters": {
+            "channels": ["email", "in-app"],
+            "period": "30d",
+            "owner": "all",
+            "region": "all",
+            "threshold": 70,
+            "anomalies": true
+          },
+          "metrics": {
+            "monthly": [
+              {
+                "label": "Jan",
+                "value": 31
+              },
+              {
+                "label": "Feb",
+                "value": 34
+              },
+              {
+                "label": "Mar",
+                "value": 33
+              },
+              {
+                "label": "Apr",
+                "value": 38
+              },
+              {
+                "label": "May",
+                "value": 42
+              },
+              {
+                "label": "Jun",
+                "value": 48.2
+              }
+            ],
+            "weekly": [
+              {
+                "label": "W1",
+                "value": 820
+              },
+              {
+                "label": "W2",
+                "value": 865
+              },
+              {
+                "label": "W3",
+                "value": 840
+              },
+              {
+                "label": "W4",
+                "value": 910
+              },
+              {
+                "label": "W5",
+                "value": 985
+              },
+              {
+                "label": "W6",
+                "value": 1040
+              },
+              {
+                "label": "W7",
+                "value": 1015
+              },
+              {
+                "label": "W8",
+                "value": 1090
+              }
+            ],
+            "rows": [
+              {
+                "channel": "Email",
+                "sessions": "12,480",
+                "conversion": "4.8%",
+                "owner": "Maya Chen"
+              },
+              {
+                "channel": "In-app",
+                "sessions": "8,120",
+                "conversion": "6.1%",
+                "owner": "Liam Ortiz"
+              },
+              {
+                "channel": "Push",
+                "sessions": "5,340",
+                "conversion": "3.2%",
+                "owner": "Noor Haddad"
+              }
+            ]
+          },
+          "extras": {
+            "date": "2026-12-27",
+            "time": "09:30",
+            "mix": [
+              {
+                "label": "Email",
+                "value": 42
+              },
+              {
+                "label": "In-app",
+                "value": 28
+              },
+              {
+                "label": "Push",
+                "value": 18
+              },
+              {
+                "label": "SMS",
+                "value": 12
+              }
+            ],
+            "scatter": [
+              {
+                "x": 32,
+                "y": 54,
+                "label": "A"
+              },
+              {
+                "x": 38,
+                "y": 58,
+                "label": "B"
+              },
+              {
+                "x": 45,
+                "y": 61,
+                "label": "C"
+              },
+              {
+                "x": 52,
+                "y": 67,
+                "label": "D"
+              },
+              {
+                "x": 58,
+                "y": 64,
+                "label": "E"
+              },
+              {
+                "x": 64,
+                "y": 72,
+                "label": "F"
+              },
+              {
+                "x": 71,
+                "y": 78,
+                "label": "G"
+              },
+              {
+                "x": 77,
+                "y": 81,
+                "label": "H"
+              }
+            ],
+            "rows": [
+              {
+                "channel": "Email",
+                "sessions": 12480,
+                "conversion": 4.8
+              },
+              {
+                "channel": "In-app",
+                "sessions": 8120,
+                "conversion": 6.1
+              },
+              {
+                "channel": "Push",
+                "sessions": 5340,
+                "conversion": 3.2
+              },
+              {
+                "channel": "SMS",
+                "sessions": 2980,
+                "conversion": 4.1
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

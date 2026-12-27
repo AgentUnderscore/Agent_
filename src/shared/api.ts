@@ -1,4 +1,9 @@
 import type { AppEvent } from './events'
+import type {
+  A2uiActionRecord,
+  A2uiActionSubmission,
+  A2uiSurfaceRecord
+} from './a2ui-channel'
 import type { CreatedFork, SessionFork, SessionForkMode } from './fork-types'
 import type {
   TerminalAttachInput,
@@ -214,6 +219,14 @@ export interface DesktopApi {
     spendMode?: 'free' | 'paid'
   }): Promise<SessionSummary>
   messages(sessionID: string): Promise<ChatTurn[]>
+  /** Surfaces the A2UI feed recorded from the session's validated render calls. */
+  a2uiSurfaces(sessionID: string): Promise<A2uiSurfaceRecord[]>
+  /** Structured A2UI actions submitted for a session, oldest first. */
+  a2uiActions(sessionID: string): Promise<A2uiActionRecord[]>
+  /** Submit one surface action through the serialized main-process channel. */
+  a2uiSubmitAction(input: A2uiActionSubmission): Promise<A2uiActionRecord>
+  /** Retry one failed A2UI action with its original message id. */
+  a2uiRetryAction(input: { sessionID: string; actionID: string }): Promise<A2uiActionRecord>
   /** Agents available in the session's own workspace, for switching. */
   sessionAgents(sessionID: string): Promise<AgentOption[]>
   sessionDiff(input: { sessionID: string; from?: string; to?: string }): Promise<TurnFileDiff[]>

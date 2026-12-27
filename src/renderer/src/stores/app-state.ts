@@ -1,4 +1,5 @@
 import type { AppEvent } from '../../../shared/events'
+import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../shared/a2ui-channel'
 import type {
   MessageDelivery,
   PendingMessage,
@@ -104,6 +105,10 @@ export interface AppState {
   approvals: Record<string, ApprovalPart>
   /** Undelivered follow-up messages per session, oldest first. */
   inbox: Record<string, PendingMessage[]>
+  /** Surfaces the main-process A2UI bridge recorded for each session. */
+  a2uiSurfaces: Record<string, A2uiSurfaceRecord[]>
+  /** Structured A2UI actions submitted for each session, oldest first. */
+  a2uiActions: Record<string, A2uiActionRecord[]>
   sidebarView: string
   toolPanelTab: string
   selectedFile: string | null
@@ -167,6 +172,10 @@ export interface AppState {
   sendToSession(sessionID: string, text: string, delivery?: MessageDelivery): Promise<void>
   /** Read the session's undelivered follow-up messages from the server. */
   loadInbox(sessionID: string): Promise<void>
+  /** Read the persisted A2UI surfaces and structured actions for a session. */
+  loadA2ui(sessionID: string): Promise<void>
+  /** Retry one failed structured A2UI action through the main channel. */
+  retryA2uiAction(sessionID: string, actionID: string): Promise<void>
   /** Change a pending follow-up's delivery mode, restoring it if the call fails. */
   setInboxDelivery(sessionID: string, inboxID: string, delivery: MessageDelivery): Promise<void>
   interrupt(): Promise<void>

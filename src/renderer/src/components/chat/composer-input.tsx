@@ -446,9 +446,7 @@ export function ComposerInput({
           id={MENTION_LIST_ID}
           items={mentions.items}
           active={mentions.active}
-          onPick={(item) =>
-            pickCompletion(item, mentions, submit, () => textarea.current?.focus())
-          }
+          onPick={(item) => pickCompletion(item, mentions, submit, () => textarea.current?.focus())}
         />
       ) : null}
 
@@ -480,9 +478,9 @@ export function ComposerInput({
           placeholder={placeholder}
           canSend={canSend}
           speakAs={speakAs}
-          onEnter={submit}
+          onEnter={() => submit()}
           onOpenFiles={() => filePicker.current?.click()}
-          onSend={submit}
+          onSend={() => submit()}
           onStop={onStop}
         />
       </div>

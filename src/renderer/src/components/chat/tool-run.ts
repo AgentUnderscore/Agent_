@@ -1,3 +1,4 @@
+import { a2uiRenderCalls } from '../../../../shared/a2ui-execute'
 import type { Part, ToolPart } from '../../../../shared/types'
 import { toolQuestions } from './question-tool'
 
@@ -10,6 +11,7 @@ export type PartGroup = { kind: 'part'; part: Part } | { kind: 'tools'; parts: T
  */
 export function isStandaloneTool(part: ToolPart): boolean {
   if (part.images && part.images.length > 0) return true
+  if (a2uiRenderCalls(part).length > 0) return true
   return part.name === 'question' && toolQuestions(part.input).length > 0
 }
 

@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { cn } from 'cn'
 import { label } from '../../../../shared/labels'
+import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../../shared/a2ui-channel'
 import type { Chat } from '../../../../shared/chat-types'
 import type { PendingMessage } from '../../../../shared/prompt-types'
 import type { ChatTurn } from '../../../../shared/types'
@@ -16,13 +17,15 @@ import {
 import { useAppStore } from '@/stores/app-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useActiveSession, useActiveTurns } from '@/hooks/use-active-session'
-import type { AgentOption, Bot } from '../../../../shared/types'
+import type { AgentOption, ApprovalPart, Bot } from '../../../../shared/types'
 import { ApprovalCard } from './approval-card'
 import { Composer } from './composer'
 import { Transcript } from './transcript'
 import { useTurnAnchor, type TurnAnchorTarget } from './use-turn-anchor'
 
 const NO_PENDING: PendingMessage[] = []
+const NO_SURFACES: A2uiSurfaceRecord[] = []
+const NO_ACTIONS: A2uiActionRecord[] = []
 
 function ChatBody({
   activeSessionID,
@@ -36,7 +39,9 @@ function ChatBody({
   sessionBotID,
   sessionAgent,
   anchor,
-  onNewSession
+  onNewSession,
+  a2uiSurfaces,
+  a2uiActions
 }: {
   activeSessionID: string | null
   turns: ChatTurn[]
@@ -50,6 +55,8 @@ function ChatBody({
   sessionAgent?: string
   anchor: TurnAnchorTarget | null
   onNewSession: () => void
+  a2uiSurfaces: A2uiSurfaceRecord[]
+  a2uiActions: A2uiActionRecord[]
 }): React.JSX.Element {
   if (!activeSessionID) {
     return (
@@ -72,7 +79,13 @@ function ChatBody({
 
   // A running session or pending follow-ups can exist before turns have loaded;
   // keep the transcript mounted so its working row is not hidden by the intro.
-  if (turns.length === 0 && !running && pending.length === 0) {
+  if (
+    turns.length === 0 &&
+    !running &&
+    pending.length === 0 &&
+    a2uiSurfaces.length === 0 &&
+    a2uiActions.length === 0
+  ) {
     return (
       <div className="flex flex-1 items-center justify-center p-8">
         <div className="max-w-md text-center">
@@ -87,6 +100,7 @@ function ChatBody({
 
   return (
     <Transcript
+      sessionID={activeSessionID}
       turns={turns}
       pending={pending}
       running={running}
@@ -97,7 +111,31 @@ function ChatBody({
       sessionBotID={sessionBotID}
       sessionAgent={sessionAgent}
       anchor={anchor}
+      a2uiSurfaces={a2uiSurfaces}
+      a2uiActions={a2uiActions}
     />
+  )
+}
+
+/** Pending approvals for the active session, above the composer. */
+function ChatApprovals({
+  pending,
+  onReply
+}: {
+  pending: ApprovalPart[]
+  onReply: (id: string, decision: 'once' | 'always' | 'reject') => Promise<void>
+}): React.JSX.Element | null {
+  if (pending.length === 0) return null
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-2">
+      {pending.map((approval) => (
+        <ApprovalCard
+          key={approval.id}
+          approval={approval}
+          onReply={(decision) => void onReply(approval.id, decision)}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -124,6 +162,12 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
   )
   const running = useAppStore((state) =>
     state.activeSessionID ? state.run[state.activeSessionID] === 'running' : false
+  )
+  const a2uiSurfaces = useAppStore((state) =>
+    state.activeSessionID ? (state.a2uiSurfaces[state.activeSessionID] ?? NO_SURFACES) : NO_SURFACES
+  )
+  const a2uiActions = useAppStore((state) =>
+    state.activeSessionID ? (state.a2uiActions[state.activeSessionID] ?? NO_ACTIONS) : NO_ACTIONS
   )
   const setInboxDelivery = useAppStore((state) => state.setInboxDelivery)
   const steer = useCallback(
@@ -156,6 +200,8 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
           sessionAgent={session?.agent}
           anchor={anchor.target}
           onNewSession={() => setNewSessionOpen(true)}
+          a2uiSurfaces={a2uiSurfaces}
+          a2uiActions={a2uiActions}
         />
       </div>
 
@@ -169,17 +215,7 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
         {anchor.announcement}
       </p>
 
-      {approvalPending.length > 0 ? (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pb-2">
-          {approvalPending.map((approval) => (
-            <ApprovalCard
-              key={approval.id}
-              approval={approval}
-              onReply={(decision) => void resolveApproval(approval.id, decision)}
-            />
-          ))}
-        </div>
-      ) : null}
+      <ChatApprovals pending={approvalPending} onReply={resolveApproval} />
 
       <Composer />
     </section>

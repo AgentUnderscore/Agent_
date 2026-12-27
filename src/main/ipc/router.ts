@@ -1,4 +1,5 @@
 import type { Services } from '../composition'
+import { registerA2uiHandlers } from './handlers/a2ui'
 import { registerAppHandlers } from './handlers/app'
 import { registerChatHandlers } from './handlers/chats'
 import { registerCredentialHandlers } from './handlers/credentials'
@@ -17,6 +18,7 @@ import { registerWorkspaceHandlers } from './handlers/workspace'
 
 /** Register every IPC handler group against the main-process services. */
 export function registerIpc(services: Services): void {
+  registerA2uiHandlers(services)
   registerAppHandlers(services)
   registerChatHandlers(services)
   registerCredentialHandlers(services)

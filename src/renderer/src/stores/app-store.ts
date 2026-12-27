@@ -5,6 +5,7 @@ import type { AppState } from './app-state'
 import { EMPTY_SESSION_FACETS } from './app-state'
 import { createAgentActions, forgetSessionAgents } from './agent-actions'
 import { useAgentSettingsStore } from './agent-settings-store'
+import { applyA2uiEvent, createA2uiFeedActions, dropA2uiSession } from './a2ui-feed'
 import { createChatActions } from './chat-actions'
 import { applyEvent } from './event-reducer'
 import { messageOf } from './store-utils'
@@ -44,6 +45,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   run: {},
   approvals: {},
   inbox: {},
+  a2uiSurfaces: {},
+  a2uiActions: {},
   sidebarView: 'sessions',
   toolPanelTab: 'explorer',
   selectedFile: null,
@@ -294,7 +297,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
         const agentChoice = { ...state.agentChoice }
         delete agentChoice[sessionID]
         writeAgentChoices(agentChoice)
-        return { sessions, turns, inbox, sessionAgents, agentChoice, activeSessionID }
+        return {
+          sessions,
+          turns,
+          inbox,
+          ...dropA2uiSession(state, sessionID),
+          sessionAgents,
+          agentChoice,
+          activeSessionID
+        }
       })
       await useChatStore.getState().load()
       useReadStore.getState().forget(sessionID)
@@ -392,15 +403,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
   },
 
-  async reloadTurns(sessionID) {
-    try {
-      const turns = await window.api.messages(sessionID)
-      set((state) => ({ turns: { ...state.turns, [sessionID]: turns } }))
-    } catch (error) {
-      set({ error: messageOf(error) })
-    }
-  },
-
   async resolveApproval(id, decision) {
     const approval = get().approvals[id]
     if (!approval) return
@@ -446,6 +448,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
       get().notify(event.message)
       return
     }
+    const feed = applyA2uiEvent(get(), event)
+    if (feed) {
+      set(feed)
+      return
+    }
     const session =
       'sessionID' in event ? get().sessions.find((item) => item.id === event.sessionID) : undefined
     const next = applyEvent(
@@ -486,5 +493,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
   ...createViewActions(set),
   ...createSettingsActions(set),
   ...createChatActions(set, get),
-  ...createAgentActions(set, get)
+  ...createAgentActions(set, get),
+  ...createA2uiFeedActions(set)
 }))

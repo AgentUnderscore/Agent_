@@ -48,6 +48,9 @@ import { SessionForkStore } from './sessions/forks'
 import { listSessions, sessionDirectories } from './sessions/owned'
 import { ToolboxBridge } from './tools/bridge'
 import { ToolboxService } from './tools/service'
+import { A2uiBridge } from './a2ui/bridge'
+import type { A2uiSurfaceSink } from './a2ui/bridge-tools'
+import { A2uiService } from './a2ui/service'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
@@ -90,6 +93,10 @@ export interface Services {
   scheduleBridge: ScheduleBridge
   /** Registers the MCP server lookup tool with OpenCode; closed on quit. */
   mcpBridge: McpBridge
+  /** Registers the A2UI render tool with OpenCode; closed on quit. */
+  a2uiBridge: A2uiBridge
+  /** Persists and delivers A2UI surfaces and structured actions. */
+  a2ui: A2uiService
   workspaceFor(bot: Bot): WorkspaceProvider
   /** Chat workspaces expose `.opencode` so generated subagents can be inspected. */
   workspaceForChat(chat: Chat): WorkspaceProvider
@@ -341,6 +348,44 @@ function startBroker(broker: McpBrokerService, config: McpMaterializer): void {
     .catch((error) => console.error('[mcp] broker failed to start', error))
 }
 
+/** Construct the client-MCP bridges and the port that routes them to OpenCode. */
+function createMcpBridges(
+  adapterPort: OpenCodePort,
+  toolbox: ToolboxService,
+  scheduleProposals: ScheduleProposalService,
+  settings: SettingsService,
+  a2uiFile: string
+): {
+  toolboxBridge: ToolboxBridge
+  scheduleBridge: ScheduleBridge
+  mcpBridge: McpBridge
+  a2uiBridge: A2uiBridge
+  a2ui: A2uiService
+  port: OpenCodePort
+} {
+  const toolboxBridge = new ToolboxBridge(toolbox, adapterPort)
+  const scheduleBridge = new ScheduleBridge(scheduleProposals, adapterPort)
+  const mcpBridge = new McpBridge(settings, adapterPort)
+  const sink: A2uiSurfaceSink = async (sessionID, input) => {
+    await a2ui.recordSurface(sessionID, input)
+  }
+  const a2uiBridge = new A2uiBridge(adapterPort, sink)
+  // The action sender talks through the wrapped port so the a2ui bridge is
+  // registered for the directory before an action prompt reaches OpenCode.
+  const port = withMcpBridges(adapterPort, [toolboxBridge, scheduleBridge, mcpBridge, a2uiBridge])
+  const a2ui = new A2uiService(a2uiFile, (sessionID, text, options) =>
+    port.prompt(sessionID, text, options)
+  )
+  return {
+    toolboxBridge,
+    scheduleBridge,
+    mcpBridge,
+    a2uiBridge,
+    a2ui,
+    port
+  }
+}
+
 /** Construct the main-process services once at app startup. */
 export function createServices(): Services {
   const root = join(app.getPath('userData'), 'bots')
@@ -351,7 +396,6 @@ export function createServices(): Services {
     join(app.getPath('userData'), 'tools'),
     join(app.getPath('userData'), 'tools.db')
   )
-  const toolboxBridge = new ToolboxBridge(toolbox, adapterPort)
   const schedulesFile = join(app.getPath('userData'), 'schedules.json')
   const schedulesDb = join(app.getPath('userData'), 'schedules.db')
   const sessionAgent = createSessionAgent({ registry, chats, port: adapterPort })
@@ -362,9 +406,14 @@ export function createServices(): Services {
     tools: proposalTools(toolbox),
     sessionAgent
   })
-  const scheduleBridge = new ScheduleBridge(review.scheduleProposals, adapterPort)
-  const mcpBridge = new McpBridge(settings, adapterPort)
-  const port = withMcpBridges(adapterPort, [toolboxBridge, scheduleBridge, mcpBridge])
+  const bridges = createMcpBridges(
+    adapterPort,
+    toolbox,
+    review.scheduleProposals,
+    settings,
+    join(app.getPath('userData'), 'a2ui.json')
+  )
+  const port = bridges.port
   const chatRunner = new ChatRunner(
     registry,
     chats,
@@ -406,7 +455,7 @@ export function createServices(): Services {
     credentials,
     broker,
     chatRunner,
-    port,
+    ...bridges,
     supervisor,
     terminal,
     scheduler: scheduling.scheduler,
@@ -414,9 +463,6 @@ export function createServices(): Services {
     scheduleLog: scheduling.scheduleLog,
     scheduleProposals: review.scheduleProposals,
     toolbox,
-    toolboxBridge,
-    scheduleBridge,
-    mcpBridge,
     workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
     workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles)
   }

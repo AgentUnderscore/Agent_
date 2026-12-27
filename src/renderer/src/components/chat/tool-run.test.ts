@@ -37,6 +37,60 @@ describe('groupToolRuns', () => {
   it('treats a malformed question tool as an ordinary tool', () => {
     expect(isStandaloneTool(tool('q2', 'question', { input: {} }))).toBe(false)
   })
+
+  it('keeps a valid A2UI render call standalone and folds a malformed one', () => {
+    const a2ui = tool('a1', 'a2ui_render', {
+      input: {
+        messages: [
+          {
+            version: '1.0',
+            createSurface: {
+              surfaceId: 'demo',
+              catalogId: 'https://agent-underscore.local/a2ui/catalogs/app/v1/catalog.json'
+            }
+          },
+          {
+            version: '1.0',
+            updateComponents: {
+              surfaceId: 'demo',
+              components: [{ id: 'root', component: 'Text', text: 'Hi' }]
+            }
+          }
+        ]
+      }
+    })
+    const groups = groupToolRuns([tool('t1', 'shell'), a2ui, tool('t2', 'read')])
+    expect(groups.map((group) => group.kind)).toEqual(['tools', 'part', 'tools'])
+    expect(isStandaloneTool(a2ui)).toBe(true)
+    expect(isStandaloneTool(tool('a2', 'a2ui_render', { input: { messages: [] } }))).toBe(false)
+  })
+
+  it('keeps a code-mode execute call that renders A2UI standalone', () => {
+    const payload = {
+      messages: [
+        {
+          version: '1.0',
+          createSurface: {
+            surfaceId: 'demo',
+            catalogId: 'https://agent-underscore.local/a2ui/catalogs/app/v1/catalog.json'
+          }
+        },
+        {
+          version: '1.0',
+          updateComponents: {
+            surfaceId: 'demo',
+            components: [{ id: 'root', component: 'Text', text: 'Hi' }]
+          }
+        }
+      ]
+    }
+    const code = `return await tools.a2ui.render(${JSON.stringify(payload)})`
+    const execute = tool('e1', 'execute', { input: { code } })
+    const groups = groupToolRuns([tool('t1', 'shell'), execute, tool('t2', 'read')])
+    expect(groups.map((group) => group.kind)).toEqual(['tools', 'part', 'tools'])
+    expect(isStandaloneTool(execute)).toBe(true)
+    expect(isStandaloneTool(tool('e2', 'execute', { input: { code: 'return 1' } }))).toBe(false)
+  })
 })
 
 describe('toolRunSummary', () => {
