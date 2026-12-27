@@ -15,7 +15,7 @@ One row per user-facing entry point. A capability owns exactly one surface.
 | `mcp.google.setup` | `GoogleWorkspaceMcpDialog` | Set up Google Workspace MCP servers. |
 | `mcp.signin` | `McpSignInDialog` | Complete an MCP server's OAuth sign-in. |
 | `module.details` | `ModuleDialog` | Show one module summary and its toggle. |
-| `panel.browser` | `BrowserPane` | In-app browser tool panel. |
+| `panel.browser` | `BrowserPane` | Built-in browser with an address bar the agent can drive. |
 | `panel.explorer` | `ExplorerView` | Browse the active agent or chat workspace files. |
 | `panel.mcp` | `McpPane` | List the workspace's MCP servers and their status. |
 | `panel.terminal` | `TerminalPane` | Terminal tool panel for the active agent. |

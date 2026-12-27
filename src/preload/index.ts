@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DesktopApi } from '../shared/api'
+import type { BrowserState } from '../shared/browser'
 import type { AppEvent } from '../shared/events'
 import type {
   TerminalAttachInput,
@@ -106,6 +107,17 @@ const api: DesktopApi = {
   a2uiActions: (sessionID) => ipcRenderer.invoke('a2ui:actions', { sessionID }),
   a2uiSubmitAction: (input) => ipcRenderer.invoke('a2ui:submitAction', input),
   a2uiRetryAction: (input) => ipcRenderer.invoke('a2ui:retryAction', input),
+  browserState: () => ipcRenderer.invoke('browser:getState'),
+  browserNavigate: (input) => ipcRenderer.invoke('browser:navigate', input),
+  browserCommand: (input) => ipcRenderer.invoke('browser:command', input),
+  browserSetBounds: (input) => ipcRenderer.invoke('browser:setBounds', input),
+  onBrowserState: (listener) => {
+    const handler = (_event: unknown, state: BrowserState): void => listener(state)
+    ipcRenderer.on('browser:stateChanged', handler)
+    return () => {
+      ipcRenderer.removeListener('browser:stateChanged', handler)
+    }
+  },
   sessionAgents: (sessionID) => ipcRenderer.invoke('session:agents', { sessionID }),
   sessionDiff: (input) => ipcRenderer.invoke('session:diff', input),
   prompt: (input) => ipcRenderer.invoke('session:prompt', input),

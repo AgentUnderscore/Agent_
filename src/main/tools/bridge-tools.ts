@@ -2,6 +2,7 @@ import type { ClientMcpTool, ClientMcpToolResult } from '@opencode/client/mcp'
 import type { ProposeToolInput, ToolManifest } from '../../shared/tool-types'
 import {
   type BridgeArgs,
+  readOptionalBoolean,
   readOptionalEnum,
   readOptionalInteger,
   readOptionalObject,
@@ -147,14 +148,6 @@ const PROPOSE_INPUT = {
     }
   },
   required: ['kind', 'id']
-}
-
-/** Read an optional boolean argument. */
-function readOptionalBoolean(args: Args, key: string): boolean | undefined {
-  const value = args[key]
-  if (value === undefined || value === null) return undefined
-  if (typeof value !== 'boolean') throw fail('invalid_input', `"${key}" must be a boolean.`)
-  return value
 }
 
 /** Read an optional tag list, dropping blanks and refusing a noisy one. */

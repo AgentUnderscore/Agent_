@@ -121,6 +121,11 @@ app.whenReady().then(() => {
   })
 
   services.a2ui.setNotifier(broadcast)
+  services.browser.setNotifier((state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('browser:stateChanged', state)
+    }
+  })
   services.supervisor.onEvent((event) => services.a2ui.observe(event))
   services.supervisor.onEvent(broadcast)
   services.supervisor.onEvent((event) => services.scheduler.ticker.observe(event))
@@ -182,10 +187,12 @@ app.on('before-quit', () => {
   background?.markQuitting()
   services.scheduler.ticker.stop()
   services.terminal.tabs.disposeAll()
+  services.browser.destroy()
   void services.toolboxBridge.close()
   void services.scheduleBridge.close()
   void services.mcpBridge.close()
   void services.a2uiBridge.close()
+  void services.browserBridge.close()
   void services.supervisor.stop()
 })
 

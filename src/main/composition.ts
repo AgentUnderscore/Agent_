@@ -51,6 +51,9 @@ import { ToolboxService } from './tools/service'
 import { A2uiBridge } from './a2ui/bridge'
 import type { A2uiSurfaceSink } from './a2ui/bridge-tools'
 import { A2uiService } from './a2ui/service'
+import { BrowserBridge } from './browser/bridge'
+import { createBrowserService } from './browser/electron-browser'
+import type { BrowserService } from './browser/service'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
@@ -97,6 +100,10 @@ export interface Services {
   a2uiBridge: A2uiBridge
   /** Persists and delivers A2UI surfaces and structured actions. */
   a2ui: A2uiService
+  /** The embedded Chromium the Browser panel and browser_* tools drive. */
+  browser: BrowserService
+  /** Registers the browser tools with OpenCode; closed on quit. */
+  browserBridge: BrowserBridge
   workspaceFor(bot: Bot): WorkspaceProvider
   /** Chat workspaces expose `.opencode` so generated subagents can be inspected. */
   workspaceForChat(chat: Chat): WorkspaceProvider
@@ -361,6 +368,8 @@ function createMcpBridges(
   mcpBridge: McpBridge
   a2uiBridge: A2uiBridge
   a2ui: A2uiService
+  browser: BrowserService
+  browserBridge: BrowserBridge
   port: OpenCodePort
 } {
   const toolboxBridge = new ToolboxBridge(toolbox, adapterPort)
@@ -370,9 +379,17 @@ function createMcpBridges(
     await a2ui.recordSurface(sessionID, input)
   }
   const a2uiBridge = new A2uiBridge(adapterPort, sink)
+  const browser = createBrowserService()
+  const browserBridge = new BrowserBridge(browser, adapterPort)
   // The action sender talks through the wrapped port so the a2ui bridge is
   // registered for the directory before an action prompt reaches OpenCode.
-  const port = withMcpBridges(adapterPort, [toolboxBridge, scheduleBridge, mcpBridge, a2uiBridge])
+  const port = withMcpBridges(adapterPort, [
+    toolboxBridge,
+    scheduleBridge,
+    mcpBridge,
+    a2uiBridge,
+    browserBridge
+  ])
   const a2ui = new A2uiService(a2uiFile, (sessionID, text, options) =>
     port.prompt(sessionID, text, options)
   )
@@ -382,6 +399,8 @@ function createMcpBridges(
     mcpBridge,
     a2uiBridge,
     a2ui,
+    browser,
+    browserBridge,
     port
   }
 }

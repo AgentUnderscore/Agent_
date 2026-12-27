@@ -4,6 +4,7 @@ import type {
   A2uiActionSubmission,
   A2uiSurfaceRecord
 } from './a2ui-channel'
+import type { BrowserAction, BrowserBounds, BrowserState } from './browser'
 import type { CreatedFork, SessionFork, SessionForkMode } from './fork-types'
 import type {
   TerminalAttachInput,
@@ -227,6 +228,16 @@ export interface DesktopApi {
   a2uiSubmitAction(input: A2uiActionSubmission): Promise<A2uiActionRecord>
   /** Retry one failed A2UI action with its original message id. */
   a2uiRetryAction(input: { sessionID: string; actionID: string }): Promise<A2uiActionRecord>
+  /** The embedded browser's current URL, title, loading flag and history buttons. */
+  browserState(): Promise<BrowserState>
+  /** Load an address or search phrase in the embedded browser. */
+  browserNavigate(input: { url: string }): Promise<BrowserState>
+  /** Run one toolbar history command in the embedded browser. */
+  browserCommand(input: { action: BrowserAction }): Promise<BrowserState>
+  /** Place the native browser view over the panel viewport, or hide it with null. */
+  browserSetBounds(input: { bounds: BrowserBounds | null }): Promise<void>
+  /** Subscribe to browser state pushes from the main process. */
+  onBrowserState(listener: (state: BrowserState) => void): () => void
   /** Agents available in the session's own workspace, for switching. */
   sessionAgents(sessionID: string): Promise<AgentOption[]>
   sessionDiff(input: { sessionID: string; from?: string; to?: string }): Promise<TurnFileDiff[]>

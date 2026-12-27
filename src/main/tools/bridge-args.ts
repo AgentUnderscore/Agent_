@@ -23,6 +23,43 @@ export function readOptionalString(
   return readString(args, key, max)
 }
 
+/** Read an optional boolean argument. */
+export function readOptionalBoolean(args: BridgeArgs, key: string): boolean | undefined {
+  const value = args[key]
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'boolean') throw fail('invalid_input', `"${key}" must be a boolean.`)
+  return value
+}
+
+/** Shared range check for the optional number and integer readers. */
+function readOptionalRange(
+  args: BridgeArgs,
+  key: string,
+  min: number,
+  max: number,
+  integer: boolean
+): number | undefined {
+  const value = args[key]
+  if (value === undefined || value === null) return undefined
+  const inRange =
+    typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+  if (!inRange || (integer && !Number.isInteger(value))) {
+    const kind = integer ? 'an integer' : 'a number'
+    throw fail('invalid_input', `"${key}" must be ${kind} from ${min} to ${max}.`)
+  }
+  return value as number
+}
+
+/** Read an optional finite number within an inclusive range. */
+export function readOptionalNumber(
+  args: BridgeArgs,
+  key: string,
+  min: number,
+  max: number
+): number | undefined {
+  return readOptionalRange(args, key, min, max, false)
+}
+
 /** Read an optional integer within an inclusive range. */
 export function readOptionalInteger(
   args: BridgeArgs,
@@ -30,12 +67,7 @@ export function readOptionalInteger(
   min: number,
   max: number
 ): number | undefined {
-  const value = args[key]
-  if (value === undefined || value === null) return undefined
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
-    throw fail('invalid_input', `"${key}" must be an integer from ${min} to ${max}.`)
-  }
-  return value
+  return readOptionalRange(args, key, min, max, true)
 }
 
 /** Read an optional string argument from a fixed enum. */
