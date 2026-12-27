@@ -1,13 +1,21 @@
 {
-  "version": 2,
   "skills": {
+    "a2ui": {
+      "commit": "dcc9f1820f6daacb2b8cd78ef2aa630c7f517651",
+      "computedHash": "d81fc592231bcc5800c48bbb81ff80a6cea5502673d0fcdacdac21249f231116",
+      "installMode": "copy",
+      "skillPath": "skills/a2ui/SKILL.md",
+      "source": "a2ui-project/a2ui",
+      "sourceType": "github"
+    },
     "shadcn": {
-      "source": "shadcn-ui/ui",
       "commit": "055aa6b7837b1808456a24beb4c97a677864aa82",
-      "sourceType": "github",
-      "skillPath": "skills/shadcn/SKILL.md",
       "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8",
-      "installMode": "copy"
+      "installMode": "copy",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
