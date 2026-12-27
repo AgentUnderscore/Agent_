@@ -64,6 +64,33 @@ describe('normalizeEvent', () => {
     ).toEqual({ type: 'run.status', sessionID: 's', status: 'succeeded' })
   })
 
+  it('carries the failure detail on a failed execution', () => {
+    expect(
+      normalizeEvent({
+        type: 'session.execution.failed',
+        data: {
+          sessionID: 's',
+          error: {
+            type: 'ProviderError',
+            message: 'Rate limit exceeded',
+            status: 429,
+            retryAfterMs: 5000
+          }
+        }
+      })
+    ).toEqual({
+      type: 'run.status',
+      sessionID: 's',
+      status: 'failed',
+      error: {
+        type: 'ProviderError',
+        message: 'Rate limit exceeded',
+        status: 429,
+        retryAfterMs: 5000
+      }
+    })
+  })
+
   it('ignores unrelated events', () => {
     expect(normalizeEvent({ type: 'mcp.status.changed' })).toBeNull()
   })

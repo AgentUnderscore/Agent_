@@ -34,6 +34,15 @@ export interface CreateSessionRequest {
   model?: ModelRef
 }
 
+/** The session fields a failure recovery needs: who it belongs to and what it ran. */
+export interface SessionInfo {
+  id: string
+  parentID?: string
+  agent?: string
+  model?: ModelRef
+  directory: string
+}
+
 /** The OpenCode surface the rest of main depends on; adapters implement it. */
 export interface OpenCodePort {
   status(): Promise<ServerStatus>
@@ -97,6 +106,8 @@ export interface OpenCodePort {
   clientMcp(name: string, tools: ClientMcpTool[], directory: string): Promise<ClientMcpHandle>
   /** The directory a session runs in, or null when it cannot be read. */
   sessionDirectory(sessionID: string): Promise<string | null>
+  /** The session's parent, agent, model and directory, or null when unreadable. */
+  sessionInfo(sessionID: string): Promise<SessionInfo | null>
   replyPermission(
     sessionID: string,
     requestID: string,

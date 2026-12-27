@@ -4,6 +4,7 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type { AppEvent } from '../shared/events'
 import { createServices, type Services } from './composition'
+import { PaidFallback } from './chats/paid-fallback'
 import { BackgroundService } from './background'
 import { installContextMenu } from './context-menu'
 import { registerIpc } from './ipc/router'
@@ -124,6 +125,17 @@ app.whenReady().then(() => {
 
   services.supervisor.onEvent(broadcast)
   services.supervisor.onEvent((event) => services.scheduler.ticker.observe(event))
+  const fallback = new PaidFallback({
+    bots: services.registry,
+    chats: services.chats,
+    projects: services.projects,
+    settings: services.settings,
+    port: services.port,
+    updateParticipants: (input) => services.chatRunner.updateParticipants(input),
+    notify: (message) => broadcast({ type: 'notice', message }),
+    changed: () => broadcast({ type: 'sessions.changed' })
+  })
+  services.supervisor.onEvent((event) => fallback.observe(event))
   services.supervisor.onStatus((status) => broadcast({ type: 'server.status', status }))
 
   // A run started in the background still needs the session list to refresh,

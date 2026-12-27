@@ -114,6 +114,8 @@ export interface AppState {
   settingsSection: SettingsTab
   newSessionOpen: boolean
   showOpenCodeAgents: boolean
+  /** Switch free agents using an exhausted model to paid and retry once. */
+  autoPaidFallback: boolean
   /** Terminal ANSI palette, persisted with settings. */
   terminalPalette: TerminalPalette
   /** Text size for Thinking headers and notes in agent replies. */
@@ -188,6 +190,7 @@ export interface AppState {
   setSettingsSection(section: SettingsTab): void
   setNewSessionOpen(open: boolean): void
   setShowOpenCodeAgents(enabled: boolean): Promise<void>
+  setAutoPaidFallback(enabled: boolean): Promise<void>
   /** Choose whether a shipped team preset installs on first use or at startup. */
   setPresetTeamMode(presetID: string, mode: PresetInstallMode): Promise<void>
   setTerminalPalette(palette: TerminalPalette): Promise<void>

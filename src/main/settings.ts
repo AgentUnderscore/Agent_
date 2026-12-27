@@ -10,6 +10,7 @@ const defaults = (): Settings => ({
   disabledAvatarPacks: [],
   defaultAvatarBackground: null,
   defaultSpendMode: 'free',
+  autoPaidFallback: false,
   terminalPalette: 'pastel',
   thinkingTextSize: 'small',
   toolTextSize: 'small',
@@ -45,6 +46,7 @@ export class SettingsService {
       defaultFreeModel: parsed.data.defaultFreeModel,
       defaultPaidModel: parsed.data.defaultPaidModel,
       defaultSpendMode: parsed.data.defaultSpendMode ?? 'free',
+      autoPaidFallback: parsed.data.autoPaidFallback ?? false,
       workspaceRoot: parsed.data.workspaceRoot,
       imagesRoot: parsed.data.imagesRoot,
       terminalPalette: parsed.data.terminalPalette ?? 'pastel',
@@ -142,6 +144,7 @@ export class SettingsService {
       Pick<
         Settings,
         | 'showOpenCodeAgents'
+        | 'autoPaidFallback'
         | 'terminalPalette'
         | 'thinkingTextSize'
         | 'toolTextSize'

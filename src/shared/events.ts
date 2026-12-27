@@ -1,4 +1,5 @@
 import type { MessageDelivery } from './prompt-types'
+import type { RunFailure } from './run-failure'
 import type { ApprovalPart, ServerStatus, ToolStatus } from './types'
 
 /** A partial tool update merged into an existing tool part. */
@@ -30,7 +31,10 @@ export type AppEvent =
       type: 'run.status'
       sessionID: string
       status: 'running' | 'succeeded' | 'failed' | 'interrupted'
+      /** Why the run failed, when OpenCode reported an error. */
+      error?: RunFailure
     }
+  | { type: 'notice'; message: string }
   | { type: 'approval.requested'; approval: ApprovalPart }
   | { type: 'approval.resolved'; sessionID: string; requestID: string; decision: 'allow' | 'deny' }
   | {

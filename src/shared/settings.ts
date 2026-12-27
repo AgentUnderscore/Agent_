@@ -26,6 +26,8 @@ export interface Settings {
   defaultFreeModel?: ModelRef
   defaultPaidModel?: ModelRef
   defaultSpendMode: SpendMode
+  /** Switch free agents using an exhausted model to paid and retry once. */
+  autoPaidFallback?: boolean
   /** Parent folder for new agent and chat workspaces; absent means Documents/<app name>. */
   workspaceRoot?: string
   /** Where generated images belong; absent means the default beside the workspace folders. */
@@ -67,6 +69,7 @@ export const settingsSchema = z.object({
   defaultFreeModel: modelRefSchema.optional(),
   defaultPaidModel: modelRefSchema.optional(),
   defaultSpendMode: z.enum(['free', 'paid']).optional(),
+  autoPaidFallback: z.boolean().optional(),
   workspaceRoot: z.string().trim().min(1).max(1024).optional(),
   imagesRoot: z.string().trim().min(1).max(1024).optional(),
   terminalPalette: z.enum(['pastel', 'vivid']).optional(),

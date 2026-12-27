@@ -37,8 +37,10 @@ export async function resolveParticipants(
       const role = await roles.get(bot.profile.roleID)
       const skillIDs = [...new Set([...bot.profile.skillIDs, ...(role?.skillIDs ?? [])])]
       const mode: SpendMode = entry.spendMode ?? before?.spendMode ?? settings.defaultSpendMode
-      // A kept member keeps the model chosen for it in this session.
-      const override = entry.model ?? before?.model
+      // A kept member keeps the model chosen for it in this session; switching
+      // its free/paid slot drops that override so the new slot's model applies.
+      const modeChanged = entry.spendMode !== undefined && entry.spendMode !== before?.spendMode
+      const override = modeChanged ? entry.model : (entry.model ?? before?.model)
       const model = override ?? resolveModel(bot.profile, defaults, mode)
       const description =
         entry.description?.trim() ||

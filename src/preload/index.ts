@@ -23,6 +23,7 @@ const api: DesktopApi = {
   setDefaultAvatarBackground: (input) =>
     ipcRenderer.invoke('settings:setDefaultAvatarBackground', input),
   setAgentDefaults: (input) => ipcRenderer.invoke('settings:setAgentDefaults', input),
+  setAutoPaidFallback: (input) => ipcRenderer.invoke('settings:setAutoPaidFallback', input),
   setTerminalPalette: (input) => ipcRenderer.invoke('settings:setTerminalPalette', input),
   setReplyTextSize: (input) => ipcRenderer.invoke('settings:setReplyTextSize', input),
   setReplyHighlight: (input) => ipcRenderer.invoke('settings:setReplyHighlight', input),

@@ -91,6 +91,10 @@ export function registerSettingsHandlers(services: Services): void {
     return services.settings.setAgentDefaults(parsed)
   })
   registerAppearanceHandlers(services)
+  ipcMain.handle('settings:setAutoPaidFallback', async (_event, input: unknown) => {
+    const parsed = setEnabledSchema.parse(input)
+    return services.settings.setPreference({ autoPaidFallback: parsed.enabled })
+  })
   ipcMain.handle('settings:setKeepRunningInTray', async (_event, input: unknown) => {
     const parsed = setEnabledSchema.parse(input)
     return services.settings.setPreference({ keepRunningInTray: parsed.enabled })

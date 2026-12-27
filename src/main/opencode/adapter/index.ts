@@ -12,7 +12,7 @@ import { setInstruction } from './instructions'
 import { moveSession } from './move'
 import { clientMcp } from './mcp'
 import { OpenCodePermissions } from './permissions'
-import { OpenCodeSessions, sessionDirectory } from './sessions'
+import { OpenCodeSessions, sessionDirectory, sessionInfo } from './sessions'
 import { waitSession } from './wait'
 
 /** Compose the OpenCode adapters into the port the supervisor consumes. */
@@ -38,6 +38,7 @@ export function createOpenCodeAdapter(
     cancelMcpAuth: (directory, attempt) => auth.cancel(directory, attempt),
     clientMcp: (name, tools, directory) => clientMcp(connection, name, tools, directory),
     sessionDirectory: (sessionID) => sessionDirectory(connection, sessionID),
+    sessionInfo: (sessionID) => sessionInfo(connection, sessionID),
     sessions: (directory, botID) => sessions.list(directory, botID),
     createSession: (input) => sessions.create(input),
     messages: (sessionID) => sessions.messages(sessionID),

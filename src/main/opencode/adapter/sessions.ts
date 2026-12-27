@@ -1,7 +1,7 @@
 import type { PromptOptions } from '../../../shared/prompt-types'
 import type { ChatTurn, ModelRef, SessionSummary } from '../../../shared/types'
 import { toChatTurns, toSessionSummary, type RawMessage } from '../normalize'
-import type { CreateSessionRequest } from '../port'
+import type { CreateSessionRequest, SessionInfo } from '../port'
 import type { Client, OpenCodeConnection } from './connection'
 
 /** The session's own directory, which scopes its client-MCP tools. */
@@ -9,10 +9,25 @@ export async function sessionDirectory(
   connection: OpenCodeConnection,
   sessionID: string
 ): Promise<string | null> {
+  const info = await sessionInfo(connection, sessionID)
+  return info?.directory ?? null
+}
+
+/** Read the session metadata a failure recovery needs. */
+export async function sessionInfo(
+  connection: OpenCodeConnection,
+  sessionID: string
+): Promise<SessionInfo | null> {
   const client = await connection.connect()
   try {
     const info = await client.session.get({ sessionID })
-    return info.location.directory
+    return {
+      id: info.id,
+      ...(info.parentID ? { parentID: info.parentID } : {}),
+      ...(info.agent ? { agent: info.agent } : {}),
+      ...(info.model ? { model: info.model } : {}),
+      directory: info.location.directory
+    }
   } catch {
     return null
   }

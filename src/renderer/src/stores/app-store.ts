@@ -52,6 +52,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   settingsSection: 'general',
   newSessionOpen: false,
   showOpenCodeAgents: true,
+  autoPaidFallback: false,
   terminalPalette: 'pastel',
   thinkingTextSize: 'small',
   toolTextSize: 'small',
@@ -423,6 +424,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
     if (event.type === 'error') {
       set({ error: event.message })
+      return
+    }
+    if (event.type === 'notice') {
+      get().notify(event.message)
       return
     }
     const session =

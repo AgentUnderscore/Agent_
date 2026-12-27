@@ -135,6 +135,8 @@ export function GeneralSettings(): React.JSX.Element {
   const appVersion = useAppStore((state) => state.appVersion)
   const showOpenCodeAgents = useAppStore((state) => state.showOpenCodeAgents)
   const setShowOpenCodeAgents = useAppStore((state) => state.setShowOpenCodeAgents)
+  const autoPaidFallback = useAppStore((state) => state.autoPaidFallback)
+  const setAutoPaidFallback = useAppStore((state) => state.setAutoPaidFallback)
   const models = useAppStore((state) => state.models)
   const defaultFreeModel = useAgentSettingsStore((state) => state.defaultFreeModel)
   const defaultPaidModel = useAgentSettingsStore((state) => state.defaultPaidModel)
@@ -179,6 +181,18 @@ export function GeneralSettings(): React.JSX.Element {
               onChange={(model) => void setAgentDefaults({ paidModel: model })}
             />
           </div>
+        </div>
+        <div className="mt-3 border-t border-border/60 pt-3">
+          <SettingsRow
+            title={label('settings.general.autoPaidFallback')}
+            detail={label('settings.general.autoPaidFallbackDetail')}
+          >
+            <ToggleSwitch
+              checked={autoPaidFallback}
+              labelText={label('settings.general.autoPaidFallback')}
+              onChange={() => void setAutoPaidFallback(!autoPaidFallback)}
+            />
+          </SettingsRow>
         </div>
       </SettingsSection>
       <BackgroundSettings />

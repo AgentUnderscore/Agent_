@@ -10,6 +10,7 @@ export function createSettingsActions(
   AppState,
   | 'loadSettings'
   | 'setShowOpenCodeAgents'
+  | 'setAutoPaidFallback'
   | 'setPresetTeamMode'
   | 'setTerminalPalette'
   | 'setReplyTextSize'
@@ -35,6 +36,7 @@ export function createSettingsActions(
         set({
           moduleOverrides: settings.modules,
           showOpenCodeAgents: settings.showOpenCodeAgents,
+          autoPaidFallback: settings.autoPaidFallback ?? false,
           terminalPalette: settings.terminalPalette ?? 'pastel',
           thinkingTextSize: settings.thinkingTextSize ?? 'small',
           toolTextSize: settings.toolTextSize ?? 'small',
@@ -54,6 +56,15 @@ export function createSettingsActions(
       try {
         const settings = await window.api.setShowOpenCodeAgents({ enabled })
         set({ showOpenCodeAgents: settings.showOpenCodeAgents })
+      } catch (error) {
+        set({ error: messageOf(error) })
+      }
+    },
+
+    async setAutoPaidFallback(enabled) {
+      try {
+        const settings = await window.api.setAutoPaidFallback({ enabled })
+        set({ autoPaidFallback: settings.autoPaidFallback ?? false })
       } catch (error) {
         set({ error: messageOf(error) })
       }

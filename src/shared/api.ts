@@ -100,6 +100,8 @@ export interface DesktopApi {
   setDefaultAvatarPack(input: { id: string }): Promise<Settings>
   setDefaultAvatarBackground(input: { color: string | null }): Promise<Settings>
   setAgentDefaults(input: SetAgentDefaultsInput): Promise<Settings>
+  /** Opt in to switching free agents using an exhausted model to paid and retrying. */
+  setAutoPaidFallback(input: { enabled: boolean }): Promise<Settings>
   setTerminalPalette(input: { palette: TerminalPalette }): Promise<Settings>
   setReplyTextSize(input: { target: 'thinking' | 'tools'; size: ReplyTextSize }): Promise<Settings>
   setReplyHighlight(input: { highlight: ReplyHighlight }): Promise<Settings>

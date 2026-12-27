@@ -1,4 +1,5 @@
 import type { AppEvent, ToolUpdate } from '../../../shared/events'
+import type { RunFailure } from '../../../shared/run-failure'
 import type { ToolStatus } from '../../../shared/types'
 import { textFromContent } from './content'
 import { pendingContent, toDelivery } from './inbox'
@@ -77,13 +78,35 @@ function permissionReplied(data: Record<string, unknown>): AppEvent | null {
   }
 }
 
+function statusNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/** The failure object OpenCode attaches to a failed execution. */
+function runFailure(value: unknown): RunFailure | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const error = value as Record<string, unknown>
+  const type = asString(error.type)
+  const message = asString(error.message)
+  if (!type || !message) return undefined
+  return {
+    type,
+    message,
+    ...(statusNumber(error.status) !== undefined ? { status: statusNumber(error.status) } : {}),
+    ...(statusNumber(error.retryAfterMs) !== undefined
+      ? { retryAfterMs: statusNumber(error.retryAfterMs) }
+      : {})
+  }
+}
+
 function runStatus(
   data: Record<string, unknown>,
   status: 'running' | 'succeeded' | 'failed' | 'interrupted'
 ): AppEvent | null {
   const sessionID = asString(data.sessionID)
   if (!sessionID) return null
-  return { type: 'run.status', sessionID, status }
+  const error = status === 'failed' ? runFailure(data.error) : undefined
+  return { type: 'run.status', sessionID, status, ...(error ? { error } : {}) }
 }
 
 function inboxEnqueued(data: Record<string, unknown>): AppEvent | null {
