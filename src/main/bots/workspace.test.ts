@@ -58,6 +58,14 @@ describe('buildAgentsDocument', () => {
     expect(buildAgentsDocument(bot)).not.toContain('Save images')
     expect(buildAgentsDocument(bot, 'Review code.', '  ')).not.toContain('Save images')
   })
+
+  it('includes the browser guidance block with webfetch precedence', () => {
+    const document = buildAgentsDocument(bot)
+    expect(document).toContain('## Browser')
+    expect(document).toContain('`webfetch`')
+    expect(document).toContain('`browser_navigate`')
+    expect(document.match(/agent-platform:browser:begin/g)).toHaveLength(1)
+  })
 })
 
 describe('scaffoldWorkspace', () => {
@@ -71,6 +79,20 @@ describe('scaffoldWorkspace', () => {
     expect(await readFile(join(folder, 'AGENTS.md'), 'utf8')).toContain(
       `- Save images you generate to \`${images}\`.`
     )
+  })
+
+  it('adds the browser guidance block to an existing AGENTS.md without replacing it', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'bot-workspace-'))
+    roots.push(folder)
+    const file = join(folder, 'AGENTS.md')
+    await writeFile(file, '# House rules\n\nBe brief.\n', 'utf8')
+
+    await scaffoldWorkspace({ ...bot, workspace: folder })
+
+    const text = await readFile(file, 'utf8')
+    expect(text).toContain('Be brief.')
+    expect(text).toContain('## Browser')
+    expect(text.match(/agent-platform:browser:begin/g)).toHaveLength(1)
   })
 })
 

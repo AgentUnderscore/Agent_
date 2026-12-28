@@ -1,8 +1,9 @@
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, Notification, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type { AppEvent } from '../shared/events'
+import { label } from '../shared/labels'
 import { createServices, type Services } from './composition'
 import { PaidFallback } from './chats/paid-fallback'
 import { BackgroundService } from './background'
@@ -113,6 +114,40 @@ async function backfillWorkspaces(services: Services): Promise<void> {
   await backfillWorkspaceRepos({ bots, chats, projects })
 }
 
+/** Route browser state to the renderer and alert the desktop for human requests. */
+function installBrowserHumanAlerts(services: Services): void {
+  let lastHumanID: string | null = null
+  services.browser.setNotifier((state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('browser:stateChanged', state)
+      if (state.human && state.human.id !== lastHumanID) {
+        mainWindow.webContents.send('browser:humanRequested', state.human)
+      }
+    }
+    lastHumanID = state.human?.id ?? null
+  })
+  services.browser.human.setAlert({
+    ask: (request, bringToFront) => {
+      if (Notification.isSupported()) {
+        const note = new Notification({
+          title: label('browser.human.title'),
+          body: request.reason,
+          urgency: 'critical'
+        })
+        note.on('click', () => showWindow())
+        note.show()
+      }
+      if (bringToFront) {
+        showWindow()
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true)
+      }
+    },
+    clear: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false)
+    }
+  })
+}
+
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.agentunderscore.app')
 
@@ -121,11 +156,7 @@ app.whenReady().then(() => {
   })
 
   services.a2ui.setNotifier(broadcast)
-  services.browser.setNotifier((state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('browser:stateChanged', state)
-    }
-  })
+  installBrowserHumanAlerts(services)
   services.supervisor.onEvent((event) => services.a2ui.observe(event))
   services.supervisor.onEvent(broadcast)
   services.supervisor.onEvent((event) => services.scheduler.ticker.observe(event))

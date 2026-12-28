@@ -3,6 +3,7 @@ import {
   browserBoundsSchema,
   browserCommandSchema,
   browserNavigateSchema,
+  browserReplyHumanSchema,
   resolveBrowserUrl
 } from './browser'
 
@@ -48,5 +49,17 @@ describe('browser IPC schemas', () => {
       success: false
     })
     expect(browserNavigateSchema.safeParse({ url: '' }).success).toBe(false)
+  })
+
+  it('accepts a Done or Cancel answer to a human request and rejects unknown decisions', () => {
+    expect(
+      browserReplyHumanSchema.parse({ id: 'hil_1', decision: 'resolved', notes: '  done  ' })
+    ).toEqual({ id: 'hil_1', decision: 'resolved', notes: 'done' })
+    expect(browserReplyHumanSchema.parse({ id: 'hil_1', decision: 'cancelled' })).toEqual({
+      id: 'hil_1',
+      decision: 'cancelled'
+    })
+    expect(browserReplyHumanSchema.safeParse({ id: 'hil_1', decision: 'timeout' }).success).toBe(false)
+    expect(browserReplyHumanSchema.safeParse({ id: '', decision: 'resolved' }).success).toBe(false)
   })
 })

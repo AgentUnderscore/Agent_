@@ -24,17 +24,17 @@ importers:
         specifier: ^4.0.0
         version: 4.0.0(electron@44.11.5)
       '@hyperbolictonic/hypagon-agent':
-        specifier: 0.1.0
-        version: 0.1.0(@noble/hashes@1.8.0)
+        specifier: 0.2.0
+        version: 0.2.0(@noble/hashes@1.8.0)
       '@hyperbolictonic/hypagon-browser':
-        specifier: 0.1.0
-        version: 0.1.0(@noble/hashes@1.8.0)
+        specifier: 0.2.0
+        version: 0.2.0(@noble/hashes@1.8.0)
       '@hyperbolictonic/hypagon-electron':
-        specifier: 0.1.0
-        version: 0.1.0(@noble/hashes@1.8.0)(electron@44.11.5)
+        specifier: 0.2.0
+        version: 0.2.0(@noble/hashes@1.8.0)(electron@44.11.5)
       '@hyperbolictonic/hypagon-stealth':
-        specifier: 0.1.0
-        version: 0.1.0(@noble/hashes@1.8.0)
+        specifier: 0.2.0
+        version: 0.2.0(@noble/hashes@1.8.0)
       '@lydell/node-pty':
         specifier: 1.2.0-beta.18
         version: 1.2.0-beta.18
@@ -618,16 +618,16 @@ packages:
     resolution: {integrity: sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==}
     engines: {node: '>=18.18'}
 
-  '@hyperbolictonic/hypagon-agent@0.1.0':
-    resolution: {integrity: sha512-Op/686HU6I5uQpn6uWyzd/nzH5/TmH6E2E+cUKx2zjCgr8kq2xs+y4dU0Se6dkq0Z2pEkSHiROcnLR1zPwI58A==}
+  '@hyperbolictonic/hypagon-agent@0.2.0':
+    resolution: {integrity: sha512-JR1jZCT1TSgfzGKDjwERVx6nRMYgQStDMBGRdRszsBzZY77BjGcwoEMgooQScLb/9ErFTXK45FkdJb0lML4bBA==}
     engines: {node: '>=22.18'}
 
-  '@hyperbolictonic/hypagon-browser@0.1.0':
-    resolution: {integrity: sha512-Cp5dVr+bNQ3sWonY7qKO9o41eXF9POuKnu48KilyaeQ9fDgHtzugkrtfBeuZ+LO+apOCgKWWdIdc8butAl+QUw==}
+  '@hyperbolictonic/hypagon-browser@0.2.0':
+    resolution: {integrity: sha512-x73Io3iPTDjtAYAiJU6LsOrTA2etJWAeECWF9hlkqL5JwICPHOdhO1eHrrrzA5vr91Mkeijj1O1uaIXeJRPJWQ==}
     engines: {node: '>=22.18'}
 
-  '@hyperbolictonic/hypagon-electron@0.1.0':
-    resolution: {integrity: sha512-FtOEtIqWNGEpBt4qlWiyH6/iP3JzbH/PgXgP1sCem6ubKF10jwU+BlS3MCdhsO1ac788vZnwDbssxvBhGHSquA==}
+  '@hyperbolictonic/hypagon-electron@0.2.0':
+    resolution: {integrity: sha512-Upz+o71XCOFbIdKtIS/cabQ9rAwVGW/jb0KagmWlFPKuLuY0vbr71lf/050YCZ9ZbWRazjZpXlT21gGIfB02TQ==}
     engines: {node: '>=22.18'}
     peerDependencies:
       electron: '>=30'
@@ -635,8 +635,8 @@ packages:
       electron:
         optional: true
 
-  '@hyperbolictonic/hypagon-stealth@0.1.0':
-    resolution: {integrity: sha512-26s9/hIJe+83c0C8s/Q5R7BI47cyxydfvAJ70jKIc1HNP4j7+EvkgzcQRd7+hUXX2r+9GoRmGU5y2OIGmfVYgA==}
+  '@hyperbolictonic/hypagon-stealth@0.2.0':
+    resolution: {integrity: sha512-/sFaeNZfdZjUUZwzF3jdGvk1lWbUkrrh7Q46OOwBmmnXRbWusK+jYwBFaWltu4xtIqTyavHroBN1Ryj9QRPBbA==}
     engines: {node: '>=22.18'}
 
   '@isaacs/fs-minipass@4.0.1':
@@ -5284,14 +5284,14 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@hyperbolictonic/hypagon-agent@0.1.0(@noble/hashes@1.8.0)':
+  '@hyperbolictonic/hypagon-agent@0.2.0(@noble/hashes@1.8.0)':
     dependencies:
-      '@hyperbolictonic/hypagon-browser': 0.1.0(@noble/hashes@1.8.0)
+      '@hyperbolictonic/hypagon-browser': 0.2.0(@noble/hashes@1.8.0)
     transitivePeerDependencies:
       - '@noble/hashes'
       - canvas
 
-  '@hyperbolictonic/hypagon-browser@0.1.0(@noble/hashes@1.8.0)':
+  '@hyperbolictonic/hypagon-browser@0.2.0(@noble/hashes@1.8.0)':
     dependencies:
       '@mozilla/readability': 0.6.0
       jsdom: 30.1.3(@noble/hashes@1.8.0)
@@ -5300,18 +5300,18 @@ snapshots:
       - '@noble/hashes'
       - canvas
 
-  '@hyperbolictonic/hypagon-electron@0.1.0(@noble/hashes@1.8.0)(electron@44.11.5)':
+  '@hyperbolictonic/hypagon-electron@0.2.0(@noble/hashes@1.8.0)(electron@44.11.5)':
     dependencies:
-      '@hyperbolictonic/hypagon-browser': 0.1.0(@noble/hashes@1.8.0)
+      '@hyperbolictonic/hypagon-browser': 0.2.0(@noble/hashes@1.8.0)
     optionalDependencies:
       electron: 44.11.5
     transitivePeerDependencies:
       - '@noble/hashes'
       - canvas
 
-  '@hyperbolictonic/hypagon-stealth@0.1.0(@noble/hashes@1.8.0)':
+  '@hyperbolictonic/hypagon-stealth@0.2.0(@noble/hashes@1.8.0)':
     dependencies:
-      '@hyperbolictonic/hypagon-browser': 0.1.0(@noble/hashes@1.8.0)
+      '@hyperbolictonic/hypagon-browser': 0.2.0(@noble/hashes@1.8.0)
     transitivePeerDependencies:
       - '@noble/hashes'
       - canvas

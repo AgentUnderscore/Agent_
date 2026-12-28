@@ -3,6 +3,7 @@ import type { BrowserAction, BrowserBounds, BrowserState } from '../../shared/br
 import { EMPTY_BROWSER_STATE, resolveBrowserUrl } from '../../shared/browser'
 import type { BrowserContentsLike, BrowserViewHandle } from './contracts'
 import type { HostBrowserProfile } from './host-profile'
+import { BrowserHumanDesk } from './human'
 import type { BrowserKit } from './kit'
 
 /** What the service needs from the app; the Electron view and automation kit are injected. */
@@ -10,8 +11,9 @@ export interface BrowserServiceDeps {
   profile: HostBrowserProfile
   window: () => BrowserWindow | null
   createView: (profile: HostBrowserProfile) => BrowserViewHandle
-  createKit: (handle: BrowserViewHandle) => BrowserKit
+  createKit: (handle: BrowserViewHandle, pageVisible: () => boolean) => BrowserKit
   onState?: (state: BrowserState) => void
+  now?: () => number
 }
 
 /** The layout the view gets while no panel has reported its viewport yet. */
@@ -41,7 +43,24 @@ function sameState(left: BrowserState, right: BrowserState): boolean {
     left.loading === right.loading &&
     left.canGoBack === right.canGoBack &&
     left.canGoForward === right.canGoForward &&
-    left.error === right.error
+    left.error === right.error &&
+    sameHuman(left.human, right.human)
+  )
+}
+
+function sameHuman(
+  left: BrowserState['human'],
+  right: BrowserState['human']
+): boolean {
+  if (left === right) return true
+  if (!left || !right) return false
+  return (
+    left.id === right.id &&
+    left.reason === right.reason &&
+    left.url === right.url &&
+    left.requestedAt === right.requestedAt &&
+    left.timeoutSeconds === right.timeoutSeconds &&
+    left.expiresAt === right.expiresAt
   )
 }
 
@@ -127,6 +146,8 @@ function watchContents(
  */
 export class BrowserService {
   private readonly deps: BrowserServiceDeps
+  /** The human-in-the-loop request lifecycle shared with the bridge and panel. */
+  readonly human: BrowserHumanDesk
   private notifier: ((state: BrowserState) => void) | undefined
   private handle: BrowserViewHandle | null = null
   private currentKit: BrowserKit | null = null
@@ -138,6 +159,10 @@ export class BrowserService {
   constructor(deps: BrowserServiceDeps) {
     this.deps = deps
     this.notifier = deps.onState
+    this.human = new BrowserHumanDesk({
+      now: deps.now,
+      onChange: (request) => this.refresh({ human: request })
+    })
   }
 
   /** When to use: the renderer — the current URL, title, loading flag and history buttons. */
@@ -190,12 +215,15 @@ export class BrowserService {
   /** When to use: the agent bridge — the Hypagon host, primitives and target for the live view. */
   kit(): BrowserKit {
     const handle = this.ensureView()
-    if (!this.currentKit) this.currentKit = this.deps.createKit(handle)
+    if (!this.currentKit) {
+      this.currentKit = this.deps.createKit(handle, () => this.visible && hasArea(this.bounds))
+    }
     return this.currentKit
   }
 
   /** When to use: app quit — detach the native view and close its contents. */
   destroy(): void {
+    this.human.dispose()
     const handle = this.handle
     this.handle = null
     this.currentKit = null

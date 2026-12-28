@@ -50,10 +50,14 @@ export function createBrowserService(): BrowserService {
     profile,
     window: () => BrowserWindow.getAllWindows().find((win) => !win.isDestroyed()) ?? null,
     createView: createElectronView,
-    createKit: (handle) =>
+    createKit: (handle, pageVisible) =>
       createBrowserKit(handle, {
         windowFocused: () => BrowserWindow.getFocusedWindow() !== null,
-        appVersion: app.getVersion()
+        appVersion: app.getVersion(),
+        pageVisible: () => {
+          const win = BrowserWindow.getAllWindows().find((item) => !item.isDestroyed())
+          return pageVisible() && Boolean(win && win.isVisible() && !win.isMinimized())
+        }
       })
   })
 }

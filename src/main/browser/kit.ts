@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { Primitives, PrimitivesHost } from '@hyperbolictonic/hypagon-browser'
+import { PrimitiveError, type Primitives, type PrimitivesHost } from '@hyperbolictonic/hypagon-browser'
 import { ElectronTarget } from '@hyperbolictonic/hypagon-electron'
 import {
   createHumanizedBrowserTools,
@@ -20,6 +20,12 @@ export interface BrowserKit {
 export interface BrowserKitDeps {
   windowFocused: () => boolean
   appVersion: string
+  /** False while the native page view is hidden (another panel tab or overlay). */
+  pageVisible?: () => boolean
+}
+
+function scrollScript(deltaY: number): string {
+  return `window.scrollBy({ top: ${deltaY}, left: 0, behavior: 'instant' })`
 }
 
 /**
@@ -36,5 +42,20 @@ export function createBrowserKit(handle: BrowserViewHandle, deps: BrowserKitDeps
     appIdentity: { name: 'Agent_', version: deps.appVersion },
     detectSensitiveGate: (text, opts) => detectSensitiveGate(text, opts)
   })
+  const wheelScroll = host.scrollBy?.bind(host)
+  if (wheelScroll) {
+    host.scrollBy = async (deltaY: number) => {
+      const delta = Number(deltaY)
+      if (!Number.isFinite(delta) || delta === 0) {
+        throw new PrimitiveError('BAD_REQUEST', 'scrollBy needs a non-zero numeric deltaY.')
+      }
+      if (deps.pageVisible?.() === false) {
+        // A hidden Electron view never acknowledges a compositor mouse wheel; scroll via JS.
+        await host.evaluate(scrollScript(delta))
+        return `Scrolled ${delta > 0 ? 'down' : 'up'} ${Math.abs(delta)}px`
+      }
+      return wheelScroll(delta)
+    }
+  }
   return { target, host, primitives, input }
 }

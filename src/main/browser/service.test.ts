@@ -258,11 +258,42 @@ describe('BrowserService', () => {
     expect(contents.forwardCalls).toBe(1)
   })
 
+  it('publishes a pending human request in state and clears it when resolved', async () => {
+    const { service, states } = setup()
+    const pending = service.human.request({ reason: 'Solve CAPTCHA' }, 'https://example.com/')
+    const active = service.state().human
+    expect(active).toMatchObject({
+      reason: 'Solve CAPTCHA',
+      url: 'https://example.com/',
+      timeoutSeconds: 180
+    })
+    expect(states.at(-1)?.human?.id).toBe(active?.id)
+
+    expect(service.human.reply({ id: active!.id, decision: 'resolved' })).toBe(true)
+    await expect(pending).resolves.toMatchObject({ status: 'resolved' })
+    expect(service.state().human).toBeNull()
+    expect(states.at(-1)?.human).toBeNull()
+  })
+
+  it('cancels a pending human request when the browser is destroyed', async () => {
+    const { service } = setup()
+    const pending = service.human.request({ reason: 'Waiting' }, '')
+    service.destroy()
+    await expect(pending).resolves.toMatchObject({ status: 'cancelled' })
+    expect(service.state().human).toBeNull()
+  })
+
   it('builds one automation kit per view and destroy detaches and closes it', async () => {
     const { service, handle, window, createView, createKit, contents } = setup()
     expect(service.kit()).toBe(service.kit())
     expect(createKit).toHaveBeenCalledTimes(1)
-    expect(createKit).toHaveBeenCalledWith(handle)
+    expect(createKit).toHaveBeenCalledWith(handle, expect.any(Function))
+    const pageVisible = createKit.mock.calls[0]?.[1] as () => boolean
+    expect(pageVisible()).toBe(false)
+    service.setBounds(RECT)
+    expect(pageVisible()).toBe(true)
+    service.setBounds(null)
+    expect(pageVisible()).toBe(false)
 
     service.destroy()
     expect(window.removed).toEqual([handle.view])

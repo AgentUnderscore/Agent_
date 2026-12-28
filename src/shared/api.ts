@@ -4,7 +4,13 @@ import type {
   A2uiActionSubmission,
   A2uiSurfaceRecord
 } from './a2ui-channel'
-import type { BrowserAction, BrowserBounds, BrowserState } from './browser'
+import type {
+  BrowserAction,
+  BrowserBounds,
+  BrowserHumanReplyInput,
+  BrowserHumanRequest,
+  BrowserState
+} from './browser'
 import type { CreatedFork, SessionFork, SessionForkMode } from './fork-types'
 import type {
   TerminalAttachInput,
@@ -236,8 +242,12 @@ export interface DesktopApi {
   browserCommand(input: { action: BrowserAction }): Promise<BrowserState>
   /** Place the native browser view over the panel viewport, or hide it with null. */
   browserSetBounds(input: { bounds: BrowserBounds | null }): Promise<void>
+  /** Answer the active human-in-the-loop request as done or cancelled. */
+  browserReplyHuman(input: BrowserHumanReplyInput): Promise<boolean>
   /** Subscribe to browser state pushes from the main process. */
   onBrowserState(listener: (state: BrowserState) => void): () => void
+  /** Subscribe to a new human-in-the-loop request so the Browser panel can open. */
+  onBrowserHumanRequested(listener: (request: BrowserHumanRequest) => void): () => void
   /** Agents available in the session's own workspace, for switching. */
   sessionAgents(sessionID: string): Promise<AgentOption[]>
   sessionDiff(input: { sessionID: string; from?: string; to?: string }): Promise<TurnFileDiff[]>

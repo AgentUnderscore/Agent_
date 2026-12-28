@@ -30,6 +30,17 @@ function useSettingsSidebar(
   }, [settingsOpen, sidebarOpen, setSidebarOpen])
 }
 
+/** Reveal the Browser panel when the agent asks for human help. */
+function useBrowserHumanReveal(): void {
+  useEffect(() => {
+    return window.api.onBrowserHumanRequested(() => {
+      useAppStore.getState().setSidebarView('sessions')
+      useAppStore.getState().setToolPanelTab('browser')
+      useLayoutStore.getState().setToolOpen(true)
+    })
+  }, [])
+}
+
 /** Render the application shell. */
 export default function App(): React.JSX.Element {
   const init = useAppStore((state) => state.init)
@@ -48,6 +59,8 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void init()
   }, [init])
+
+  useBrowserHumanReveal()
 
   // Turning the shortcut off hides the Toolbox view, so a page left on it has
   // to move somewhere visible instead of rendering a hidden view. Settings is

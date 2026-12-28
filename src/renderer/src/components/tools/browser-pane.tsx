@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftIcon, ArrowRightIcon, GlobeIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  GlobeIcon,
+  RotateCwIcon,
+  TriangleAlertIcon,
+  XIcon
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
   EMPTY_BROWSER_STATE,
   type BrowserBounds,
+  type BrowserHumanReplyInput,
+  type BrowserHumanRequest,
   type BrowserState
 } from '../../../../shared/browser'
 import { label } from '../../../../shared/labels'
@@ -150,6 +159,105 @@ function BrowserToolbar({
   )
 }
 
+/** Submit one request's answer without optimistically clearing authoritative state. */
+function useBrowserHumanReply(
+  request: BrowserHumanRequest,
+  onState: (state: BrowserState) => void
+): {
+  pending: BrowserHumanReplyInput['decision'] | null
+  error: boolean
+  reply: (decision: BrowserHumanReplyInput['decision']) => Promise<void>
+} {
+  const submitting = useRef(false)
+  const [pending, setPending] = useState<BrowserHumanReplyInput['decision'] | null>(null)
+  const [error, setError] = useState(false)
+
+  const reply = async (decision: BrowserHumanReplyInput['decision']): Promise<void> => {
+    if (submitting.current) return
+    submitting.current = true
+    setPending(decision)
+    setError(false)
+    try {
+      const accepted = await window.api.browserReplyHuman({ id: request.id, decision })
+      if (!accepted) setError(true)
+      onState(await window.api.browserState())
+    } catch {
+      setError(true)
+      try {
+        onState(await window.api.browserState())
+      } catch {
+        // Keep the request visible; the user can retry.
+      }
+    } finally {
+      submitting.current = false
+      setPending(null)
+    }
+  }
+
+  return { pending, error, reply }
+}
+
+/** Keep help-request controls in layout above, rather than over, the native page. */
+function BrowserHumanBanner({
+  request,
+  onState
+}: {
+  request: BrowserHumanRequest
+  onState: (state: BrowserState) => void
+}): React.JSX.Element {
+  const remaining = (): number => Math.max(0, Math.ceil((request.expiresAt - Date.now()) / 1000))
+  const [seconds, setSeconds] = useState(remaining)
+  const { pending, error, reply } = useBrowserHumanReply(request, onState)
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setSeconds(Math.max(0, Math.ceil((request.expiresAt - Date.now()) / 1000)))
+    }, 1000)
+    return () => window.clearInterval(interval)
+  }, [request.expiresAt])
+
+  return (
+    <div className="flex shrink-0 flex-col gap-2 border-b border-border/60 bg-warning/10 px-3 py-2 text-xs text-foreground">
+      <div role="alert" className="flex min-w-0 flex-col gap-1 leading-snug">
+        <div className="flex items-start gap-2 font-semibold">
+          <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-warning" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{label('browser.human.title')}</span>
+        </div>
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{request.reason}</p>
+        <p className="text-muted-foreground [overflow-wrap:anywhere]">
+          {label('browser.human.hint')}
+        </p>
+      </div>
+      <div aria-busy={pending !== null} className="flex w-full flex-wrap items-center gap-2">
+        <Button size="sm" disabled={pending !== null} onClick={() => void reply('resolved')}>
+          {pending === 'resolved' ? label('browser.human.resolving') : label('browser.human.done')}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending !== null}
+          onClick={() => void reply('cancelled')}
+        >
+          {pending === 'cancelled'
+            ? label('browser.human.cancelling')
+            : label('browser.human.cancel')}
+        </Button>
+        <span className="shrink-0 text-muted-foreground tabular-nums">
+          {label('browser.human.remaining', { seconds })}
+        </span>
+        <span role="status" className="sr-only">
+          {pending ? label('browser.human.pending') : ''}
+        </span>
+      </div>
+      {error ? (
+        <p role="alert" className="text-destructive">
+          {label('settings.general.error')}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 /**
  * The built-in browser: a URL bar and history controls around a native view
  * the main process places over the viewport box.
@@ -178,6 +286,15 @@ export function BrowserPane(): React.JSX.Element {
         >
           {label('browser.loadError', { message: browser.error })}
         </div>
+      ) : null}
+      {browser.human ? (
+        <BrowserHumanBanner
+          key={browser.human.id}
+          request={browser.human}
+          onState={(state) =>
+            setBrowser((current) => (current.human?.id === browser.human?.id ? state : current))
+          }
+        />
       ) : null}
       <div
         ref={viewportRef}

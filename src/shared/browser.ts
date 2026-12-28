@@ -1,5 +1,36 @@
 import { z } from 'zod'
 
+/** A pending human-in-the-loop request shown in the Browser panel. */
+export interface BrowserHumanRequest {
+  id: string
+  reason: string
+  url: string
+  requestedAt: number
+  timeoutSeconds: number
+  expiresAt: number
+}
+
+/** What a human-in-the-loop request ends with. */
+export interface BrowserHumanResult {
+  status: 'resolved' | 'cancelled' | 'timeout'
+  elapsedSeconds: number
+  notes?: string
+}
+
+/** What the agent's request_human tool asks the browser to do. */
+export interface BrowserHumanRequestInput {
+  reason: string
+  timeoutSeconds?: number
+  bringToFront?: boolean
+}
+
+/** What the panel sends back when the person finishes or cancels. */
+export interface BrowserHumanReplyInput {
+  id: string
+  decision: 'resolved' | 'cancelled'
+  notes?: string
+}
+
 /** What the embedded browser shows and the toolbar can offer. */
 export interface BrowserState {
   url: string
@@ -8,6 +39,7 @@ export interface BrowserState {
   canGoBack: boolean
   canGoForward: boolean
   error: string | null
+  human: BrowserHumanRequest | null
 }
 
 /** A native browser view rect in window CSS pixels. */
@@ -28,7 +60,8 @@ export const EMPTY_BROWSER_STATE: BrowserState = {
   loading: false,
   canGoBack: false,
   canGoForward: false,
-  error: null
+  error: null,
+  human: null
 }
 
 /** Longest address or search input the browser will accept. */
@@ -63,12 +96,23 @@ export const browserBoundsSchema = z
   })
   .strict()
 
+/** Validate the panel's Done or Cancel answer to the active human request. */
+export const browserReplyHumanSchema = z
+  .object({
+    id: z.string().min(1).max(100),
+    decision: z.enum(['resolved', 'cancelled']),
+    notes: z.string().trim().max(500).optional()
+  })
+  .strict()
+
 /** Inferred input for an address-bar navigation. */
 export type BrowserNavigateInput = z.infer<typeof browserNavigateSchema>
 /** Inferred input for a toolbar command. */
 export type BrowserCommandInput = z.infer<typeof browserCommandSchema>
 /** Inferred input for view placement. */
 export type BrowserBoundsInput = z.infer<typeof browserBoundsSchema>
+/** Inferred input for answering a human request. */
+export type BrowserReplyHumanInput = z.infer<typeof browserReplyHumanSchema>
 
 /**
  * When to use: the address bar and the agent navigate tool — turn a URL, host

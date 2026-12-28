@@ -2,11 +2,12 @@ import { ipcMain } from 'electron'
 import {
   browserBoundsSchema,
   browserCommandSchema,
-  browserNavigateSchema
+  browserNavigateSchema,
+  browserReplyHumanSchema
 } from '../../../shared/browser'
 import type { Services } from '../../composition'
 
-/** Register the embedded browser's state reads, navigation, commands and view placement. */
+/** Register the embedded browser's state reads, navigation, commands, view placement and HIL replies. */
 export function registerBrowserHandlers(services: Services): void {
   ipcMain.handle('browser:getState', () => services.browser.state())
 
@@ -23,5 +24,10 @@ export function registerBrowserHandlers(services: Services): void {
   ipcMain.handle('browser:setBounds', (_event, input: unknown) => {
     const parsed = browserBoundsSchema.parse(input)
     services.browser.setBounds(parsed.bounds)
+  })
+
+  ipcMain.handle('browser:replyHuman', (_event, input: unknown) => {
+    const parsed = browserReplyHumanSchema.parse(input)
+    return services.browser.human.reply(parsed)
   })
 }

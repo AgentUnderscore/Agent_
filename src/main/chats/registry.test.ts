@@ -67,6 +67,27 @@ describe('buildChatDocument', () => {
     expect(doc).toContain('`/build` switches the session to Build')
   })
 
+  it('includes the browser guidance block once', () => {
+    const doc = buildChatDocument(
+      'Cost chat',
+      [
+        {
+          kind: 'agent',
+          id: BOT.id,
+          name: 'Ada',
+          handle: 'ada',
+          description: 'Implements changes.',
+          spendMode: 'free'
+        }
+      ]
+    )
+
+    expect(doc).toContain('## Browser')
+    expect(doc).toContain('`webfetch`')
+    expect(doc).toContain('`browser_navigate`')
+    expect(doc.match(/agent-platform:browser:begin/g)).toHaveLength(1)
+  })
+
   it('names the images folder once and says nothing without one', () => {
     const roster = [
       {

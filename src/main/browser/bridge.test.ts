@@ -9,7 +9,8 @@ const STATE = {
   loading: false,
   canGoBack: false,
   canGoForward: false,
-  error: null
+  error: null,
+  human: null
 }
 
 const source: BrowserToolkit = {
@@ -18,6 +19,9 @@ const source: BrowserToolkit = {
   command: async () => STATE,
   kit: () => {
     throw new Error('not needed in the registration test')
+  },
+  human: {
+    request: async () => ({ status: 'resolved', elapsedSeconds: 0 })
   }
 }
 
@@ -44,7 +48,11 @@ describe('BrowserBridge', () => {
       'act',
       'find',
       'history',
-      'screenshot'
+      'screenshot',
+      'snapshot',
+      'press_key',
+      'evaluate_javascript',
+      'request_human'
     ])
 
     await bridge.close()
