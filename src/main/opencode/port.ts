@@ -1,4 +1,5 @@
 import type { ClientMcpTool } from '@opencode/client/mcp'
+import type { ContextUsage } from '../../shared/context-types'
 import type { AppEvent } from '../../shared/events'
 import type { TurnFileDiff } from '../../shared/git'
 import type { McpAuthAttempt, McpAuthStatus, McpServerInfo } from '../../shared/mcp'
@@ -66,6 +67,8 @@ export interface OpenCodePort {
   forkSession(sessionID: string): Promise<{ id: string; title: string }>
   /** Admit a compaction and return the queued message's id. */
   compactSession(sessionID: string): Promise<{ id: string }>
+  /** The active epoch's context-window occupancy and breakdown, or null when unavailable. */
+  contextUsage(sessionID: string): Promise<ContextUsage | null>
   /** Resolve when the session's agent loop is idle, so steered work has run. */
   waitSession(sessionID: string): Promise<void>
   /** Whether a compaction is still queued, not yet delivered to the agent loop. */

@@ -1,9 +1,11 @@
+import type { CompactionReason } from '../../../shared/context-types'
 import type { AppEvent, ToolUpdate } from '../../../shared/events'
 import type { RunFailure } from '../../../shared/run-failure'
 import type { ToolStatus } from '../../../shared/types'
 import { textFromContent } from './content'
 import { pendingContent, toDelivery } from './inbox'
 import { toApprovalPart } from './session'
+import { toModelRef, toTokenCounts } from './tokens'
 import type { RawEvent, RawToolState } from './types'
 
 function asString(value: unknown): string | undefined {
@@ -159,9 +161,84 @@ function toolFailed(data: Record<string, unknown>): AppEvent | null {
   })
 }
 
+function compactionReason(value: unknown): CompactionReason | undefined {
+  return value === 'auto' || value === 'manual' ? value : undefined
+}
+
+function usageUpdated(data: Record<string, unknown>): AppEvent | null {
+  const sessionID = asString(data.sessionID)
+  if (!sessionID) return null
+  const cost = asNumber(data.cost)
+  const tokens = toTokenCounts(data.tokens)
+  if (cost === undefined && !tokens) return null
+  return {
+    type: 'usage.updated',
+    sessionID,
+    cost: cost ?? 0,
+    tokens: tokens ?? { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }
+  }
+}
+
+function compactionStarted(data: Record<string, unknown>, at: number): AppEvent | null {
+  const sessionID = asString(data.sessionID)
+  const reason = compactionReason(data.reason)
+  if (!sessionID || !reason) return null
+  const id = asString(data.inputID)
+  return { type: 'compaction.started', sessionID, reason, ...(id ? { id } : {}), at }
+}
+
+function compactionDelta(data: Record<string, unknown>): AppEvent | null {
+  const sessionID = asString(data.sessionID)
+  const text = asString(data.text)
+  if (!sessionID || text === undefined) return null
+  return { type: 'compaction.delta', sessionID, text }
+}
+
+function compactionEnded(data: Record<string, unknown>, at: number): AppEvent | null {
+  const sessionID = asString(data.sessionID)
+  const reason = compactionReason(data.reason)
+  const text = asString(data.text)
+  if (!sessionID || !reason || text === undefined) return null
+  const model = toModelRef(data.model)
+  const cost = asNumber(data.cost)
+  const tokens = toTokenCounts(data.tokens)
+  return {
+    type: 'compaction.ended',
+    sessionID,
+    reason,
+    text,
+    ...(model ? { model } : {}),
+    ...(cost !== undefined ? { cost } : {}),
+    ...(tokens ? { tokens } : {}),
+    at
+  }
+}
+
+function compactionFailed(data: Record<string, unknown>, at: number): AppEvent | null {
+  const sessionID = asString(data.sessionID)
+  const reason = compactionReason(data.reason)
+  if (!sessionID || !reason) return null
+  const raw = data.error && typeof data.error === 'object' ? (data.error as Record<string, unknown>) : {}
+  const cost = asNumber(data.cost)
+  const tokens = toTokenCounts(data.tokens)
+  return {
+    type: 'compaction.failed',
+    sessionID,
+    reason,
+    error: {
+      type: asString(raw.type) ?? 'CompactionError',
+      message: asString(raw.message) ?? 'Compaction failed'
+    },
+    ...(cost !== undefined ? { cost } : {}),
+    ...(tokens ? { tokens } : {}),
+    at
+  }
+}
+
 /** Map one OpenCode event to one app event, or null when irrelevant. */
 export function normalizeEvent(raw: RawEvent): AppEvent | null {
   const data = raw.data ?? {}
+  const at = statusNumber(raw.created) ?? Date.now()
   switch (raw.type) {
     case 'session.text.delta':
       return textDelta('text', data)
@@ -200,6 +277,16 @@ export function normalizeEvent(raw: RawEvent): AppEvent | null {
       return inboxRemoved('inbox.delivered', data)
     case 'session.inbox.cancelled':
       return inboxRemoved('inbox.cancelled', data)
+    case 'session.usage.updated':
+      return usageUpdated(data)
+    case 'session.compaction.started':
+      return compactionStarted(data, at)
+    case 'session.compaction.delta':
+      return compactionDelta(data)
+    case 'session.compaction.ended':
+      return compactionEnded(data, at)
+    case 'session.compaction.failed':
+      return compactionFailed(data, at)
     case 'session.created':
     case 'session.renamed':
     case 'session.updated':

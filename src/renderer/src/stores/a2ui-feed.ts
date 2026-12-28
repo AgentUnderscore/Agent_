@@ -2,6 +2,7 @@ import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../shared/a2ui-c
 import type { AppEvent } from '../../../shared/events'
 import type { ChatTurn } from '../../../shared/types'
 import type { AppState } from './app-state'
+import { settledCompactionPatch } from './context-actions'
 import { messageOf } from './store-utils'
 
 type SetState = (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void
@@ -115,7 +116,10 @@ export function createA2uiFeedActions(
     async reloadTurns(sessionID) {
       try {
         const loaded = await loadTurnsFeed(sessionID)
-        set((state) => turnsFeedPatch(sessionID, loaded, state))
+        set((state) => ({
+          ...turnsFeedPatch(sessionID, loaded, state),
+          ...settledCompactionPatch(state, sessionID, loaded.turns)
+        }))
       } catch (error) {
         set({ error: messageOf(error) })
       }

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import type { Project } from '../../shared/project-types'
 import type { ChatParticipant } from '../../shared/chat-types'
 import type { Team } from '../../shared/team-types'
+import { upsertA2uiGuidance } from '../a2ui/guidance'
+import { upsertBrowserGuidance } from '../browser/guidance'
 import {
   buildChatDocument,
   buildParticipantAgent,
@@ -112,7 +114,10 @@ export async function writeProjectConfig(
       : '',
     `${BEGIN}\n${projectDocument(project, teams, imagesFolder)}${END}`
   )
-  await writeFile(join(project.folder, 'AGENTS.md'), document, 'utf8')
+  const documentFile = join(project.folder, 'AGENTS.md')
+  await writeFile(documentFile, document, 'utf8')
+  await upsertBrowserGuidance(documentFile)
+  await upsertA2uiGuidance(documentFile)
 
   const config = join(project.folder, '.opencode', 'opencode.json')
   if (!existsSync(config)) {

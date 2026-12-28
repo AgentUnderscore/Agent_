@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import type { PermissionRule } from '../../shared/agent-config'
 import type { Chat, ChatParticipant, ChatTeamRef } from '../../shared/chat-types'
 import type { ModelRef } from '../../shared/types'
-import { browserGuidanceBlock } from '../browser/guidance'
+import { upsertA2uiGuidance } from '../a2ui/guidance'
+import { upsertBrowserGuidance } from '../browser/guidance'
 import { initializeWorkspaceRepo } from '../workspaces/git'
 import { imagesRule, type ImagesFolderResolver } from '../workspaces/images'
 import { workspaceFolder } from '../workspaces/locations'
@@ -104,8 +105,6 @@ belongs with a participant rather than in this session:
 Work that belongs to another repo or session is not yours to start. When you
 notice it, say so in one line: what belongs where, and which session should take
 it. Then wait for the user to hand it over.
-
-${browserGuidanceBlock()}
 `
 }
 
@@ -155,6 +154,13 @@ async function docImages(
   return images ? await images(projectFolder) : undefined
 }
 
+/** Write a chat's AGENTS.md and keep the separate workspace guidance blocks current. */
+async function writeChatAgents(file: string, content: string): Promise<void> {
+  await writeFile(file, content, 'utf8')
+  await upsertBrowserGuidance(file)
+  await upsertA2uiGuidance(file)
+}
+
 /** Store chats and materialise their workspace into callable agents. */
 export class ChatRegistry {
   constructor(
@@ -184,10 +190,9 @@ export class ChatRegistry {
     if (!project) {
       const agentsDir = join(workspace, '.opencode', 'agents')
       await mkdir(agentsDir, { recursive: true })
-      await writeFile(
+      await writeChatAgents(
         join(workspace, 'AGENTS.md'),
-        buildChatDocument(name, participants, brief, await docImages(this.images)),
-        'utf8'
+        buildChatDocument(name, participants, brief, await docImages(this.images))
       )
       await writeFile(
         join(workspace, '.opencode', 'opencode.json'),
@@ -358,10 +363,9 @@ export class ChatRegistry {
       }
 
       await writePlanAgent(current.workspace)
-      await writeFile(
+      await writeChatAgents(
         join(current.workspace, 'AGENTS.md'),
-        buildChatDocument(current.name, participants, brief, await docImages(this.images)),
-        'utf8'
+        buildChatDocument(current.name, participants, brief, await docImages(this.images))
       )
     }
 
@@ -398,15 +402,14 @@ export class ChatRegistry {
 
     const chat: Chat = { ...current, name: trimmed, updatedAt: Date.now() }
     if (!current.projectID) {
-      await writeFile(
+      await writeChatAgents(
         join(current.workspace, 'AGENTS.md'),
         buildChatDocument(
           trimmed,
           current.participants,
           current.brief,
           await docImages(this.images)
-        ),
-        'utf8'
+        )
       )
     }
     const next = [...chats]

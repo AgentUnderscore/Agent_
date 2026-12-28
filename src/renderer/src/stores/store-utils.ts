@@ -1,3 +1,13 @@
+import type { AppState } from './app-state'
+
+/** The state setter a store action module receives. */
+export type StoreSet = (
+  partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)
+) => void
+
+/** The state getter a store action module receives. */
+export type StoreGet = () => AppState
+
 /** Turn an unknown thrown value into a display string. */
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)

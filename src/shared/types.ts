@@ -1,4 +1,8 @@
+import type { CompactionInfo, TokenUsage } from './context-types'
+import type { ModelRef } from './model-types'
 import type { PermissionRule } from './permissions'
+
+export type { ModelRef } from './model-types'
 
 /** Lifecycle of the OpenCode connection shown in the UI. */
 export type ConnectionStatus = 'starting' | 'connected' | 'degraded' | 'disconnected'
@@ -9,13 +13,6 @@ export interface ServerStatus {
   url?: string
   version?: string
   error?: string
-}
-
-/** A provider/model pair used by sessions and prompts. */
-export interface ModelRef {
-  providerID: string
-  id: string
-  variant?: string
 }
 
 /** A model as offered by the picker. */
@@ -162,10 +159,10 @@ export interface ApprovalPart {
 /** Any renderable piece of an assistant turn. */
 export type Part = TextPart | ReasoningPart | ToolPart | ApprovalPart
 
-/** One user or assistant turn in a session. */
+/** One user, assistant or compaction turn in a session. */
 export interface ChatTurn {
   id: string
-  role: 'user' | 'assistant' | 'system'
+  role: 'user' | 'assistant' | 'system' | 'compaction'
   createdAt: number
   parts: Part[]
   agent?: string
@@ -175,15 +172,9 @@ export interface ChatTurn {
   /** Names of the files attached to a user message, in order. */
   files?: string[]
   /** Provider-reported cost and tokens, when this turn has them. */
-  usage?: {
-    /** The turn's charge in USD, when the provider reports one. */
-    cost?: number
-    input: number
-    output: number
-    reasoning: number
-    cacheRead: number
-    cacheWrite: number
-  }
+  usage?: TokenUsage
+  /** Compaction detail; present when this turn is a compaction message. */
+  compaction?: CompactionInfo
 }
 
 /** One entry in the workspace file pane. */

@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path'
+import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../shared/a2ui-settings'
 import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import { JsonStore } from './storage/json-store'
@@ -17,6 +18,8 @@ const defaults = (): Settings => ({
   replyHighlight: 'grey',
   keepRunningInTray: false,
   toolboxShortcut: false,
+  a2uiChooser: true,
+  a2uiChooserThreshold: DEFAULT_A2UI_CHOOSER_THRESHOLD,
   mcpServers: [],
   mcpDisabled: [],
   presetTeamMode: {},
@@ -55,6 +58,9 @@ export class SettingsService {
       replyHighlight: parsed.data.replyHighlight ?? 'grey',
       keepRunningInTray: parsed.data.keepRunningInTray ?? false,
       toolboxShortcut: parsed.data.toolboxShortcut ?? false,
+      a2uiChooser: parsed.data.a2uiChooser ?? true,
+      a2uiChooserThreshold:
+        parsed.data.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
       mcpServers: parsed.data.mcpServers ?? [],
       mcpDisabled: parsed.data.mcpDisabled ?? [],
       presetTeamMode: parsed.data.presetTeamMode ?? {},
@@ -151,6 +157,8 @@ export class SettingsService {
         | 'replyHighlight'
         | 'keepRunningInTray'
         | 'toolboxShortcut'
+        | 'a2uiChooser'
+        | 'a2uiChooserThreshold'
         | 'mcpServers'
         | 'mcpDisabled'
         | 'presetTeamMode'

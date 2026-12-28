@@ -14,6 +14,7 @@ import {
   setReplyTextSizeSchema
 } from '../../../shared/reply-text-settings'
 import { setPresetTeamModeSchema } from '../../../shared/preset-settings'
+import { setA2uiChooserSchema, setA2uiChooserThresholdSchema } from '../../../shared/a2ui-settings'
 import {
   setAgentDefaultsSchema,
   setAvatarPackSchema,
@@ -45,6 +46,50 @@ function registerAppearanceHandlers(services: Services): void {
   ipcMain.handle('settings:setReplyHighlight', async (_event, input: unknown) => {
     const parsed = setReplyHighlightSchema.parse(input)
     return services.settings.setPreference({ replyHighlight: parsed.highlight })
+  })
+}
+
+/** Register the A2UI widget-chooser preferences. */
+function registerA2uiHandlers(services: Services): void {
+  ipcMain.handle('settings:setA2uiChooser', async (_event, input: unknown) => {
+    const parsed = setA2uiChooserSchema.parse(input)
+    return services.settings.setPreference({ a2uiChooser: parsed.enabled })
+  })
+  ipcMain.handle('settings:setA2uiChooserThreshold', async (_event, input: unknown) => {
+    const parsed = setA2uiChooserThresholdSchema.parse(input)
+    return services.settings.setPreference({ a2uiChooserThreshold: parsed.threshold })
+  })
+}
+
+/** Register app-owned MCP server preferences. */
+function registerMcpHandlers(services: Services): void {
+  ipcMain.handle('settings:setMcpEnabled', async (_event, input: unknown) => {
+    const parsed = setMcpServerEnabledSchema.parse(input)
+    return services.mcp.setEnabled(parsed.name, parsed.enabled)
+  })
+  ipcMain.handle('settings:setMcpDiscovered', async (_event, input: unknown) => {
+    const parsed = setMcpDiscoveredSchema.parse(input)
+    return services.mcp.setDiscoveredEnabled(parsed.name, parsed.enabled)
+  })
+  ipcMain.handle('settings:addMcpServer', async (_event, input: unknown) => {
+    const parsed = addMcpServerSchema.parse(input)
+    return services.mcp.add(parsed)
+  })
+  ipcMain.handle('settings:applyMcpPreset', async (_event, input: unknown) => {
+    const parsed = applyMcpPresetSchema.parse(input)
+    return services.mcp.applyPreset(requirePreset(parsed.id), parsed.selection)
+  })
+  ipcMain.handle('settings:setMcpPresetEnabled', async (_event, input: unknown) => {
+    const parsed = setMcpPresetEnabledSchema.parse(input)
+    return services.mcp.setPresetEnabled(requirePreset(parsed.id), parsed.enabled)
+  })
+  ipcMain.handle('settings:setMcpClientId', async (_event, input: unknown) => {
+    const parsed = setMcpClientIdSchema.parse(input)
+    return services.mcp.setClientId(requirePreset(parsed.id), parsed.clientId)
+  })
+  ipcMain.handle('settings:setPresetTeamMode', async (_event, input: unknown) => {
+    const parsed = setPresetTeamModeSchema.parse(input)
+    return setPresetTeamMode(services.settings, parsed.presetID, parsed.mode)
   })
 }
 
@@ -103,32 +148,6 @@ export function registerSettingsHandlers(services: Services): void {
     const parsed = setEnabledSchema.parse(input)
     return services.settings.setPreference({ toolboxShortcut: parsed.enabled })
   })
-  ipcMain.handle('settings:setMcpEnabled', async (_event, input: unknown) => {
-    const parsed = setMcpServerEnabledSchema.parse(input)
-    return services.mcp.setEnabled(parsed.name, parsed.enabled)
-  })
-  ipcMain.handle('settings:setMcpDiscovered', async (_event, input: unknown) => {
-    const parsed = setMcpDiscoveredSchema.parse(input)
-    return services.mcp.setDiscoveredEnabled(parsed.name, parsed.enabled)
-  })
-  ipcMain.handle('settings:addMcpServer', async (_event, input: unknown) => {
-    const parsed = addMcpServerSchema.parse(input)
-    return services.mcp.add(parsed)
-  })
-  ipcMain.handle('settings:applyMcpPreset', async (_event, input: unknown) => {
-    const parsed = applyMcpPresetSchema.parse(input)
-    return services.mcp.applyPreset(requirePreset(parsed.id), parsed.selection)
-  })
-  ipcMain.handle('settings:setMcpPresetEnabled', async (_event, input: unknown) => {
-    const parsed = setMcpPresetEnabledSchema.parse(input)
-    return services.mcp.setPresetEnabled(requirePreset(parsed.id), parsed.enabled)
-  })
-  ipcMain.handle('settings:setMcpClientId', async (_event, input: unknown) => {
-    const parsed = setMcpClientIdSchema.parse(input)
-    return services.mcp.setClientId(requirePreset(parsed.id), parsed.clientId)
-  })
-  ipcMain.handle('settings:setPresetTeamMode', async (_event, input: unknown) => {
-    const parsed = setPresetTeamModeSchema.parse(input)
-    return setPresetTeamMode(services.settings, parsed.presetID, parsed.mode)
-  })
+  registerA2uiHandlers(services)
+  registerMcpHandlers(services)
 }

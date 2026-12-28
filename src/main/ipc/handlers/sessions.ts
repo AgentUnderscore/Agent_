@@ -51,6 +51,19 @@ function registerReadHandlers(services: Services): void {
       .parse(input)
     return services.port.sessionDiff(sessionID, from, to)
   })
+
+  ipcMain.handle('session:contextUsage', async (_event, input: unknown) => {
+    const { sessionID } = sessionIDSchema.parse(input)
+    return services.port.contextUsage(sessionID)
+  })
+}
+
+/** Manual compaction admission; the summary finishes asynchronously via events. */
+function registerCompactionHandlers(services: Services): void {
+  ipcMain.handle('session:compact', async (_event, input: unknown) => {
+    const { sessionID } = sessionIDSchema.parse(input)
+    return services.port.compactSession(sessionID)
+  })
 }
 
 /**
@@ -97,6 +110,7 @@ function registerInboxHandlers(services: Services): void {
 /** Register session lifecycle and prompt handlers. */
 export function registerSessionHandlers(services: Services): void {
   registerReadHandlers(services)
+  registerCompactionHandlers(services)
   registerForkHandlers(services)
   registerInboxHandlers(services)
   ipcMain.handle('session:list', () => allSessions(services))

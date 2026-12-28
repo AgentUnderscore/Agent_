@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyEvent, type ReducerState } from './event-reducer'
 
-const empty: ReducerState = { turns: {}, run: {}, approvals: {}, inbox: {} }
+const empty: ReducerState = { turns: {}, run: {}, approvals: {}, inbox: {}, compaction: {} }
 
 function apply(state: ReducerState, event: Parameters<typeof applyEvent>[1]): ReducerState {
   const next = applyEvent(state, event)
@@ -195,5 +195,82 @@ describe('applyEvent', () => {
     })
     expect(cancelled.inbox.s).toEqual([])
     expect(cancelled.turns.s).toBeUndefined()
+  })
+
+  it('tracks a compaction from start through streamed deltas to completion', () => {
+    const started = apply(empty, {
+      type: 'compaction.started',
+      sessionID: 's',
+      reason: 'manual',
+      id: 'msg_c',
+      at: 1000
+    })
+    expect(started.compaction.s).toEqual({
+      status: 'running',
+      reason: 'manual',
+      id: 'msg_c',
+      text: '',
+      startedAt: 1000
+    })
+    const streamed = apply(started, {
+      type: 'compaction.delta',
+      sessionID: 's',
+      text: '## Objective'
+    })
+    const more = apply(streamed, {
+      type: 'compaction.delta',
+      sessionID: 's',
+      text: '\nShip it'
+    })
+    expect(more.compaction.s.text).toBe('## Objective\nShip it')
+    const ended = apply(more, {
+      type: 'compaction.ended',
+      sessionID: 's',
+      reason: 'manual',
+      text: '## Objective\nShip it',
+      model: { providerID: 'p', id: 'm' },
+      cost: 0.01,
+      tokens: { input: 10, output: 5, reasoning: 0, cacheRead: 2, cacheWrite: 0 },
+      at: 2000
+    })
+    expect(ended.compaction.s).toMatchObject({
+      status: 'completed',
+      reason: 'manual',
+      id: 'msg_c',
+      text: '## Objective\nShip it',
+      startedAt: 1000,
+      endedAt: 2000,
+      model: { providerID: 'p', id: 'm' },
+      cost: 0.01
+    })
+  })
+
+  it('records a failed compaction with its error and keeps no summary', () => {
+    const started = apply(empty, {
+      type: 'compaction.started',
+      sessionID: 's',
+      reason: 'auto',
+      at: 1000
+    })
+    const failed = apply(started, {
+      type: 'compaction.failed',
+      sessionID: 's',
+      reason: 'auto',
+      error: { type: 'ProviderError', message: 'Too large' },
+      at: 1500
+    })
+    expect(failed.compaction.s).toMatchObject({
+      status: 'failed',
+      reason: 'auto',
+      text: '',
+      startedAt: 1000,
+      endedAt: 1500,
+      error: { type: 'ProviderError', message: 'Too large' }
+    })
+  })
+
+  it('starts a live compaction from a delta when no start event was seen', () => {
+    const next = apply(empty, { type: 'compaction.delta', sessionID: 's', text: 'part' })
+    expect(next.compaction.s).toMatchObject({ status: 'running', text: 'part', reason: 'auto' })
   })
 })

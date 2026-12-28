@@ -5,6 +5,7 @@ import { OpenCodeCatalog } from './catalog'
 import { compactSession } from './compact'
 import { compactionState } from './compaction-state'
 import { OpenCodeConnection } from './connection'
+import { contextUsage } from './context-usage'
 import { OpenCodeDecisionTransport } from './decisions'
 import { sessionDiff } from './diff'
 import { OpenCodeEvents } from './events'
@@ -78,6 +79,7 @@ function buildPort(
       setInboxDelivery(connection, sessionID, inboxID, delivery),
     forkSession: (sessionID) => forkSession(connection, sessionID),
     compactSession: (sessionID) => compactSession(connection, sessionID),
+    contextUsage: (sessionID) => contextUsage(connection, sessionID),
     waitSession: (sessionID) => waitSession(connection, sessionID),
     compactionPending: (sessionID) => compactionPending(connection, sessionID),
   clearInbox: (sessionID) => clearInbox(connection, sessionID),

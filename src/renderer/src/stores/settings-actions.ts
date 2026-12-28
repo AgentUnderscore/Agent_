@@ -1,3 +1,4 @@
+import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../../../shared/a2ui-settings'
 import type { AppState } from './app-state'
 import { messageOf } from './store-utils'
 
@@ -17,6 +18,8 @@ export function createSettingsActions(
   | 'setReplyHighlight'
   | 'setKeepRunningInTray'
   | 'setToolboxShortcut'
+  | 'setA2uiChooser'
+  | 'setA2uiChooserThreshold'
   | 'setMcpServerEnabled'
   | 'addMcpServer'
   | 'applyMcpPreset'
@@ -43,6 +46,9 @@ export function createSettingsActions(
           replyHighlight: settings.replyHighlight ?? 'grey',
           keepRunningInTray: settings.keepRunningInTray ?? false,
           toolboxShortcut: settings.toolboxShortcut ?? false,
+          a2uiChooser: settings.a2uiChooser ?? true,
+          a2uiChooserThreshold:
+            settings.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
           mcpServers: settings.mcpServers,
           presetTeamMode: settings.presetTeamMode ?? {},
           workspaceInfo
@@ -122,6 +128,26 @@ export function createSettingsActions(
       try {
         const settings = await window.api.setToolboxShortcut({ enabled })
         set({ toolboxShortcut: settings.toolboxShortcut ?? false })
+      } catch (error) {
+        set({ error: messageOf(error) })
+      }
+    },
+
+    async setA2uiChooser(enabled) {
+      try {
+        const settings = await window.api.setA2uiChooser({ enabled })
+        set({ a2uiChooser: settings.a2uiChooser ?? true })
+      } catch (error) {
+        set({ error: messageOf(error) })
+      }
+    },
+
+    async setA2uiChooserThreshold(threshold) {
+      try {
+        const settings = await window.api.setA2uiChooserThreshold({ threshold })
+        set({
+          a2uiChooserThreshold: settings.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD
+        })
       } catch (error) {
         set({ error: messageOf(error) })
       }

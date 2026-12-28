@@ -1,3 +1,4 @@
+import type { LiveCompaction } from '../../../shared/context-types'
 import type { AppEvent, ToolUpdate } from '../../../shared/events'
 import type { PendingMessage } from '../../../shared/prompt-types'
 import type { ApprovalPart, ChatTurn, ToolPart } from '../../../shared/types'
@@ -11,6 +12,7 @@ export interface ReducerState {
   run: Record<string, RunState>
   approvals: Record<string, ApprovalPart>
   inbox: Record<string, PendingMessage[]>
+  compaction: Record<string, LiveCompaction>
 }
 
 /** The active agent for the session that produced the event. */
@@ -127,6 +129,68 @@ function withInbox(
   items: PendingMessage[]
 ): ReducerState {
   return { ...state, inbox: { ...state.inbox, [sessionID]: items } }
+}
+
+function withCompaction(
+  state: ReducerState,
+  sessionID: string,
+  live: LiveCompaction
+): ReducerState {
+  return { ...state, compaction: { ...state.compaction, [sessionID]: live } }
+}
+
+function applyCompaction(
+  state: ReducerState,
+  event: Extract<AppEvent, { type: `compaction.${string}` }>
+): ReducerState {
+  const current = state.compaction[event.sessionID]
+  switch (event.type) {
+    case 'compaction.started':
+      return withCompaction(state, event.sessionID, {
+        status: 'running',
+        reason: event.reason,
+        ...(event.id ? { id: event.id } : {}),
+        text: '',
+        startedAt: event.at
+      })
+    case 'compaction.delta': {
+      const base: LiveCompaction = current ?? {
+        status: 'running',
+        reason: 'auto',
+        text: '',
+        startedAt: Date.now()
+      }
+      return withCompaction(state, event.sessionID, {
+        ...base,
+        status: 'running',
+        text: base.text + event.text
+      })
+    }
+    case 'compaction.ended':
+      return withCompaction(state, event.sessionID, {
+        status: 'completed',
+        reason: event.reason,
+        ...(current?.id ? { id: current.id } : {}),
+        text: event.text,
+        startedAt: current?.startedAt ?? event.at,
+        endedAt: event.at,
+        ...(event.model ? { model: event.model } : {}),
+        ...(event.cost !== undefined ? { cost: event.cost } : {}),
+        ...(event.tokens ? { tokens: event.tokens } : {})
+      })
+    case 'compaction.failed':
+      return withCompaction(state, event.sessionID, {
+        status: 'failed',
+        reason: event.reason,
+        ...(current?.id ? { id: current.id } : {}),
+        text: current?.text ?? '',
+        startedAt: current?.startedAt ?? event.at,
+        endedAt: event.at,
+        error: event.error,
+        ...(event.cost !== undefined ? { cost: event.cost } : {}),
+        ...(event.tokens ? { tokens: event.tokens } : {})
+      })
+  }
 }
 
 function enqueueFollowUp(
@@ -274,6 +338,11 @@ export function applyEvent(
       return deliverFollowUp(state, event)
     case 'inbox.cancelled':
       return removeFollowUp(state, event.sessionID, event.inboxID).next
+    case 'compaction.started':
+    case 'compaction.delta':
+    case 'compaction.ended':
+    case 'compaction.failed':
+      return applyCompaction(state, event)
     default:
       return null
   }

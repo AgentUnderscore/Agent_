@@ -1,3 +1,4 @@
+import type { ContextLoad, LiveCompaction } from '../../../shared/context-types'
 import type { AppEvent } from '../../../shared/events'
 import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../shared/a2ui-channel'
 import type {
@@ -20,6 +21,7 @@ import type { WorkspaceInfo } from '../../../shared/workspace'
 import type { ReplyHighlight, ReplyTextSize } from '../../../shared/reply-text-settings'
 import type { PresetInstallMode } from '../../../shared/preset-settings'
 import type { TerminalPalette } from '../../../shared/settings'
+import type { A2uiChooserThreshold } from '../../../shared/a2ui-settings'
 import type { McpServerConfig, McpTransport } from '../../../shared/mcp'
 import type { RunState } from './event-reducer'
 
@@ -59,6 +61,7 @@ export type SettingsTab =
   | 'general'
   | 'appearance'
   | 'toolbox'
+  | 'a2ui'
   | 'roles'
   | 'avatars'
   | 'teams'
@@ -109,6 +112,10 @@ export interface AppState {
   a2uiSurfaces: Record<string, A2uiSurfaceRecord[]>
   /** Structured A2UI actions submitted for each session, oldest first. */
   a2uiActions: Record<string, A2uiActionRecord[]>
+  /** Latest context-window read per session: loading, ready, unavailable or error. */
+  contextUsage: Record<string, ContextLoad | undefined>
+  /** Live compaction state per session, from SSE until the transcript catches up. */
+  compaction: Record<string, LiveCompaction>
   sidebarView: string
   toolPanelTab: string
   selectedFile: string | null
@@ -133,6 +140,10 @@ export interface AppState {
   keepRunningInTray: boolean
   /** Show the Toolbox shortcut in the far-left nav; the Toolbox stays in Settings. */
   toolboxShortcut: boolean
+  /** Let Jev suggest whether and which A2UI widget fits a reply. */
+  a2uiChooser: boolean
+  /** Minimum Jev confidence for accepting its A2UI widget suggestion. */
+  a2uiChooserThreshold: A2uiChooserThreshold
   /** Every app-owned MCP server, enabled or not, persisted with settings. */
   mcpServers: McpServerConfig[]
   /** How each shipped team preset installs; absent from the map means first use. */
@@ -174,6 +185,10 @@ export interface AppState {
   loadInbox(sessionID: string): Promise<void>
   /** Read the persisted A2UI surfaces and structured actions for a session. */
   loadA2ui(sessionID: string): Promise<void>
+  /** Read one session's context-window usage and record loading/ready/unavailable/error. */
+  loadContextUsage(sessionID: string): Promise<void>
+  /** Queue a manual compaction for one session; rejects when OpenCode refuses. */
+  compactSession(sessionID: string): Promise<{ id: string }>
   /** Retry one failed structured A2UI action through the main channel. */
   retryA2uiAction(sessionID: string, actionID: string): Promise<void>
   /** Change a pending follow-up's delivery mode, restoring it if the call fails. */
@@ -209,6 +224,8 @@ export interface AppState {
   setReplyHighlight(highlight: ReplyHighlight): Promise<void>
   setKeepRunningInTray(enabled: boolean): Promise<void>
   setToolboxShortcut(enabled: boolean): Promise<void>
+  setA2uiChooser(enabled: boolean): Promise<void>
+  setA2uiChooserThreshold(threshold: A2uiChooserThreshold): Promise<void>
   setMcpServerEnabled(name: string, enabled: boolean): Promise<void>
   addMcpServer(input: {
     name: string

@@ -52,6 +52,7 @@ import { listSessions, sessionDirectories } from './sessions/owned'
 import { ToolboxBridge } from './tools/bridge'
 import { ToolboxService } from './tools/service'
 import { A2uiBridge } from './a2ui/bridge'
+import { createA2uiChooser } from './a2ui/choose'
 import type { A2uiSurfaceSink } from './a2ui/bridge-tools'
 import { A2uiService } from './a2ui/service'
 import { BrowserBridge } from './browser/bridge'
@@ -387,7 +388,11 @@ function createMcpBridges(
   const sink: A2uiSurfaceSink = async (sessionID, input) => {
     await a2ui.recordSurface(sessionID, input)
   }
-  const a2uiBridge = new A2uiBridge(adapterPort, sink)
+  const a2uiBridge = new A2uiBridge(
+    adapterPort,
+    sink,
+    createA2uiChooser(decisions, settings)
+  )
   const browser = createBrowserService()
   const browserBridge = new BrowserBridge(createBrowserToolkit(browser, decisions), adapterPort)
   // The action sender talks through the wrapped port so the a2ui bridge is

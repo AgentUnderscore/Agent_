@@ -158,6 +158,7 @@ false-positive-prone until a second repo tunes it.
 | `project.delete` | `projects/project-delete-dialog.tsx` | `confirm` |
 | `role.create` | `settings/role-create-dialog.tsx` | `form` |
 | `schedule.log` | `schedules/schedule-log-dialog.tsx` | `detail` |
+| `session.context` | `chat/context-drawer.tsx` | `detail` — right-side Sheet |
 | `session.delete` | `shell/session-delete-dialog.tsx` | `confirm` |
 | `session.move` | `shell/session-move-dialog.tsx` | `form` |
 | `session.rename` | `shell/session-rename-dialog.tsx` | `form` |

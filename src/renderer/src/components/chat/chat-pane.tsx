@@ -5,6 +5,7 @@ import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../../shared/a2u
 import type { Chat } from '../../../../shared/chat-types'
 import type { PendingMessage } from '../../../../shared/prompt-types'
 import type { ChatTurn } from '../../../../shared/types'
+import type { LiveCompaction } from '../../../../shared/context-types'
 import { Button } from '@/components/ui/button'
 import {
   Empty,
@@ -20,6 +21,7 @@ import { useActiveSession, useActiveTurns } from '@/hooks/use-active-session'
 import type { AgentOption, ApprovalPart, Bot } from '../../../../shared/types'
 import { ApprovalCard } from './approval-card'
 import { Composer } from './composer'
+import { CompactionAnnouncer } from './compaction-entry'
 import { Transcript } from './transcript'
 import { useTurnAnchor, type TurnAnchorTarget } from './use-turn-anchor'
 
@@ -41,7 +43,8 @@ function ChatBody({
   anchor,
   onNewSession,
   a2uiSurfaces,
-  a2uiActions
+  a2uiActions,
+  liveCompaction
 }: {
   activeSessionID: string | null
   turns: ChatTurn[]
@@ -57,6 +60,7 @@ function ChatBody({
   onNewSession: () => void
   a2uiSurfaces: A2uiSurfaceRecord[]
   a2uiActions: A2uiActionRecord[]
+  liveCompaction?: LiveCompaction
 }): React.JSX.Element {
   if (!activeSessionID) {
     return (
@@ -82,6 +86,7 @@ function ChatBody({
   if (
     turns.length === 0 &&
     !running &&
+    !liveCompaction &&
     pending.length === 0 &&
     a2uiSurfaces.length === 0 &&
     a2uiActions.length === 0
@@ -113,6 +118,7 @@ function ChatBody({
       anchor={anchor}
       a2uiSurfaces={a2uiSurfaces}
       a2uiActions={a2uiActions}
+      liveCompaction={liveCompaction}
     />
   )
 }
@@ -149,6 +155,9 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
   const bots = useAppStore((state) => state.bots)
   const agents = useAppStore((state) => state.agents)
   const session = useActiveSession()
+  const compaction = useAppStore((state) =>
+    state.activeSessionID ? state.compaction[state.activeSessionID] : undefined
+  )
   const visibleTurns = useActiveTurns()
   const approvals = useAppStore((state) => state.approvals)
   const setNewSessionOpen = useAppStore((state) => state.setNewSessionOpen)
@@ -178,7 +187,6 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
   const chat = useChatStore((state) =>
     state.chats.find((item) => item.sessionID === activeSessionID)
   )
-
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div
@@ -202,9 +210,10 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
           onNewSession={() => setNewSessionOpen(true)}
           a2uiSurfaces={a2uiSurfaces}
           a2uiActions={a2uiActions}
+          liveCompaction={compaction}
         />
       </div>
-
+      <CompactionAnnouncer key={activeSessionID} live={compaction} />
       <p role="status" aria-live="polite" className="sr-only">
         {approvalPending.length > 0
           ? label('chat.approvalPending', { count: approvalPending.length })
@@ -214,7 +223,6 @@ export function ChatPane({ dimmed }: { dimmed?: boolean }): React.JSX.Element {
       <p role="status" aria-live="polite" className="sr-only">
         {anchor.announcement}
       </p>
-
       <ChatApprovals pending={approvalPending} onReply={resolveApproval} />
 
       <Composer />

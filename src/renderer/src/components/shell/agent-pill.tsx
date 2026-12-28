@@ -73,11 +73,11 @@ export function AgentPill(): React.JSX.Element | null {
           <Button
             variant="ghost"
             size="sm"
-            className="max-w-40 min-w-0 gap-1 px-2 text-xs font-medium"
+            className="max-w-40 min-w-0 gap-1 px-2 text-xs font-medium @max-[640px]/chat-header:max-w-24"
           />
         }
       >
-        <span className="truncate">{name}</span>
+        <span className="truncate @max-[400px]/chat-header:hidden">{name}</span>
         <ChevronDownIcon aria-hidden className="size-3.5 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent

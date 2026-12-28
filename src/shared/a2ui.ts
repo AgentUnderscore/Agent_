@@ -19,7 +19,7 @@ export const A2UI_MAX_INPUT_CHARS = 80_000
 export const A2UI_MAX_SURFACES = 4
 
 /** Catalog entries by role, matching the catalog modules and docs. */
-const COMPONENT_GROUPS = {
+export const A2UI_COMPONENT_GROUPS = {
   layout: ['Column', 'Row', 'Box', 'Card', 'Text', 'Image', 'Button', 'Divider'],
   choice: ['ChoicePicker', 'RadioGroup', 'CheckBox', 'ChipSelect', 'SegmentedControl'],
   input: ['TextField', 'Slider', 'Select', 'Combobox', 'DatePicker', 'TimeField'],
@@ -29,15 +29,18 @@ const COMPONENT_GROUPS = {
   charts: ['BarChart', 'LineChart', 'AreaChart', 'PieChart', 'DonutChart', 'ScatterChart']
 } as const
 
+/** One catalog group id. */
+export type A2uiGroup = keyof typeof A2UI_COMPONENT_GROUPS
+
 /** The allowlisted catalog components an agent may name, flattened in catalog order. */
 export const A2UI_COMPONENT_NAMES = [
-  ...COMPONENT_GROUPS.layout,
-  ...COMPONENT_GROUPS.choice,
-  ...COMPONENT_GROUPS.input,
-  ...COMPONENT_GROUPS.containers,
-  ...COMPONENT_GROUPS.media,
-  ...COMPONENT_GROUPS.data,
-  ...COMPONENT_GROUPS.charts
+  ...A2UI_COMPONENT_GROUPS.layout,
+  ...A2UI_COMPONENT_GROUPS.choice,
+  ...A2UI_COMPONENT_GROUPS.input,
+  ...A2UI_COMPONENT_GROUPS.containers,
+  ...A2UI_COMPONENT_GROUPS.media,
+  ...A2UI_COMPONENT_GROUPS.data,
+  ...A2UI_COMPONENT_GROUPS.charts
 ] as const
 
 /** One allowlisted component name. */

@@ -13,7 +13,7 @@ export interface TurnGroup {
 
 /** Whether the transcript ends on the user's message, so a reply is still owed. */
 export function awaitingReply(turns: ChatTurn[]): boolean {
-  const last = turns[turns.length - 1]
+  const last = [...turns].reverse().find((turn) => turn.role !== 'compaction')
   return last === undefined || last.role === 'user'
 }
 

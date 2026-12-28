@@ -146,3 +146,56 @@ describe('toChatTurns tool images', () => {
     expect(part.type === 'tool' ? part.images : undefined).toBeUndefined()
   })
 })
+
+describe('toChatTurns compaction', () => {
+  it('maps a completed compaction message into a compaction turn', () => {
+    const [turn] = toChatTurns([
+      {
+        id: 'msg_c',
+        type: 'compaction',
+        time: { created: 42 },
+        status: 'completed',
+        reason: 'auto',
+        model: { providerID: 'p', id: 'm' },
+        summary: '## Objective\nShip it',
+        cost: 0.03,
+        tokens: { input: 100, output: 50, reasoning: 5, cache: { read: 20, write: 1 } }
+      }
+    ])
+
+    expect(turn).toEqual({
+      id: 'msg_c',
+      role: 'compaction',
+      createdAt: 42,
+      parts: [],
+      compaction: {
+        status: 'completed',
+        reason: 'auto',
+        summary: '## Objective\nShip it',
+        model: { providerID: 'p', id: 'm' },
+        cost: 0.03,
+        tokens: { input: 100, output: 50, reasoning: 5, cacheRead: 20, cacheWrite: 1 }
+      }
+    })
+  })
+
+  it('maps a failed compaction with its error detail and no summary', () => {
+    const [turn] = toChatTurns([
+      {
+        id: 'msg_f',
+        type: 'compaction',
+        time: { created: 7 },
+        status: 'failed',
+        reason: 'manual',
+        error: { type: 'ProviderError', message: 'Context too large' }
+      }
+    ])
+
+    expect(turn.compaction).toEqual({
+      status: 'failed',
+      reason: 'manual',
+      error: { type: 'ProviderError', message: 'Context too large' }
+    })
+    expect(turn.parts).toEqual([])
+  })
+})

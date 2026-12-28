@@ -11,6 +11,7 @@ import type { ModelRef } from './types'
 import type { SpendMode } from './spend'
 import type { McpServerConfig } from './mcp'
 import { presetInstallModeSchema, type PresetInstallMode } from './preset-settings'
+import { a2uiChooserThresholdSchema, type A2uiChooserThreshold } from './a2ui-settings'
 
 /** The terminal ANSI palette: the muted default or the vivid alternative. */
 export type TerminalPalette = 'pastel' | 'vivid'
@@ -44,6 +45,10 @@ export interface Settings {
   keepRunningInTray?: boolean
   /** Show the Toolbox shortcut in the far-left nav; the Toolbox stays in Settings. */
   toolboxShortcut?: boolean
+  /** Ask Jev whether a reply should use A2UI and which widget fits; absent means enabled. */
+  a2uiChooser?: boolean
+  /** Minimum Jev confidence for accepting a widget suggestion; absent means 0.55. */
+  a2uiChooserThreshold?: A2uiChooserThreshold
   /** Every MCP server the app owns, enabled or not; absent means none. */
   mcpServers: McpServerConfig[]
   /** OpenCode-installed servers the app disables through a workspace override. */
@@ -78,6 +83,8 @@ export const settingsSchema = z.object({
   replyHighlight: replyHighlightSchema.optional(),
   keepRunningInTray: z.boolean().optional(),
   toolboxShortcut: z.boolean().optional(),
+  a2uiChooser: z.boolean().optional(),
+  a2uiChooserThreshold: a2uiChooserThresholdSchema.optional(),
   mcpServers: z.array(mcpServerConfigSchema).optional(),
   mcpDisabled: z.array(z.string().min(1)).optional(),
   presetTeamMode: z.record(z.string(), presetInstallModeSchema).optional(),

@@ -33,7 +33,7 @@ const source: BrowserToolkit = {
 }
 
 describe('BrowserBridge', () => {
-  it('registers the browser tools under the browser client-MCP name per directory', async () => {
+  it('registers the browser tools under the app_browser client-MCP name per directory', async () => {
     const close = vi.fn(async () => undefined)
     const clientMcp = vi.fn(async () => ({ close }))
     const port = { clientMcp } as unknown as OpenCodePort
@@ -47,7 +47,7 @@ describe('BrowserBridge', () => {
       Array<{ name: string }>,
       string
     ]
-    expect(name).toBe('browser')
+    expect(name).toBe('app_browser')
     expect(directory).toBe('C:/ws')
     expect(tools.map((tool) => tool.name)).toEqual([
       'navigate',

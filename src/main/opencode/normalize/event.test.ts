@@ -157,3 +157,89 @@ describe('normalizeEvent', () => {
     ).toEqual({ type: 'inbox.cancelled', sessionID: 's', inboxID: 'msg_2' })
   })
 })
+
+describe('normalizeEvent context and compaction', () => {
+  it('maps usage updates with flat token counts', () => {
+    expect(
+      normalizeEvent({
+        type: 'session.usage.updated',
+        data: {
+          sessionID: 's',
+          cost: 0.02,
+          tokens: { input: 10, output: 5, reasoning: 2, cache: { read: 7, write: 1 } }
+        }
+      })
+    ).toEqual({
+      type: 'usage.updated',
+      sessionID: 's',
+      cost: 0.02,
+      tokens: { input: 10, output: 5, reasoning: 2, cacheRead: 7, cacheWrite: 1 }
+    })
+  })
+
+  it('maps compaction started with its admitted message id and timestamp', () => {
+    expect(
+      normalizeEvent({
+        type: 'session.compaction.started',
+        created: 1000,
+        data: { sessionID: 's', reason: 'manual', inputID: 'msg_c' }
+      })
+    ).toEqual({ type: 'compaction.started', sessionID: 's', reason: 'manual', id: 'msg_c', at: 1000 })
+  })
+
+  it('maps compaction deltas and ignores malformed ones', () => {
+    expect(
+      normalizeEvent({
+        type: 'session.compaction.delta',
+        data: { sessionID: 's', text: '## Objective' }
+      })
+    ).toEqual({ type: 'compaction.delta', sessionID: 's', text: '## Objective' })
+    expect(normalizeEvent({ type: 'session.compaction.delta', data: { sessionID: 's' } })).toBeNull()
+  })
+
+  it('maps compaction ended with summary, model, cost and tokens', () => {
+    expect(
+      normalizeEvent({
+        type: 'session.compaction.ended',
+        created: 2000,
+        data: {
+          sessionID: 's',
+          reason: 'auto',
+          model: { providerID: 'p', id: 'm' },
+          text: 'summary',
+          cost: 0.01,
+          tokens: { input: 20, output: 10, reasoning: 0, cache: { read: 3, write: 0 } }
+        }
+      })
+    ).toEqual({
+      type: 'compaction.ended',
+      sessionID: 's',
+      reason: 'auto',
+      text: 'summary',
+      model: { providerID: 'p', id: 'm' },
+      cost: 0.01,
+      tokens: { input: 20, output: 10, reasoning: 0, cacheRead: 3, cacheWrite: 0 },
+      at: 2000
+    })
+  })
+
+  it('maps compaction failures with the structured error', () => {
+    expect(
+      normalizeEvent({
+        type: 'session.compaction.failed',
+        created: 3000,
+        data: {
+          sessionID: 's',
+          reason: 'auto',
+          error: { type: 'ProviderError', message: 'Rate limit exceeded' }
+        }
+      })
+    ).toEqual({
+      type: 'compaction.failed',
+      sessionID: 's',
+      reason: 'auto',
+      error: { type: 'ProviderError', message: 'Rate limit exceeded' },
+      at: 3000
+    })
+  })
+})

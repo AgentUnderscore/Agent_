@@ -76,6 +76,12 @@ describe('project config', () => {
     expect(document).toContain('@ada-lovelace')
     expect(document).toContain('Ship the launch page.')
     expect(document).toContain(`This project owns \`${folder}\``)
+    expect(document).toContain('## Browser')
+    expect(document).toContain('`app_browser.navigate`')
+    expect(document).toContain('## Visual replies (A2UI)')
+    expect(document).toContain('tools.a2ui.reference')
+    expect(document.match(/agent-platform:browser:begin/g)).toHaveLength(1)
+    expect(document.match(/agent-platform:a2ui:begin/g)).toHaveLength(1)
     expect(document).not.toContain('Save images')
 
     const agent = await readFile(join(folder, '.opencode', 'agents', 'ada-lovelace.md'), 'utf8')

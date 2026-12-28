@@ -112,18 +112,28 @@ describe('groupTurns', () => {
 })
 
 describe('awaitingReply', () => {
+  it('ignores compaction turns when deciding whether the user is owed a reply', () => {
+    expect(awaitingReply([turn('u', 'user'), turn('c', 'compaction')])).toBe(true)
+    expect(
+      awaitingReply([turn('u', 'user'), turn('a', 'assistant'), turn('c', 'compaction')])
+    ).toBe(false)
+    expect(latestRequest([turn('u', 'user'), turn('c', 'compaction')])).toBe('u-part')
+    expect(
+      groupTurns(
+        [turn('a', 'assistant'), turn('c', 'compaction'), turn('b', 'assistant')],
+        speakerOf
+      )
+    ).toHaveLength(3)
+  })
   it('is true until the assistant has started a turn after the user', () => {
     expect(awaitingReply([])).toBe(true)
     expect(awaitingReply([turn('msg_ask', 'user')])).toBe(true)
     expect(awaitingReply([turn('msg_ask', 'user'), turn('msg_reply', 'assistant', 'build')])).toBe(
       false
     )
-    expect(
-      awaitingReply([
-        turn('msg_reply', 'assistant', 'build'),
-        turn('msg_ask', 'user')
-      ])
-    ).toBe(true)
+    expect(awaitingReply([turn('msg_reply', 'assistant', 'build'), turn('msg_ask', 'user')])).toBe(
+      true
+    )
   })
 })
 

@@ -5,9 +5,10 @@ import type { AppState } from './app-state'
 import { EMPTY_SESSION_FACETS } from './app-state'
 import { createAgentActions, forgetSessionAgents } from './agent-actions'
 import { useAgentSettingsStore } from './agent-settings-store'
-import { applyA2uiEvent, createA2uiFeedActions, dropA2uiSession } from './a2ui-feed'
+import { createA2uiFeedActions, dropA2uiSession } from './a2ui-feed'
 import { createChatActions } from './chat-actions'
-import { applyEvent } from './event-reducer'
+import { createContextActions, dropContextSession } from './context-actions'
+import { createApply } from './event-apply'
 import { messageOf } from './store-utils'
 import { relayToSession } from './session-relay'
 import { useChatStore } from './chat-store'
@@ -19,7 +20,6 @@ import { createViewActions } from './view-actions'
 
 let started = false
 let catalogPending: Promise<void> | null = null
-let sessionRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
  * Keep the selected session while the list still holds it, otherwise let the
@@ -47,6 +47,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   inbox: {},
   a2uiSurfaces: {},
   a2uiActions: {},
+  contextUsage: {},
+  compaction: {},
   sidebarView: 'sessions',
   toolPanelTab: 'explorer',
   selectedFile: null,
@@ -63,6 +65,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   replyHighlight: 'grey',
   keepRunningInTray: false,
   toolboxShortcut: false,
+  a2uiChooser: true,
+  a2uiChooserThreshold: 0.55,
   mcpServers: [],
   presetTeamMode: {},
   workspaceInfo: null,
@@ -228,6 +232,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     void get().loadInbox(sessionID)
     void get().loadApprovals()
     void get().loadSessionAgents(sessionID)
+    void get().loadContextUsage(sessionID)
   },
 
   async openSession(session) {
@@ -250,6 +255,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     void get().loadInbox(session.id)
     void get().loadApprovals()
     void get().loadSessionAgents(session.id)
+    void get().loadContextUsage(session.id)
   },
 
   async createSession(botID, agent, options) {
@@ -276,6 +282,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       }))
       void get().loadApprovals()
       void get().loadSessionAgents(session.id)
+      void get().loadContextUsage(session.id)
     } catch (error) {
       set({ error: messageOf(error) })
     }
@@ -302,6 +309,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
           turns,
           inbox,
           ...dropA2uiSession(state, sessionID),
+          ...dropContextSession(state, sessionID),
           sessionAgents,
           agentChoice,
           activeSessionID
@@ -422,65 +430,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
   },
 
-  apply(event) {
-    if (event.type === 'server.status') {
-      set({ status: event.status })
-      if (event.status.status === 'connected' && get().models.length === 0) {
-        void get().refresh()
-      }
-      return
-    }
-    if (event.type === 'sessions.changed') {
-      if (sessionRefreshTimer) clearTimeout(sessionRefreshTimer)
-      sessionRefreshTimer = setTimeout(() => {
-        void get().refreshSessions()
-        // A scheduled or project run links a new chat record; reload chats so
-        // the project grouping and subtitles see the session that just started.
-        void useChatStore.getState().load()
-      }, 250)
-      return
-    }
-    if (event.type === 'error') {
-      set({ error: event.message })
-      return
-    }
-    if (event.type === 'notice') {
-      get().notify(event.message)
-      return
-    }
-    const feed = applyA2uiEvent(get(), event)
-    if (feed) {
-      set(feed)
-      return
-    }
-    const session =
-      'sessionID' in event ? get().sessions.find((item) => item.id === event.sessionID) : undefined
-    const next = applyEvent(
-      { turns: get().turns, run: get().run, approvals: get().approvals, inbox: get().inbox },
-      event,
-      { agent: session?.agent }
-    )
-    if (!next) return
-    set({ turns: next.turns, run: next.run, approvals: next.approvals, inbox: next.inbox })
-    if (event.type === 'run.status' && event.status !== 'running') {
-      const sessionID = event.sessionID
-      useReadStore.getState().finish(sessionID)
-      if (get().activeSessionID === sessionID) useReadStore.getState().markRead(sessionID)
-      set((state) => {
-        const approvals = { ...state.approvals }
-        for (const [id, approval] of Object.entries(approvals)) {
-          if (approval.sessionID === sessionID) delete approvals[id]
-        }
-        return { approvals }
-      })
-      // Tool content is persisted slightly after the execution event; re-hydrate
-      // once the write has settled so completed tools keep their output.
-      setTimeout(() => {
-        void get().reloadTurns(sessionID)
-        void get().loadInbox(sessionID)
-      }, 500)
-    }
-  },
+  apply: createApply(set, get),
 
   clearError() {
     set({ error: null })
@@ -494,5 +444,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
   ...createSettingsActions(set),
   ...createChatActions(set, get),
   ...createAgentActions(set, get),
-  ...createA2uiFeedActions(set)
+  ...createA2uiFeedActions(set),
+  ...createContextActions(set, get)
 }))

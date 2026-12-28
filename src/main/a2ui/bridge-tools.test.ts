@@ -1,10 +1,11 @@
 import type { ClientMcpTool } from '@opencode/client/mcp'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { A2UI_CATALOG_ID, A2UI_MAX_INPUT_CHARS } from '../../shared/a2ui'
+import { A2UI_CATALOG_ID, A2UI_COMPONENT_NAMES, A2UI_MAX_INPUT_CHARS } from '../../shared/a2ui'
 import type { OpenCodePort } from '../opencode/port'
 import { A2uiBridge } from './bridge'
 import { buildA2uiTools } from './bridge-tools'
+import type { A2uiChooser } from './choose'
 
 const ROOT = resolve('ws')
 
@@ -31,16 +32,23 @@ const VALID = {
   ]
 }
 
+async function callText(
+  tools: ClientMcpTool[],
+  name: string,
+  args: Record<string, unknown>
+): Promise<string> {
+  const tool = tools.find((item) => item.name === name)
+  if (!tool) throw new Error(`missing tool ${name}`)
+  const result = await tool.handler(args, { sessionID: 'ses_1' })
+  return result.content[0]?.type === 'text' ? result.content[0].text : ''
+}
+
 async function call(
   tools: ClientMcpTool[],
   name: string,
   args: Record<string, unknown>
 ): Promise<unknown> {
-  const tool = tools.find((item) => item.name === name)
-  if (!tool) throw new Error(`missing tool ${name}`)
-  const result = await tool.handler(args, { sessionID: 'ses_1' })
-  const text = result.content[0]?.type === 'text' ? result.content[0].text : ''
-  return JSON.parse(text)
+  return JSON.parse(await callText(tools, name, args))
 }
 
 describe('buildA2uiTools', () => {
@@ -129,10 +137,83 @@ describe('buildA2uiTools', () => {
 
     await expect(call(tools, 'render', wrong)).rejects.toThrow('exactly one operation')
   })
+
+  it('describes the visual-first rule and points at the reference tool', () => {
+    const tools = buildA2uiTools()
+    const render = tools.find((tool) => tool.name === 'render')
+    expect(render?.description).toContain('ASCII art')
+    expect(render?.description).toContain('reference')
+  })
+})
+
+describe('A2UI reference tool', () => {
+  it('returns the compact index, one component, or one group on demand', async () => {
+    const tools = buildA2uiTools()
+    expect(tools.map((tool) => tool.name)).toEqual(['render', 'reference'])
+
+    const index = await callText(tools, 'reference', {})
+    for (const name of A2UI_COMPONENT_NAMES) expect(index).toContain(name)
+    expect(index).toContain('@path')
+
+    const bar = await callText(tools, 'reference', { component: 'barchart' })
+    expect(bar).toContain('BarChart (charts)')
+    expect(bar).toContain('Props:')
+    expect(bar).toContain('Example:')
+
+    const charts = await callText(tools, 'reference', { group: 'charts' })
+    expect(charts).toContain('ScatterChart')
+    expect(charts).not.toContain('DataTable')
+  })
+
+  it('rejects unknown components with the available names', async () => {
+    const tools = buildA2uiTools()
+    await expect(call(tools, 'reference', { component: 'RawHtml' })).rejects.toThrow(
+      'Unknown A2UI component'
+    )
+    await expect(call(tools, 'reference', { group: 'maps' })).rejects.toThrow('invalid_input')
+  })
+})
+
+describe('A2UI chooser tool', () => {
+  const chooser = (result: Awaited<ReturnType<A2uiChooser['choose']>>): A2uiChooser => ({
+    choose: vi.fn(async () => result)
+  })
+
+  it('exposes choose only when a chooser is wired and relays its JSON result', async () => {
+    const fake = chooser({
+      ok: true,
+      useA2ui: true,
+      fallback: 'agent',
+      component: 'BarChart',
+      group: 'charts',
+      confidence: 0.9,
+      threshold: 0.55,
+      reason: 'visual'
+    })
+    const tools = buildA2uiTools(undefined, fake)
+    expect(tools.map((tool) => tool.name)).toEqual(['render', 'reference', 'choose'])
+    expect(await call(tools, 'choose', { content: 'Monthly revenue chart', title: 'Revenue' })).toMatchObject({
+      useA2ui: true,
+      component: 'BarChart'
+    })
+    expect(fake.choose).toHaveBeenCalledWith({ content: 'Monthly revenue chart', title: 'Revenue' })
+  })
+
+  it('rejects empty choose input instead of calling Jev', async () => {
+    const fake = chooser({
+      ok: false,
+      useA2ui: false,
+      fallback: 'agent',
+      reason: 'disabled'
+    })
+    const tools = buildA2uiTools(undefined, fake)
+    await expect(call(tools, 'choose', { content: '   ' })).rejects.toThrow('invalid_input')
+    expect(fake.choose).not.toHaveBeenCalled()
+  })
 })
 
 describe('A2uiBridge', () => {
-  it('registers the render tool under the a2ui name', async () => {
+  it('registers render, reference and the optional chooser under the a2ui name', async () => {
     const clientMcp = vi.fn<
       (
         name: string,
@@ -140,12 +221,20 @@ describe('A2uiBridge', () => {
         directory: string
       ) => Promise<{ close(): Promise<void> }>
     >(async () => ({ close: async () => {} }))
-    const bridge = new A2uiBridge({ clientMcp } as unknown as OpenCodePort)
+    const fake: A2uiChooser = {
+      choose: async () => ({
+        ok: false,
+        useA2ui: false,
+        fallback: 'agent',
+        reason: 'unavailable'
+      })
+    }
+    const bridge = new A2uiBridge({ clientMcp } as unknown as OpenCodePort, undefined, fake)
 
     await bridge.ensure(ROOT)
 
     const [name, tools] = clientMcp.mock.calls[0]
     expect(name).toBe('a2ui')
-    expect(tools.map((tool) => tool.name)).toEqual(['render'])
+    expect(tools.map((tool) => tool.name)).toEqual(['render', 'reference', 'choose'])
   })
 })

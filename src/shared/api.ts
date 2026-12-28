@@ -1,3 +1,4 @@
+import type { ContextUsage } from './context-types'
 import type { AppEvent } from './events'
 import type {
   A2uiActionRecord,
@@ -42,6 +43,7 @@ import type { CreateRoleInput, UpdateRoleInput } from './role-contracts'
 import type { ReplyHighlight, ReplyTextSize } from './reply-text-settings'
 import type { PresetInstallMode } from './preset-settings'
 import type { Settings, SetAgentDefaultsInput, TerminalPalette } from './settings'
+import type { A2uiChooserThreshold } from './a2ui-settings'
 import type { CreateTeamInput, UpdateTeamInput } from './team-contracts'
 import type { Team } from './team-types'
 import type {
@@ -119,6 +121,10 @@ export interface DesktopApi {
   setReplyHighlight(input: { highlight: ReplyHighlight }): Promise<Settings>
   setKeepRunningInTray(input: { enabled: boolean }): Promise<Settings>
   setToolboxShortcut(input: { enabled: boolean }): Promise<Settings>
+  /** Let Jev suggest whether and which A2UI widget to use. */
+  setA2uiChooser(input: { enabled: boolean }): Promise<Settings>
+  /** Minimum Jev confidence for accepting an A2UI widget suggestion. */
+  setA2uiChooserThreshold(input: { threshold: A2uiChooserThreshold }): Promise<Settings>
   setMcpServerEnabled(input: { name: string; enabled: boolean }): Promise<Settings>
   /** Servers installed in OpenCode's own config, with the app's disable choice. */
   discoverMcpServers(): Promise<McpOpenCodeServer[]>
@@ -226,6 +232,10 @@ export interface DesktopApi {
     spendMode?: 'free' | 'paid'
   }): Promise<SessionSummary>
   messages(sessionID: string): Promise<ChatTurn[]>
+  /** The active epoch's context-window occupancy and breakdown, or null when unavailable. */
+  sessionContextUsage(sessionID: string): Promise<ContextUsage | null>
+  /** Queue a manual compaction; resolves once admitted, before the summary finishes. */
+  compactSession(sessionID: string): Promise<{ id: string }>
   /** Surfaces the A2UI feed recorded from the session's validated render calls. */
   a2uiSurfaces(sessionID: string): Promise<A2uiSurfaceRecord[]>
   /** Structured A2UI actions submitted for a session, oldest first. */

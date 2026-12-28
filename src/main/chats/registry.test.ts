@@ -67,27 +67,6 @@ describe('buildChatDocument', () => {
     expect(doc).toContain('`/build` switches the session to Build')
   })
 
-  it('includes the browser guidance block once', () => {
-    const doc = buildChatDocument(
-      'Cost chat',
-      [
-        {
-          kind: 'agent',
-          id: BOT.id,
-          name: 'Ada',
-          handle: 'ada',
-          description: 'Implements changes.',
-          spendMode: 'free'
-        }
-      ]
-    )
-
-    expect(doc).toContain('## Browser')
-    expect(doc).toContain('`webfetch`')
-    expect(doc).toContain('`browser_navigate`')
-    expect(doc.match(/agent-platform:browser:begin/g)).toHaveLength(1)
-  })
-
   it('names the images folder once and says nothing without one', () => {
     const roster = [
       {
@@ -302,6 +281,14 @@ describe('chats', () => {
     expect(brief).not.toContain('## Brief')
     expect(brief).toContain('## Other sessions')
     expect(brief).toContain('another repo or session is not yours to start')
+    expect(brief).toContain('## Browser')
+    expect(brief).toContain('`app_browser.navigate`')
+    expect(brief).toContain('`browse`')
+    expect(brief).toContain('tools.a2ui.render')
+    expect(brief).toContain('## Visual replies (A2UI)')
+    expect(brief).toContain('tools.a2ui.reference')
+    expect(brief.match(/agent-platform:browser:begin/g)).toHaveLength(1)
+    expect(brief.match(/agent-platform:a2ui:begin/g)).toHaveLength(1)
 
     const agent = await readFile(
       join(created.chat.workspace, '.opencode', 'agents', 'ada-lovelace.md'),

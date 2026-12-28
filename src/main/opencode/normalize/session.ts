@@ -1,4 +1,5 @@
 import { stripAgentContext } from '../../../shared/agent-context'
+import type { CompactionInfo, TokenUsage } from '../../../shared/context-types'
 import type {
   AgentOption,
   ApprovalPart,
@@ -11,6 +12,7 @@ import type {
 import type {
   RawAssistantContent,
   RawAssistantMessage,
+  RawCompactionMessage,
   RawMessage,
   RawSessionInfo,
   RawToolState,
@@ -18,6 +20,7 @@ import type {
 } from './types'
 import { imagesFromContent, textFromContent } from './content'
 import { promptFileNames } from './inbox'
+import { toTokenCounts } from './tokens'
 
 /** One price tier as OpenCode lists it for a model. */
 interface RawModelCost {
@@ -181,16 +184,46 @@ function toUserTurn(user: RawUserMessage): ChatTurn {
 }
 
 /** The provider's cost and token counts for one assistant turn. */
-function usageOf(assistant: RawAssistantMessage): NonNullable<ChatTurn['usage']> | undefined {
+function usageOf(assistant: RawAssistantMessage): TokenUsage | undefined {
   if (assistant.cost == null && !assistant.tokens) return undefined
-  const tokens = assistant.tokens
+  const tokens = toTokenCounts(assistant.tokens) ?? {
+    input: 0,
+    output: 0,
+    reasoning: 0,
+    cacheRead: 0,
+    cacheWrite: 0
+  }
   return {
     ...(assistant.cost != null ? { cost: assistant.cost } : {}),
-    input: tokens?.input ?? 0,
-    output: tokens?.output ?? 0,
-    reasoning: tokens?.reasoning ?? 0,
-    cacheRead: tokens?.cache.read ?? 0,
-    cacheWrite: tokens?.cache.write ?? 0
+    ...tokens
+  }
+}
+
+/** Project a persisted compaction message into a transcript entry. */
+function toCompactionTurn(message: RawCompactionMessage): ChatTurn {
+  const tokens = toTokenCounts(message.tokens)
+  const info: CompactionInfo = {
+    status: message.status,
+    reason: message.reason,
+    ...(typeof message.summary === 'string' ? { summary: message.summary } : {}),
+    ...(message.model ? { model: message.model } : {}),
+    ...(typeof message.cost === 'number' ? { cost: message.cost } : {}),
+    ...(tokens ? { tokens } : {}),
+    ...(message.error
+      ? {
+          error: {
+            type: message.error.type ?? 'CompactionError',
+            message: message.error.message ?? 'Compaction failed'
+          }
+        }
+      : {})
+  }
+  return {
+    id: message.id,
+    role: 'compaction',
+    createdAt: message.time.created,
+    parts: [],
+    compaction: info
   }
 }
 
@@ -218,6 +251,10 @@ export function toChatTurns(messages: RawMessage[], root?: string | null): ChatT
     }
     if (message.type === 'assistant') {
       turns.push(toAssistantTurn(message as RawAssistantMessage, root))
+      continue
+    }
+    if (message.type === 'compaction') {
+      turns.push(toCompactionTurn(message as RawCompactionMessage))
     }
   }
   return turns

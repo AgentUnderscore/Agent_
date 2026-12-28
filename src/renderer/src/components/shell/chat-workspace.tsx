@@ -9,6 +9,72 @@ import { ColumnHandle } from './column-handle'
 import { AppNotice } from './app-notice'
 import { SessionTabs } from './session-tabs'
 import { TopBar } from './top-bar'
+import { ContextDrawer } from '@/components/chat/context-drawer'
+import { outstandingAdmission, type ContextAdmission } from '@/components/chat/context-format'
+
+interface SessionContextState {
+  open: boolean
+  toggle: () => void
+  changeOpen: (open: boolean) => void
+  admission?: ContextAdmission
+  changeAdmission: (value: ContextAdmission | undefined) => void
+}
+
+function WorkspaceToolsColumn({
+  width,
+  open
+}: {
+  width: number
+  open: boolean
+}): React.JSX.Element {
+  // Keep the tools mounted at their full width while the outer column slides closed.
+  return (
+    <div
+      id="tool-panel"
+      data-slot="tool-panel"
+      inert={!open}
+      className="flex min-h-0 shrink-0 justify-end overflow-hidden transition-[width] duration-200 ease-linear"
+      style={{ width: open ? width : 0 }}
+    >
+      <div className="h-full shrink-0" style={{ width }}>
+        <ToolPanel />
+      </div>
+    </div>
+  )
+}
+
+function useSessionContext(activeSessionID: string | null): SessionContextState {
+  const [contextFor, setContextFor] = useState<string | null>(null)
+  const [admission, setAdmission] = useState<{ sessionID: string; value?: ContextAdmission }>()
+  const liveCompaction = useAppStore((state) =>
+    activeSessionID ? state.compaction[activeSessionID] : undefined
+  )
+  const contextTurns = useAppStore((state) =>
+    activeSessionID ? state.turns[activeSessionID] : undefined
+  )
+  if (
+    admission &&
+    (admission.sessionID !== activeSessionID ||
+      (admission.value &&
+        !outstandingAdmission(
+          admission.value,
+          liveCompaction,
+          contextTurns?.map((turn) => turn.id) ?? []
+        )))
+  )
+    setAdmission(undefined)
+  if (contextFor !== null && contextFor !== activeSessionID) setContextFor(null)
+  const contextOpen = contextFor !== null && contextFor === activeSessionID
+  return {
+    open: contextOpen,
+    toggle: () => setContextFor(contextOpen ? null : activeSessionID),
+    changeOpen: (open: boolean) => setContextFor(open ? activeSessionID : null),
+    admission: admission?.sessionID === activeSessionID ? admission.value : undefined,
+    changeAdmission: (value: ContextAdmission | undefined) => {
+      if (activeSessionID) setAdmission({ sessionID: activeSessionID, value })
+    }
+  }
+}
 
 /** Chat column plus the tools column and their shared edge handle. */
 export function ChatWorkspace(): React.JSX.Element {
@@ -18,8 +84,7 @@ export function ChatWorkspace(): React.JSX.Element {
   const setToolOpen = useLayoutStore((state) => state.setToolOpen)
   const setColumnResizing = useLayoutStore((state) => state.setColumnResizing)
   const activeSessionID = useAppStore((state) => state.activeSessionID)
-  // Settings belong to one session: the panel opens for the session it was
-  // toggled on and closes by itself when that session goes away.
+  const context = useSessionContext(activeSessionID)
   const [configFor, setConfigFor] = useState<string | null>(null)
   if (configFor !== null && configFor !== activeSessionID) setConfigFor(null)
   const configOpen = configFor !== null
@@ -44,27 +109,25 @@ export function ChatWorkspace(): React.JSX.Element {
           <TopBar
             configOpen={configOpen}
             onToggleConfig={() => setConfigFor(configOpen ? null : activeSessionID)}
+            contextOpen={context.open}
+            onToggleContext={context.toggle}
+            contextAdmission={context.admission}
           />
           <AppNotice />
           <SessionConfigPanel open={configOpen} />
           <ChatPane dimmed={configOpen} />
         </div>
-        {/* Kept mounted so its content slides out with the column, like the
-            navigation column, instead of vanishing before the edge arrives.
-            The inner box holds the panel's real width so it is clipped rather
-            than squashed while the column eases shut. */}
-        <div
-          id="tool-panel"
-          data-slot="tool-panel"
-          inert={!toolOpen}
-          className="flex min-h-0 shrink-0 justify-end overflow-hidden transition-[width] duration-200 ease-linear"
-          style={{ width: toolOpen ? toolWidth : 0 }}
-        >
-          <div className="h-full shrink-0" style={{ width: toolWidth }}>
-            <ToolPanel />
-          </div>
-        </div>
+        <WorkspaceToolsColumn width={toolWidth} open={toolOpen} />
       </div>
+      {activeSessionID ? (
+        <ContextDrawer
+          key={activeSessionID}
+          sessionID={activeSessionID}
+          open={context.open}
+          onOpenChange={context.changeOpen}
+          onAdmissionChange={context.changeAdmission}
+        />
+      ) : null}
       <ColumnHandle
         side="left"
         width={toolWidth}

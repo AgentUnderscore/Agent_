@@ -238,6 +238,25 @@ describe('SettingsService reply appearance', () => {
   })
 })
 
+describe('SettingsService A2UI chooser', () => {
+  it('defaults to enabled with a balanced confidence threshold', async () => {
+    const service = new SettingsService(await tempFile())
+
+    expect(await service.read()).toMatchObject({
+      a2uiChooser: true,
+      a2uiChooserThreshold: 0.55
+    })
+
+    const disabled = await service.setPreference({ a2uiChooser: false })
+    expect(disabled.a2uiChooser).toBe(false)
+    expect((await service.read()).a2uiChooser).toBe(false)
+
+    const strict = await service.setPreference({ a2uiChooserThreshold: 0.85 })
+    expect(strict.a2uiChooserThreshold).toBe(0.85)
+    expect((await service.read()).a2uiChooserThreshold).toBe(0.85)
+  })
+})
+
 describe('SettingsService images folder', () => {
   it('sets a trimmed folder and clears it again', async () => {
     const service = new SettingsService(await tempFile())

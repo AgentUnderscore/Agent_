@@ -30,6 +30,9 @@ const api: DesktopApi = {
   setReplyHighlight: (input) => ipcRenderer.invoke('settings:setReplyHighlight', input),
   setKeepRunningInTray: (input) => ipcRenderer.invoke('settings:setKeepRunningInTray', input),
   setToolboxShortcut: (input) => ipcRenderer.invoke('settings:setToolboxShortcut', input),
+  setA2uiChooser: (input) => ipcRenderer.invoke('settings:setA2uiChooser', input),
+  setA2uiChooserThreshold: (input) =>
+    ipcRenderer.invoke('settings:setA2uiChooserThreshold', input),
   setMcpServerEnabled: (input) => ipcRenderer.invoke('settings:setMcpEnabled', input),
   discoverMcpServers: () => ipcRenderer.invoke('mcp:discover'),
   authorizeMcpBroker: (input) => ipcRenderer.invoke('mcp:brokerAuthorize', input),
@@ -103,6 +106,9 @@ const api: DesktopApi = {
   listSessions: () => ipcRenderer.invoke('session:list'),
   createSession: (input) => ipcRenderer.invoke('session:create', input),
   messages: (sessionID) => ipcRenderer.invoke('session:messages', { sessionID }),
+  sessionContextUsage: (sessionID) =>
+    ipcRenderer.invoke('session:contextUsage', { sessionID }),
+  compactSession: (sessionID) => ipcRenderer.invoke('session:compact', { sessionID }),
   a2uiSurfaces: (sessionID) => ipcRenderer.invoke('a2ui:surfaces', { sessionID }),
   a2uiActions: (sessionID) => ipcRenderer.invoke('a2ui:actions', { sessionID }),
   a2uiSubmitAction: (input) => ipcRenderer.invoke('a2ui:submitAction', input),

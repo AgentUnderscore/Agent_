@@ -1,23 +1,25 @@
 import { Badge } from '@/components/ui/badge'
 import { useAppStore } from '@/stores/app-store'
-
-function statusColor(status: string): string {
-  if (status === 'connected') return '#4ade80'
-  if (status === 'starting') return '#facc15'
-  return '#f87171'
-}
+import { cn } from 'cn'
 
 /** Show whether the OpenCode service is connected. */
 export function ConnectionBadge(): React.JSX.Element {
   const status = useAppStore((state) => state.status)
 
   return (
-    <Badge variant="outline" className="gap-1.5 font-normal">
+    <Badge variant="outline" aria-label={status.status} className="gap-1.5 font-normal">
       <span
-        className="size-1.5 rounded-full"
-        style={{ backgroundColor: statusColor(status.status) }}
+        aria-hidden
+        className={cn(
+          'size-1.5 rounded-full',
+          status.status === 'connected'
+            ? 'bg-primary'
+            : status.status === 'starting'
+              ? 'bg-warning'
+              : 'bg-destructive'
+        )}
       />
-      {status.status}
+      <span className="@max-[400px]/chat-header:hidden">{status.status}</span>
     </Badge>
   )
 }

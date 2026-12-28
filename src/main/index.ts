@@ -4,9 +4,11 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import type { AppEvent } from '../shared/events'
 import { label } from '../shared/labels'
-import { createServices, type Services } from './composition'
-import { PaidFallback } from './chats/paid-fallback'
+import { upsertA2uiGuidance } from './a2ui/guidance'
 import { BackgroundService } from './background'
+import { upsertBrowserGuidance } from './browser/guidance'
+import { PaidFallback } from './chats/paid-fallback'
+import { createServices, type Services } from './composition'
 import { installContextMenu } from './context-menu'
 import { registerIpc } from './ipc/router'
 import { installPreinstalledPresets } from './teams/presets'
@@ -104,14 +106,38 @@ function showWindow(): void {
   mainWindow.focus()
 }
 
-/** Legacy workspaces predate the git requirement; give them a repo at startup. */
-async function backfillWorkspaces(services: Services): Promise<void> {
+/** Every bot, chat and project the app knows about. */
+async function workspaceRecords(services: Services) {
   const [bots, chats, projects] = await Promise.all([
     services.registry.list(),
     services.chats.list(),
     services.projects.list()
   ])
-  await backfillWorkspaceRepos({ bots, chats, projects })
+  return { bots, chats, projects }
+}
+
+/** Legacy workspaces predate the git requirement; give them a repo at startup. */
+async function backfillWorkspaces(services: Services): Promise<void> {
+  await backfillWorkspaceRepos(await workspaceRecords(services))
+}
+
+/** Keep the browser and A2UI guidance blocks current in every existing workspace. */
+async function refreshWorkspaceGuidance(services: Services): Promise<void> {
+  const { bots, chats, projects } = await workspaceRecords(services)
+  const files = new Set<string>()
+  for (const bot of bots) files.add(join(bot.workspace, 'AGENTS.md'))
+  for (const chat of chats) files.add(join(chat.workspace, 'AGENTS.md'))
+  for (const project of projects) files.add(join(project.folder, 'AGENTS.md'))
+  await Promise.all(
+    [...files].map(async (file) => {
+      try {
+        await upsertBrowserGuidance(file)
+        await upsertA2uiGuidance(file)
+      } catch (error) {
+        console.warn(`[guidance] could not update guidance in ${file}`, error)
+      }
+    })
+  )
 }
 
 /** Route browser state to the renderer and alert the desktop for human requests. */
@@ -205,6 +231,7 @@ app.whenReady().then(() => {
     .then(() => services.registry.ensureDefault())
     .then(() => installPreinstalledPresets(presetDeps))
     .then(() => backfillWorkspaces(services))
+    .then(() => refreshWorkspaceGuidance(services))
     .then(() => services.supervisor.start())
     .then(() => services.scheduler.ticker.start())
     .catch((error: unknown) => {

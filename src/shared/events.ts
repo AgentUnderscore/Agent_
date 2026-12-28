@@ -1,7 +1,8 @@
 import type { A2uiActionRecord, A2uiSurfaceRecord } from './a2ui-channel'
+import type { CompactionReason, TokenCounts } from './context-types'
 import type { MessageDelivery } from './prompt-types'
 import type { RunFailure } from './run-failure'
-import type { ApprovalPart, ServerStatus, ToolStatus } from './types'
+import type { ApprovalPart, ModelRef, ServerStatus, ToolStatus } from './types'
 
 /** A partial tool update merged into an existing tool part. */
 export interface ToolUpdate {
@@ -55,4 +56,33 @@ export type AppEvent =
   | { type: 'inbox.cancelled'; sessionID: string; inboxID: string }
   | { type: 'a2ui.surface'; sessionID: string; surface: A2uiSurfaceRecord }
   | { type: 'a2ui.action'; sessionID: string; action: A2uiActionRecord }
+  | { type: 'usage.updated'; sessionID: string; cost: number; tokens: TokenCounts }
+  | {
+      type: 'compaction.started'
+      sessionID: string
+      reason: CompactionReason
+      /** Admitted message id, when OpenCode knew the compaction before starting. */
+      id?: string
+      at: number
+    }
+  | { type: 'compaction.delta'; sessionID: string; text: string }
+  | {
+      type: 'compaction.ended'
+      sessionID: string
+      reason: CompactionReason
+      text: string
+      model?: ModelRef
+      cost?: number
+      tokens?: TokenCounts
+      at: number
+    }
+  | {
+      type: 'compaction.failed'
+      sessionID: string
+      reason: CompactionReason
+      error: { type: string; message: string }
+      cost?: number
+      tokens?: TokenCounts
+      at: number
+    }
   | { type: 'error'; message: string }

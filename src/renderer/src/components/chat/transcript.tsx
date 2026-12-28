@@ -4,6 +4,8 @@ import type { Chat } from '../../../../shared/chat-types'
 import { label } from '../../../../shared/labels'
 import type { PendingMessage } from '../../../../shared/prompt-types'
 import type { AgentOption, Bot, ChatTurn } from '../../../../shared/types'
+import type { LiveCompaction } from '../../../../shared/context-types'
+import { shadowedCompaction, visibleLiveCompaction } from '@/lib/compaction'
 import { SelectionQuote } from '@/components/common'
 import { StatusMark } from '@/components/shell/status-mark'
 import {
@@ -17,6 +19,7 @@ import { A2uiToolView } from './a2ui'
 import { A2uiActionCard } from './a2ui/a2ui-action-card'
 import { actionForTurn, isA2uiActionMessage } from './a2ui/a2ui-match'
 import { PendingFollowUp } from './pending-follow-up'
+import { CompactionEntry } from './compaction-entry'
 import { TurnAnchorReveal } from './turn-anchor-reveal'
 import { awaitingReply, groupTurns, latestRequest, type TurnGroup } from './turn-groups'
 import { turnSpeaker } from './turn-speaker'
@@ -163,6 +166,74 @@ function TrailingActionItems({
   )
 }
 
+function TranscriptGroup({
+  group,
+  turns,
+  leading,
+  sessionID,
+  a2uiSurfaces,
+  a2uiActions,
+  scrollAnchor
+}: {
+  group: TurnGroup
+  turns: ChatTurn[]
+  leading: readonly A2uiSurfaceRecord[]
+  sessionID: string
+  a2uiSurfaces: readonly A2uiSurfaceRecord[]
+  a2uiActions: readonly A2uiActionRecord[]
+  scrollAnchor: boolean
+}): React.JSX.Element {
+  const first = group.turns[0]
+  const paths = groupPaths(group)
+  const from = paths.length > 0 ? lastUserBefore(turns, group.start) : null
+  const last = group.start + group.turns.length - 1
+  const to = paths.length > 0 ? nextUserAfter(turns, last) : null
+  const changes = from ? { from, ...(to ? { to } : {}), paths } : undefined
+  return (
+    <Fragment>
+      <FeedSurfaceItems surfaces={leading} sessionID={sessionID} />
+      <MessageScrollerItem
+        messageId={first.id}
+        data-turn-id={first.id}
+        role="listitem"
+        scrollAnchor={scrollAnchor}
+      >
+        {first.role === 'compaction' && first.compaction ? (
+          <CompactionEntry info={first.compaction} createdAt={first.createdAt} />
+        ) : (
+          <TurnView
+            turns={group.turns}
+            speaker={group.speaker}
+            changes={changes}
+            sessionID={sessionID}
+            a2uiSurfaces={a2uiSurfaces}
+            a2uiActions={a2uiActions}
+          />
+        )}
+      </MessageScrollerItem>
+    </Fragment>
+  )
+}
+
+function LiveCompactionItem({
+  live,
+  anchor
+}: {
+  live: LiveCompaction
+  anchor: boolean
+}): React.JSX.Element {
+  return (
+    <MessageScrollerItem
+      messageId={live.id ?? `compaction:${live.startedAt}`}
+      data-turn-id={live.id}
+      role="listitem"
+      scrollAnchor={anchor}
+    >
+      <CompactionEntry info={{ ...live, summary: live.text }} createdAt={live.startedAt} />
+    </MessageScrollerItem>
+  )
+}
+
 /** Delivered bubbles, then the working row, then the undelivered follow-ups. */
 function TranscriptItems({
   turns,
@@ -173,7 +244,8 @@ function TranscriptItems({
   onSteer,
   sessionID,
   a2uiSurfaces,
-  a2uiActions
+  a2uiActions,
+  liveCompaction
 }: {
   turns: ChatTurn[]
   groups: TurnGroup[]
@@ -184,6 +256,7 @@ function TranscriptItems({
   sessionID: string
   a2uiSurfaces: readonly A2uiSurfaceRecord[]
   a2uiActions: readonly A2uiActionRecord[]
+  liveCompaction?: LiveCompaction
 }): React.JSX.Element {
   const placed = new Set<string>()
   const matched = new Set<string>()
@@ -195,38 +268,23 @@ function TranscriptItems({
   return (
     <>
       {groups.map((group, index) => {
-        const first = group.turns[0].id
-        // OpenCode diffs between user messages, so a group's window is
-        // bracketed by the user turn before it and the one after.
-        const paths = groupPaths(group)
-        const from = paths.length > 0 ? lastUserBefore(turns, group.start) : null
-        const last = group.start + group.turns.length - 1
-        const to = paths.length > 0 ? nextUserAfter(turns, last) : null
-        const changes = from ? { from, ...(to ? { to } : {}), paths } : undefined
         const leading = a2uiSurfaces.filter(
           (surface) => !placed.has(surface.id) && surface.createdAt <= group.turns[0].createdAt
         )
         for (const surface of leading) placed.add(surface.id)
         return (
-          <Fragment key={first}>
-            <FeedSurfaceItems surfaces={leading} sessionID={sessionID} />
-            <MessageScrollerItem
-              key={first}
-              messageId={first}
-              data-turn-id={first}
-              role="listitem"
-              scrollAnchor={index === groups.length - 1 && !working && followUps.length === 0}
-            >
-              <TurnView
-                turns={group.turns}
-                speaker={group.speaker}
-                changes={changes}
-                sessionID={sessionID}
-                a2uiSurfaces={a2uiSurfaces}
-                a2uiActions={a2uiActions}
-              />
-            </MessageScrollerItem>
-          </Fragment>
+          <TranscriptGroup
+            key={group.turns[0].id}
+            group={group}
+            turns={turns}
+            leading={leading}
+            sessionID={sessionID}
+            a2uiSurfaces={a2uiSurfaces}
+            a2uiActions={a2uiActions}
+            scrollAnchor={
+              index === groups.length - 1 && !working && !liveCompaction && followUps.length === 0
+            }
+          />
         )
       })}
       <FeedSurfaceItems
@@ -239,10 +297,17 @@ function TranscriptItems({
           key="working"
           messageId="working"
           role="listitem"
-          scrollAnchor={followUps.length === 0}
+          scrollAnchor={followUps.length === 0 && !liveCompaction}
         >
           <WorkingRow text={workingLabel} />
         </MessageScrollerItem>
+      ) : null}
+      {liveCompaction ? (
+        <LiveCompactionItem
+          key={`live:${liveCompaction.startedAt}`}
+          live={liveCompaction}
+          anchor={followUps.length === 0}
+        />
       ) : null}
       {followUps.map((item, index) => (
         <MessageScrollerItem
@@ -280,7 +345,8 @@ export function Transcript({
   running,
   onSteer,
   a2uiSurfaces = [],
-  a2uiActions = []
+  a2uiActions = [],
+  liveCompaction
 }: {
   /** The session that owns these turns; A2UI actions return to it. */
   sessionID: string
@@ -301,16 +367,19 @@ export function Transcript({
   a2uiSurfaces?: readonly A2uiSurfaceRecord[]
   /** Structured A2UI actions submitted for this session, oldest first. */
   a2uiActions?: readonly A2uiActionRecord[]
+  liveCompaction?: LiveCompaction
 }): React.JSX.Element {
+  const live = visibleLiveCompaction(turns, liveCompaction)
+  const shadowed = shadowedCompaction(turns, liveCompaction)
   const groups = groupTurns(turns, (turn) =>
     turnSpeaker(turn, { chat, bots, agents, sessionBotID })
-  )
+  ).filter((group) => group.turns[0].id !== shadowed?.id)
   // A follow-up already delivered into the transcript is the turn, not a pending row.
   const delivered = new Set(turns.map((turn) => turn.id))
   const followUps = pending.filter(
     (item) => !delivered.has(item.id) && !isA2uiActionMessage(item.id, item.text, a2uiActions)
   )
-  const working = running && awaitingReply(turns)
+  const working = running && live?.status !== 'running' && awaitingReply(turns)
   const workingLabel = working
     ? workingText(turns, workingSpeaker(chat, bots, agents, sessionBotID, sessionAgent))
     : ''
@@ -334,6 +403,7 @@ export function Transcript({
                   sessionID={sessionID}
                   a2uiSurfaces={a2uiSurfaces}
                   a2uiActions={a2uiActions}
+                  liveCompaction={live}
                 />
               </MessageScrollerContent>
             </MessageScrollerViewport>

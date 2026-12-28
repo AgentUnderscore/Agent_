@@ -15,8 +15,10 @@ existing sessions behave unchanged.
 | Layer             | File                                                                                            | Role                                                                                                  |
 | ----------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Shared contract   | `src/shared/a2ui.ts`, `src/shared/a2ui-channel.ts`, `src/shared/a2ui-transform.ts`              | Protocol/catalog ids, budgets, allowlist, tool-input parser, feed/action schemas and table transforms |
+| Agent reference   | `src/shared/a2ui-reference.ts`, `src/shared/a2ui-settings.ts`                                   | Exact props, examples and group index for all 38 components; chooser threshold constants and schemas |
 | Code-mode parser  | `src/shared/a2ui-execute.ts`                                                                    | Fallback recovery of render calls from `execute` code when no feed record arrived                     |
-| Agent tool        | `src/main/a2ui/bridge-tools.ts`, `src/main/a2ui/bridge.ts`                                      | Registers the `a2ui_render` client-MCP tool, validates calls and hands them to the session feed       |
+| Agent tools       | `src/main/a2ui/bridge-tools.ts`, `src/main/a2ui/bridge.ts`, `src/main/a2ui/choose.ts`            | Register `render`, on-demand `reference` and Jev-backed `choose`; validate calls and hand surfaces to the feed |
+| Agent guidance    | `src/main/a2ui/guidance.ts`                                                                     | Compact visual-first A2UI block kept current in every bot/chat/project workspace AGENTS.md            |
 | Feed + actions    | `src/main/a2ui/service.ts`, `src/main/ipc/handlers/a2ui.ts`                                     | Persists surfaces and structured actions in `userData/a2ui.json`, queues action prompts per session   |
 | Catalog           | `src/renderer/src/components/chat/a2ui/catalog*.ts(x)`                                          | Zod schemas and React implementations over shadcn/Base UI primitives and app tokens                   |
 | Renderer          | `src/renderer/src/components/chat/a2ui/a2ui-renderer.tsx`                                       | Owns one `MessageProcessor` per mounted batch, renders surfaces, tracks pending/sent/retry actions    |
@@ -25,12 +27,38 @@ existing sessions behave unchanged.
 | Action transport  | `src/renderer/src/components/chat/a2ui/a2ui-action-transport.ts`, `a2ui-action-queue.ts`        | Structured IPC submitter with per-session prompt-queue fallback                                       |
 | Demo              | `src/renderer/src/components/chat/a2ui/demo.json`                                               | One 58-component surface covering the catalog and every action flow                                   |
 
-## Agent tool and surface feed
+## Agent tools and surface feed
 
-The client-MCP bridge is named `a2ui`; the one tool is `render`. OpenCode exposes
-it as `a2ui_render` (detected however the prefix is spelled). In this app's
-code-mode runtime the agent reaches it through the `execute` tool as
-`tools.a2ui.render(payload)`. The client-MCP tool context carries the issuing
+The client-MCP bridge is named `a2ui` and exposes three tools: `render`,
+on-demand `reference` and the optional Jev-backed `choose`. OpenCode exposes
+them as `a2ui_render`, `a2ui_reference` and `a2ui_choose` (detected however the
+prefix is spelled). In this app's code-mode runtime the agent reaches them
+through the `execute` tool as `tools.a2ui.render(...)`, `tools.a2ui.reference(...)`
+and `tools.a2ui.choose(...)`. Always-on context stays small: workspaces get a
+short visual-first guide, while exact props and examples are fetched only for
+the components an agent asks about.
+
+- **`reference`** takes an optional `component` (case-insensitive name) or
+  `group` (`layout`, `choice`, `input`, `containers`, `media`, `data`, `charts`).
+  With no input it returns the compact 38-component index; with a component it
+  returns exact props and a minimal example. `A2UI_REFERENCE` in
+  `src/shared/a2ui-reference.ts` is tested to cover every allowlisted name once.
+- **`choose`** is wired in composition from `DecisionService` and
+  `SettingsService` and asks Jev two typed questions over the catalog criteria:
+  whether the reply should use an A2UI surface, and which component fits. It
+  returns JSON with `useA2ui`, `component`, `group`, `confidence`, `threshold`,
+  `reason` and optional model latency/error. It accepts only when the visual
+  predicate is true and the widget confidence meets the configured threshold;
+  disabled settings, low confidence, unknown choices and decision failures all
+  return `useA2ui: false` with `fallback: "agent"` so the chat model still
+  decides. The chooser never renders or writes surface payloads.
+- **Settings:** **Settings -> A2UI** configures the A2UI surfaces module toggle,
+  the chooser toggle (`a2uiChooser`, default on) and its minimum confidence
+  (`a2uiChooserThreshold`: `0.4`, `0.55` default, `0.7` or `0.85`). The chooser
+  reads settings per call so changes apply immediately; the generic Jev cascade
+  (`jev-1.13-free` then `jev-1.16`) and no separate API key are unchanged.
+
+The client-MCP tool context carries the issuing
 `sessionID`, so the bridge records every validated call against its owning
 session as soon as the call succeeds:
 
@@ -77,6 +105,19 @@ mounted card unmounts. Processing and runtime errors are shown above the surface
 an invalid call with no feed record falls back to the generic tool trace. A
 mounted renderer keeps the message batch it was created with, so transcript
 re-renders caused by sending an action never reset selections or typed values.
+
+## Agent guidance
+
+Every generated bot, chat and project `AGENTS.md` carries a marked
+`agent-platform:a2ui` block (written by `a2uiGuidanceBlock` and kept current by
+`upsertA2uiGuidance` whenever a workspace is rewritten and at app startup). The
+block is deliberately compact (under 4,500 characters, tested): it states the
+visual-first rule — always check A2UI before answering with charts, tables,
+dashboards or interactive content, never ASCII art — names the catalog groups,
+shows the message/binding/action protocol and limits, and tells the agent to
+call `choose` when deciding how to present something and `reference` for exact
+component props instead of guessing. The full 38-component reference never sits
+in the system prompt; it is returned only when the agent asks.
 
 ## Catalog
 
@@ -237,8 +278,16 @@ Unit and component coverage:
   `execute` calls (inline literal, variable, multiple calls, malformed input).
 - `src/shared/a2ui-transform.test.ts` - filter, sort and aggregate semantics,
   empty and malformed rows.
+- `src/shared/a2ui-reference.test.ts` - catalog coverage/group agreement,
+  lookup formatting, compact index and group listings.
+- `src/main/a2ui/guidance.test.ts` - visual-first rules, tool calls, compact
+  size and marked-block upsert behavior.
+- `src/main/a2ui/choose.test.ts` - Jev acceptance/thresholds, not-visual and
+  invalid-component declines, disabled/unavailable fallbacks and settings
+  read failures.
 - `src/main/a2ui/bridge-tools.test.ts` - bridge registration, valid ack, session
-  sink hand-off, sink failure tolerance and rejections.
+  sink hand-off, sink failure tolerance, rejections, reference lookups and
+  optional chooser wiring.
 - `src/main/a2ui/service.test.ts` - surface persistence/reload and broadcast,
   action pending/sent/failed transitions, per-session serialization, run-aware
   queue delivery, retry with the same message id, failure isolation and session
@@ -299,3 +348,7 @@ IntersectionObserver, pointer capture, scrollIntoView).
 - **Action transport**: the structured IPC channel is the primary path; the
   agent still receives a typed `[A2UI action]` user prompt so no new OpenCode
   prompt API is required and agent context stays ordinary chat context.
+- **Reference examples** are short, hand-maintained summaries beside the
+  renderer catalog; coverage and allowlist agreement are tested, while strict
+  prop validation still lives in the renderer schemas. The chooser decides
+  component choice only and never authors payloads.

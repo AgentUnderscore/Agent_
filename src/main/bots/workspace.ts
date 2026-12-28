@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/types'
+import { a2uiGuidanceBlock, upsertA2uiGuidance } from '../a2ui/guidance'
 import { browserGuidanceBlock, upsertBrowserGuidance } from '../browser/guidance'
 import { imagesRule } from '../workspaces/images'
 import { upsertManagedBlock } from '../workspaces/managed-block'
@@ -29,6 +30,8 @@ ${imagesRule(imagesFolder)}- Work that belongs to another repo or session is not
 - When you are unsure, say so instead of guessing.
 
 ${browserGuidanceBlock()}
+
+${a2uiGuidanceBlock()}
 `
 }
 
@@ -88,6 +91,7 @@ export async function scaffoldWorkspace(
     buildAgentsDocument(bot, instructions, imagesFolder)
   )
   await upsertBrowserGuidance(join(home, 'AGENTS.md'))
+  await upsertA2uiGuidance(join(home, 'AGENTS.md'))
   await writeIfMissing(
     join(home, '.opencode', 'opencode.json'),
     `${JSON.stringify(

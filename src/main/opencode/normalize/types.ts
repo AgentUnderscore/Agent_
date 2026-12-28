@@ -1,6 +1,8 @@
 /** The minimal event shape the normalizer reads from OpenCode. */
 export interface RawEvent {
   type: string
+  /** Event creation time in ms, when the server stamped one. */
+  created?: number
   data?: Record<string, unknown>
 }
 
@@ -32,6 +34,14 @@ export interface RawAssistantContent {
   state?: RawToolState
 }
 
+/** Token counts as OpenCode reports them, with cache nested under `cache`. */
+export interface RawTokenUsage {
+  input: number
+  output: number
+  reasoning: number
+  cache: { read: number; write: number }
+}
+
 /** A persisted user message. */
 export interface RawUserMessage {
   id: string
@@ -53,13 +63,26 @@ export interface RawAssistantMessage {
   /** The provider's charge for this message in USD, when it reports one. */
   cost?: number
   /** Token counts for this message, when the provider reports them. */
-  tokens?: {
-    input: number
-    output: number
-    reasoning: number
-    cache: { read: number; write: number }
-  }
+  tokens?: RawTokenUsage
+}
+
+/** A persisted compaction message: running, completed or failed. */
+export interface RawCompactionMessage {
+  id: string
+  type: 'compaction'
+  time: { created: number }
+  status: 'running' | 'completed' | 'failed'
+  reason: 'auto' | 'manual'
+  model?: { providerID: string; id: string; variant?: string }
+  summary?: string
+  cost?: number
+  tokens?: RawTokenUsage
+  error?: { type?: string; message?: string }
 }
 
 /** Any persisted message the normalizer may encounter. */
-export type RawMessage = RawUserMessage | RawAssistantMessage | { id: string; type: string }
+export type RawMessage =
+  | RawUserMessage
+  | RawAssistantMessage
+  | RawCompactionMessage
+  | { id: string; type: string }

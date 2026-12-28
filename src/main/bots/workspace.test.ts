@@ -63,8 +63,16 @@ describe('buildAgentsDocument', () => {
     const document = buildAgentsDocument(bot)
     expect(document).toContain('## Browser')
     expect(document).toContain('`webfetch`')
-    expect(document).toContain('`browser_navigate`')
+    expect(document).toContain('`app_browser.navigate`')
     expect(document.match(/agent-platform:browser:begin/g)).toHaveLength(1)
+  })
+
+  it('includes the compact visual-first A2UI guidance block', () => {
+    const document = buildAgentsDocument(bot)
+    expect(document).toContain('## Visual replies (A2UI)')
+    expect(document).toContain('tools.a2ui.reference')
+    expect(document).toContain('tools.a2ui.choose')
+    expect(document.match(/agent-platform:a2ui:begin/g)).toHaveLength(1)
   })
 })
 
@@ -92,7 +100,9 @@ describe('scaffoldWorkspace', () => {
     const text = await readFile(file, 'utf8')
     expect(text).toContain('Be brief.')
     expect(text).toContain('## Browser')
+    expect(text).toContain('## Visual replies (A2UI)')
     expect(text.match(/agent-platform:browser:begin/g)).toHaveLength(1)
+    expect(text.match(/agent-platform:a2ui:begin/g)).toHaveLength(1)
   })
 })
 
