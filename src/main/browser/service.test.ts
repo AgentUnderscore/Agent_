@@ -18,7 +18,7 @@ const PROFILE: HostBrowserProfile = {
 }
 
 interface FakeContents extends BrowserContentsLike {
-  listeners: Map<string, Array<(...args: any[]) => void>>
+  listeners: Map<string, Array<(...args: unknown[]) => void>>
   loadURLMock: ReturnType<typeof vi.fn>
   loaded: string[]
   backCalls: number
@@ -36,7 +36,7 @@ interface FakeContents extends BrowserContentsLike {
 }
 
 function fakeContents(): FakeContents {
-  const listeners = new Map<string, Array<(...args: any[]) => void>>()
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
   const loadURLMock = vi.fn(async (url: string) => {
     contents.currentUrl = url
     contents.currentTitle = `Title of ${url}`

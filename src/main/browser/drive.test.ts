@@ -63,16 +63,19 @@ const GUARD: DriveGuard = {
 
 describe('createDriveDecider', () => {
   it('forwards the drive request and runs the drive validator and precheck', async () => {
-    const decideGuarded = vi.fn(async (_request: unknown) => ({
-      ok: true,
-      accepted: true,
-      answers: { operation: choice('operation', 'done') },
-      attempts: 1,
-      removed: {},
-      rejections: [],
-      reasons: [],
-      latencyMs: 3
-    }))
+    const decideGuarded = vi.fn(async (request: unknown) => {
+      void request
+      return {
+        ok: true,
+        accepted: true,
+        answers: { operation: choice('operation', 'done') },
+        attempts: 1,
+        removed: {},
+        rejections: [],
+        reasons: [],
+        latencyMs: 3
+      }
+    })
     const decider = createDriveDecider({ decideGuarded })
     const request: DriveDecisionRequest = {
       state: 'Goal: finish',

@@ -35,11 +35,11 @@ vi.mock('@hyperbolictonic/hypagon-browser', () => ({
   }
 }))
 
-import { createBrowserKit } from './kit'
+import { createBrowserKit, type BrowserKit } from './kit'
 
 const handle = { webContents: {} } as never
 
-function build(pageVisible?: () => boolean) {
+function build(pageVisible?: () => boolean): BrowserKit {
   return createBrowserKit(handle, {
     windowFocused: () => true,
     appVersion: '0.0.0-test',

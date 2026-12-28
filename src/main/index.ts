@@ -2,8 +2,11 @@ import { app, BrowserWindow, Notification, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import type { Chat } from '../shared/chat-types'
 import type { AppEvent } from '../shared/events'
 import { label } from '../shared/labels'
+import type { Project } from '../shared/project-types'
+import type { Bot } from '../shared/types'
 import { upsertA2uiGuidance } from './a2ui/guidance'
 import { BackgroundService } from './background'
 import { upsertBrowserGuidance } from './browser/guidance'
@@ -107,7 +110,9 @@ function showWindow(): void {
 }
 
 /** Every bot, chat and project the app knows about. */
-async function workspaceRecords(services: Services) {
+async function workspaceRecords(
+  services: Services
+): Promise<{ bots: Bot[]; chats: Chat[]; projects: Project[] }> {
   const [bots, chats, projects] = await Promise.all([
     services.registry.list(),
     services.chats.list(),

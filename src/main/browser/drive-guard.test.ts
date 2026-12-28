@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DecisionAnswer, DecisionChoiceAnswer } from '../decisions/answers'
-import type { DecisionQuestions } from '../decisions/types'
+import type { DecisionQuestions, GuardRejection } from '../decisions/types'
 import { validateDriveAnswers, type DriveGuard } from './drive-guard'
 
 const QUESTIONS: DecisionQuestions = {
@@ -69,7 +69,11 @@ function done(probability: number): DecisionAnswer {
   return { type: 'predicate', name: 'done', probability, answer: probability >= 0.5 }
 }
 
-function check(answers: Record<string, DecisionAnswer>, guard: unknown = GUARD, questions = QUESTIONS) {
+function check(
+  answers: Record<string, DecisionAnswer>,
+  guard: unknown = GUARD,
+  questions = QUESTIONS
+): GuardRejection[] {
   return validateDriveAnswers(answers, guard, questions)
 }
 

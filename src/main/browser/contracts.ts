@@ -20,7 +20,7 @@ export interface BrowserContentsLike {
     goBack(): void
     goForward(): void
   }
-  on(event: string, listener: (...args: any[]) => void): unknown
+  on(event: string, listener: (...args: unknown[]) => void): unknown
 }
 
 /** One hosted browser view, wrapped so the service never imports Electron at runtime. */

@@ -131,10 +131,12 @@ function watchContents(
   }
   wc.on(
     'did-fail-load',
-    (_event: unknown, code: number, description: string, _url: string, isMainFrame: boolean) => {
+    (_event: unknown, code: unknown, description: unknown, _url: unknown, isMainFrame: unknown) => {
       // -3 is ERR_ABORTED: a newer navigation replaced this one, not a failure.
-      if (isMainFrame && code !== -3) {
-        update({ error: `${description || 'The page failed to load'} (${code})` })
+      if (isMainFrame && typeof code === 'number' && code !== -3) {
+        const reason =
+          typeof description === 'string' && description ? description : 'The page failed to load'
+        update({ error: `${reason} (${code})` })
       }
     }
   )
