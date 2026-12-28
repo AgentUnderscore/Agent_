@@ -1,6 +1,7 @@
 # Agent_ Multi-Harness Orchestrator — Experimental Roadmap
 
-Status: draft plan, 2026-12-25. Target branch: `experimental/harness-orchestrator`.
+Status: draft plan, 2026-12-25 (updated 2026-12-28: Claude native adapter added).
+Target branch: `experimental/harness-orchestrator`.
 Scope: experimental branch first; production paths stay untouched until a slice proves itself.
 
 ## 1. Goal
@@ -11,14 +12,19 @@ Add a hand-rolled, minimal multi-harness layer to Agent_ so that:
   existing OpenCode chat, session, roster, team, schedule and stored data keeps working
   through the current `OpenCodePort` path unchanged.
 - Each harness uses its **native strengths** instead of a lowest-common-denominator wrapper:
-  OpenCode native service, Codex `app-server`, ACP agents, and later Claude Code / Pi.
+  OpenCode native service, Codex `app-server`, Claude Agent SDK, ACP agents, and later Pi.
 - **ACP** is the breadth adapter for ACP-compatible agents.
 - **A2A v1.0** is the boundary for remote/opaque agents (e.g. eve.dev A2A channel,
   external A2A agents) and optionally for exposing Agent_ agents.
 - Execution can be **local**, in **containers/VMs**, or **remote**; defaults stay open and
   free (local processes, Docker/Podman, stdio ACP), with managed sandboxes strictly optional.
-- Codex is the first new harness; ACP gives wide compatibility; orchestration owns
-  inter-agent messaging and delegation.
+- Codex is the first new harness and Claude native the second; ACP gives wide
+  compatibility; orchestration owns inter-agent messaging and delegation.
+- Claude Code binaries are **not installed by default**: Agent_ uses a user-preinstalled
+  binary or an explicit optional install, never bundling them in the base installer.
+- Every harness adapter is **cross-platform**: Windows, macOS and Linux (x64 and arm64
+  where the harness ships a build), with platform-specific binary discovery, process
+  cleanup, optional installers and verification on all three operating systems.
 
 ### Non-goals for v1 of the branch
 
@@ -29,6 +35,9 @@ Add a hand-rolled, minimal multi-harness layer to Agent_ so that:
 - Workflow "durable World", cloud accounts/sync, mobile, marketplace, push notifications,
   gRPC / HTTP+JSON A2A bindings, extended Agent Card, A2A 0.3.
 - Fork/compact/move parity for every new harness. Capability-gate: hide what a harness lacks.
+- Bundling or auto-installing Claude Code binaries in the default installer; Claude support
+  is opt-in through a preinstalled binary or an explicit user-approved install.
+- Offering Claude.ai login inside Agent_ or collecting/intermediating Claude credentials.
 
 ## 2. Decisions already made
 
@@ -37,7 +46,11 @@ Add a hand-rolled, minimal multi-harness layer to Agent_ so that:
 | Mixed chats | Yes, if possible — via peer mode; existing chats stay native mode |
 | Existing OpenCode | Must keep working; legacy `OpenCodePort`, chats, rosters, teams, schedules untouched |
 | Execution | Local + remote JS sandboxes + VMs/containers; open/free defaults |
+| Platforms | Windows, macOS and Linux for every harness adapter, binary probe and optional install path |
 | Next harness | Codex (installed locally) |
+| Second harness | Claude native via `@anthropic-ai/claude-agent-sdk`; optional user-preinstalled or explicitly installed Claude Code binary per OS/arch |
+| Claude binary install | Never bundled or auto-installed by default; detect preinstalled Claude Code per OS, offer an explicit optional install/update matching OS/arch later |
+| Claude authentication | No Claude.ai login inside Agent_; use a user-authenticated Claude Code binary, API key or supported cloud provider |
 | Compatibility | Wide via ACP; A2A for remote agents (eve has an A2A v1.0 channel) |
 | Interop | Minimal ACP + A2A; A2A data model internally, A2A wire only at boundary |
 | Approach | Hand-rolled minimal core, not an Alook fork; reuse official SDKs |
@@ -58,6 +71,7 @@ Main
        └─ Runtime adapters (one per harness)
             ├─ opencode-native   (wraps existing OpenCodePort; local or remote base URL)
             ├─ codex-native      (installed codex app-server; reuses Codex login)
+            ├─ claude-native     (@anthropic-ai/claude-agent-sdk; optional Claude Code binary per OS/arch; no default bundle)
             ├─ acp               (@agentclientprotocol/sdk client; queue busy input)
             ├─ a2a-client        (remote-a2a participant, @a2a-js/sdk; eve etc.)
             └─ fake              (tests/conformance)
@@ -99,7 +113,7 @@ Boundary:
 - **Delegation / messaging**:
   - `delegate(to, instruction, inputs?, wait?, budget?)` exposed as a host tool in every
     harness via its native mechanism (OpenCode client MCP today; Codex host tools/MCP;
-    ACP host tools via MCP; A2A maps to remote message).
+    Claude in-process SDK MCP server; ACP host tools via MCP; A2A maps to remote message).
   - Room messages / `@handle` mention routes a message to a participant's inbox.
   - Tasks are async by default: caller receives `{ taskId, status }`; completion is delivered
     as an inbox message/tool result. Optional `wait` for short tasks.
@@ -177,21 +191,78 @@ JSON-RPC; verify installed Codex login/subscription works without API keys; insp
 approvals, models.
 
 Deliverables:
-- `codex-native` adapter: probe and launch (PATH + Windows app-bundle discovery), stream
-  normalized events, steer, approvals, cancel/interrupt, resume by thread id, model catalog,
-  reasoning/fast settings; Windows process-tree cleanup.
+- `codex-native` adapter: probe and launch across Windows, macOS and Linux (PATH + platform
+  install locations: Windows app bundle, macOS app bundle/Homebrew, Linux user paths),
+  stream normalized events, steer, approvals, cancel/interrupt, resume by thread id, model
+  catalog, reasoning/fast settings; cross-platform process-tree cleanup (Windows tree kill,
+  POSIX process groups).
 - Expose `delegate` (host tool/MCP) to Codex sessions.
 - Peer room can hold OpenCode + Codex + fake participants; capability-gated UI.
 - Tests: normalizer/unit tests; integration test with installed Codex behind an env gate;
-  process-cleanup test.
+  process-cleanup tests.
 
 Acceptance:
 - In a local peer room an OpenCode participant delegates to Codex; Codex edits in its
-  workspace and returns an artifact; reload resumes Codex thread; killing app leaves no
-  child processes; Codex uses existing login (no OPENAI_API_KEY required).
+  workspace and returns an artifact; reload resumes Codex thread; killing the app leaves no
+  child processes on Windows, macOS or Linux; Codex uses existing login (no OPENAI_API_KEY
+  required).
 - `pnpm gates` green.
 
-### Slice 3 — Minimal ACP client adapter
+### Slice 3 — Claude native adapter (optional Claude Code binary)
+
+Spike first (1–2 days): verify `@anthropic-ai/claude-agent-sdk` in Electron main on
+Windows, macOS and Linux (0.3.x; bundles or points at Claude Code 2.1.x), streaming
+input/output, `canUseTool`/`AskUserQuestion` approval round-trip, `interrupt()`,
+resume/fork, in-process SDK MCP tools, and cross-platform process cleanup. Confirm
+binary strategy per OS/arch: detect a user-installed `claude` first (PATH + platform
+install locations: Windows `.local/bin`/npm/app install, macOS `~/.local/bin`,
+Homebrew and app bundle, Linux `~/.local/bin`, distro and npm paths); an app-managed
+download is optional and never part of the default build.
+
+Deliverables:
+- `claude-native` adapter over `@anthropic-ai/claude-agent-sdk` and `query()` with
+  streaming input, `includePartialMessages`, `forwardSubagentText` and `canUseTool`:
+  probe/version/auth status, capability flags, stream normalized events
+  (text/reasoning/tool/result/usage/compaction/rate-limit/subagent), steer/queue,
+  `interrupt()`, approvals and clarifying questions, resume by native session ID,
+  fork, and capability-gated model/effort/permission-mode controls.
+- Optional Claude binary handling across Windows, macOS and Linux (x64 and arm64):
+  detect preinstalled Claude Code per platform and show version, auth state and
+  availability in Settings; allow a manual executable path; provide an explicit
+  optional install/update action only if the spike supports it cleanly. Any managed
+  download must select the matching OS/arch package (`win32-x64/arm64`,
+  `darwin-x64/arm64`, `linux-x64/arm64`, `linux-x64/arm64-musl`) and account for
+  per-OS signing/notarization/package constraints. Do not ship
+  `@anthropic-ai/claude-agent-sdk-*` native binaries in the default installer or
+  auto-download them; set `pathToClaudeCodeExecutable` to the chosen binary and
+  report unavailable when none exists or the OS/arch is unsupported.
+- Host tools (`delegate`, A2UI, browser, toolbox, schedules) exposed through an
+  in-process SDK MCP server (`createSdkMcpServer` / `tool()`) over a shared
+  transport-agnostic tool registry, reusing the existing bridge handlers.
+- Auth guardrails: no Claude.ai login inside Agent_ and no credential collection or
+  intermediation. Accept a user-authenticated Claude Code binary, API key or
+  supported cloud provider (Bedrock / Vertex / Foundry); surface unauthenticated
+  status as an actionable state, not a failed session.
+- Peer room can hold OpenCode + Codex + Claude + fake participants; UI shows harness
+  badges, approvals, questions, model/effort controls and capability gaps.
+- Tests: normalizer/unit tests; per-OS path discovery tests; integration test with a
+  preinstalled Claude Code behind an env gate; process-cleanup tests; host MCP tool
+  round-trip; absent-binary and unauthenticated probe tests.
+
+Acceptance:
+- With a user-preinstalled or explicitly installed Claude Code on Windows, macOS or
+  Linux, a peer room adds a Claude participant alongside OpenCode or Codex; it streams
+  text and tools, routes an approval and an `AskUserQuestion` through Agent_ UI, calls a
+  host MCP tool, interrupts, and resumes after reload; killing the app leaves no child
+  processes on any of the three platforms.
+- With no Claude binary installed on any platform, the app works normally, unchanged in
+  installer size, and Settings shows Claude as unavailable with the optional install/path
+  path for that OS and architecture.
+- Claude uses only the auth chosen by the user; no Claude.ai login or credentials are
+  hosted by Agent_.
+- `pnpm gates` green.
+
+### Slice 4 — Minimal ACP client adapter
 
 Deliverables:
 - `acp` adapter using `@agentclientprotocol/sdk` (2.16.x): stdio launch profiles
@@ -201,8 +272,9 @@ Deliverables:
   `fs/read_text_file`, `fs/write_text_file` (scoped to session workspace), later terminal
   methods; capability-gated `session/set_mode` + `session/set_config_option` (model/reasoning);
   busy input queues (no portable steer).
-- Profile registry (user-configurable) + fixture ACP server in tests; one real ACP agent
-  smoke test (e.g. installed Cursor/Grok/Agy) behind env gate.
+- Profile registry (user-configurable, cross-platform launch/path handling for Windows,
+  macOS and Linux) + fixture ACP server in tests; one real ACP agent smoke test (e.g.
+  installed Cursor/Grok/Agy) behind env gate.
 - `delegate` for ACP agents via host MCP/stdio bridge.
 
 Acceptance:
@@ -210,7 +282,7 @@ Acceptance:
   request surfaces in the same approval UI; capabilities hide unsupported controls.
 - Gates green.
 
-### Slice 4 — Remote participants (OpenCode server + A2A client)
+### Slice 5 — Remote participants (OpenCode server + A2A client)
 
 Deliverables:
 - Remote OpenCode: adapter config with `baseUrl` + auth/password headers, reusing existing
@@ -229,7 +301,7 @@ Acceptance:
   prompt can be answered; cancel works; auth headers only from credential/config store.
 - Gates green.
 
-### Slice 5 — A2A server boundary (expose Agent_ agents/teams)
+### Slice 6 — A2A server boundary (expose Agent_ agents/teams)
 
 Deliverables:
 - A2A v1.0 JSON-RPC server (`@a2a-js/sdk`) optionally enabled in Settings; `GET
@@ -244,7 +316,7 @@ Acceptance:
   the card, run a task, stream status, complete with artifact, cancel; unauthenticated remote
   access refused; gates green.
 
-### Slice 6 — Sandbox and workspace providers (expansion)
+### Slice 7 — Sandbox and workspace providers (expansion)
 
 Deliverables (incremental; not all in one go):
 - `WorkspaceRef`/sandbox seam finalised; local workspace policy explicit (path confinement;
@@ -253,27 +325,38 @@ Deliverables (incremental; not all in one go):
   workspace, env/credential injection; native local CLI harnesses can optionally run in a
   container runner later.
 - Evaluate remote JS/VM lane: only if needed, add a thin AI SDK `HarnessAgent` sandboxed lane
-  (e.g. just-bash / Vercel Sandbox) as a separate adapter; not a dependency of slices 0–5.
+  (e.g. just-bash / Vercel Sandbox) as a separate adapter; not a dependency of slices 0–6.
 - Optional OpenCode A2A facade (expose OpenCode server as A2A) for external orchestrators.
 
 Acceptance:
 - An ACP agent in a container completes a task against a mounted workspace with approvals
-  mediated by the host; local runs unaffected; packaging/build verified on Windows.
+  mediated by the host; local runs unaffected; packaging/build verified on Windows, macOS
+  and Linux.
 
-### Slice 7 — Later harness breadth (as needed)
+### Slice 8 — Later harness breadth (as needed)
 
-- Claude Code native lane (stream-json / Agent SDK), Pi / Pi Durable, additional ACP
-  profiles; reuse capability contract and normalizer tests; only after slices 1–4 are solid.
+- Pi / Pi Durable, additional ACP profiles, and optional Claude-over-ACP
+  (`@agentclientprotocol/claude-agent-acp`) if a second Claude route earns its keep;
+  reuse capability contract and normalizer tests; only after slices 1–5 are solid.
 
 ## 5. Repository notes and guardrails
 
 - New code in `src/main/harness/` and `src/shared/harness/` (naming to be finalised against
   existing `src/shared` structure); keep modules small (gates enforce size/docs/imports).
-- New runtime deps only when justified: `@agentclientprotocol/sdk`, `@a2a-js/sdk`,
-  `@openai/codex-sdk` (or none for Codex if raw JSON-RPC is chosen); follow existing
-  dependency and packaging verification.
-- Electron main process only; no Node/Codex/ACP code in renderer. Preload/IPC contracts go
-  through shared zod-validated handlers as existing code does.
+- New runtime deps only when justified: `@anthropic-ai/claude-agent-sdk` (import `/core`
+  when bundling to avoid duplicate `zod`/MCP SDK copies), `@agentclientprotocol/sdk`,
+  `@a2a-js/sdk`, `@openai/codex-sdk` (or none for Codex if raw JSON-RPC is chosen); follow
+  existing dependency and packaging verification.
+- Never ship Claude Code binaries by default: omit the SDK's native platform packages from
+  the base installer and discover a preinstalled `claude` via `pathToClaudeCodeExecutable`.
+  An explicit optional install/update flow, if added, downloads separately with version and
+  integrity checks; the 0.3.x win32-x64 binary package is ~329 MB unpacked.
+- Cross-platform by default: every adapter, binary probe, process cleanup and optional
+  installer must work on Windows, macOS and Linux (x64 and arm64 where supported); no
+  Windows-only path or process assumptions. CI/test matrix covers all three OSes, with
+  integration tests env-gated on available harness binaries.
+- Electron main process only; no Node/Codex/Claude/ACP code in renderer. Preload/IPC contracts
+  go through shared zod-validated handlers as existing code does.
 - Do not touch existing `OpenCodePort`, `ChatRunner`, `ChatRegistry`, `ScheduleRunner`
   behaviour for legacy chats; new fields optional with defaults.
 - Before creating new components/hooks/utilities: run the anti-slop reuse finder and gates per
@@ -290,9 +373,13 @@ Acceptance:
 | Protocol/process edge cases (JSON-RPC framing, Windows process trees, resume) | Thin adapters, explicit tests; study Alook's adapter tests/contracts for cases; reuse agent-driver ideas without vendoring |
 | ACP capability variance | Capability flags + queue fallback + hide unsupported UI; fixture server tests |
 | A2A/eve simplicity (coarse updates, one task per context, v1 only) | Map to our Task model; don't rely on token streaming; document limitations in UI |
-| Scope creep across many harnesses | Freeze slices; Codex + ACP only for now; fake adapter for everything else |
+| Scope creep across many harnesses | Freeze slices; Codex + Claude + ACP only for now; fake adapter for everything else |
+| Claude binary absent, too old or unauthenticated | Probe reports unavailable with an actionable Settings state on every OS; optional explicit install/path; version and capability gates; default build unchanged |
+| Claude auth/terms (no Claude.ai login in third-party apps) | No in-app login or credential storage; use a user-authenticated Claude Code binary, API key or supported cloud provider; legal/branding review before release |
+| Claude binary packaging/version drift across OS/arch (~329 MB win32-x64 package; macOS signing/notarization; Linux glibc/musl) | Do not bundle by default; validate/detect the user's binary; optional separate installer/update with OS/arch matching and integrity checks; verify on Windows, macOS and Linux; feature-detect capabilities |
+| Platform-specific process trees, paths and installers (Windows/macOS/Linux) | Shared platform helpers, per-OS discovery tests, process-cleanup tests, and CI/packaging verification on all three OSes |
 | Breaking existing chats | Legacy path untouched, feature flag, regression tests |
-| Electron bundling/size for SDKs | Verify build after each added dependency; prefer zero-dep adapters where reasonable |
+| Electron bundling/size for SDKs | Verify build after each added dependency; prefer zero-dep adapters where reasonable; use SDK `/core` entry and exclude unused native packages |
 | Duplicate transcripts/sources of truth | Our event log is UI source; native store only for resume; reconcile approvals on reconnect |
 
 ## 7. Open decisions before coding
@@ -303,16 +390,27 @@ Acceptance:
 2. `delegate` default: async task + inbox notification (recommended) vs blocking tool call;
    likely support `wait` option for short calls.
 3. Codex implementation after spike: `@openai/codex-sdk` vs raw `codex app-server` JSON-RPC.
-4. Whether Slice 1 includes minimal renderer room UI or stays IPC/test-only until Slice 2.
-5. Whether A2A server exposure (Slice 5) ships in this branch or is deferred to a follow-up;
-   remote A2A client (Slice 4) is higher priority.
-6. Whether container sandbox is in-branch (Slice 6) or the branch stops after remote A2A.
+4. Claude binary strategy after the Slice 3 spike: preinstalled detection + manual path only
+   first vs an explicit app-managed install/update action across Windows, macOS and Linux
+   (recommend preinstalled + manual path first; add managed install only if per-OS packaging,
+   signing and integrity checks prove clean).
+5. Claude auth for distributed builds: user-authenticated installed Claude Code vs API
+   key / supported cloud provider; no in-app Claude.ai login either way.
+6. Whether Slice 1 includes minimal renderer room UI or stays IPC/test-only until Slice 2.
+7. Whether A2A server exposure (Slice 6) ships in this branch or is deferred to a follow-up;
+   remote A2A client (Slice 5) is higher priority.
+8. Whether container sandbox is in-branch (Slice 7) or the branch stops after remote A2A.
 
 ## 8. Definition of done for the experiment
 
-- Create/participate in a peer room mixing OpenCode, Codex and an ACP agent locally; agents
-  delegate tasks to each other via a `delegate` tool; results arrive as artifacts/messages;
-  approvals work; reload resumes sessions; legacy chats untouched.
+- Create/participate in a peer room mixing OpenCode, Codex, Claude and an ACP agent locally;
+  agents delegate tasks to each other via a `delegate` tool; results arrive as
+  artifacts/messages; approvals work; reload resumes sessions; legacy chats untouched.
+- Every harness adapter and optional binary path works on Windows, macOS and Linux (x64 and
+  arm64 where supported), with process cleanup and packaging verified on all three.
+- Claude works with a user-preinstalled or explicitly installed Claude Code binary; the
+  default installer carries no Claude binary, and an absent or unauthenticated Claude is a
+  clear actionable state on every OS rather than a broken build.
 - Connect remote participants over native remote OpenCode and A2A (eve channel-compatible);
-  expose an Agent_ agent over A2A (if Slice 5 in scope).
+  expose an Agent_ agent over A2A (if Slice 6 in scope).
 - Gates and tests green; documented capability matrix and limitations.
