@@ -1,9 +1,11 @@
+import type { DecisionTransport } from '../../decisions/port'
 import type { OpenCodePort } from '../port'
 import { OpenCodeAuth } from './auth'
 import { OpenCodeCatalog } from './catalog'
 import { compactSession } from './compact'
 import { compactionState } from './compaction-state'
 import { OpenCodeConnection } from './connection'
+import { OpenCodeDecisionTransport } from './decisions'
 import { sessionDiff } from './diff'
 import { OpenCodeEvents } from './events'
 import { forkSession } from './fork'
@@ -15,11 +17,37 @@ import { OpenCodePermissions } from './permissions'
 import { OpenCodeSessions, sessionDirectory, sessionInfo } from './sessions'
 import { waitSession } from './wait'
 
+/** When to use: the OpenCode adapters sharing one connection — the session port and decision transport. */
+export interface OpenCodeAdapters {
+  port: OpenCodePort
+  decisions: DecisionTransport
+}
+
+/**
+ * When to use: app composition — build the session port and the decision
+ * transport over the same local OpenCode connection.
+ */
+export function createOpenCodeAdapters(
+  serviceEnv?: () => Promise<Record<string, string>>
+): OpenCodeAdapters {
+  const connection = new OpenCodeConnection(serviceEnv)
+  return {
+    port: buildPort(connection, serviceEnv),
+    decisions: new OpenCodeDecisionTransport(connection)
+  }
+}
+
 /** Compose the OpenCode adapters into the port the supervisor consumes. */
 export function createOpenCodeAdapter(
   serviceEnv?: () => Promise<Record<string, string>>
 ): OpenCodePort {
-  const connection = new OpenCodeConnection(serviceEnv)
+  return createOpenCodeAdapters(serviceEnv).port
+}
+
+function buildPort(
+  connection: OpenCodeConnection,
+  serviceEnv?: () => Promise<Record<string, string>>
+): OpenCodePort {
   const catalog = new OpenCodeCatalog(connection)
   const auth = new OpenCodeAuth(serviceEnv)
   const sessions = new OpenCodeSessions(connection)

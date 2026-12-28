@@ -1,6 +1,6 @@
 # Browser
 
-Status: tiered tool surface landed. The Browser tool panel and the `browser_*`
+Status: tiered tool surface and decision-model drive landed. The Browser tool panel and the `browser_*`
 agent tools drive one embedded Chromium view inside Agent_'s main window,
 backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
 `-electron`, `-stealth`, `-agent` at **0.2.0**).
@@ -29,7 +29,7 @@ backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
 
   | Tier | Tools (OpenCode name) | Job |
   | --- | --- | --- |
-  | 1 · prefer | `browser_navigate`, `browser_observe`, `browser_act`, `browser_find` | The normal path: open, read, locate controls and interact (click, type, hover, press, focus, native-select choose, scroll). |
+  | 1 · prefer | `browser_navigate`, `browser_observe`, `browser_act`, `browser_find`, `browser_drive` | The normal path: open, read, locate controls and interact (click, type, hover, press, focus, native-select choose, scroll). `browser_drive` runs a known multi-step goal through observe → decision model → act in one call; the agent supplies field `values` and handles `needs_input` / `human_required`. |
   | 2 · fallback | `browser_screenshot`, `browser_snapshot`, `browser_press_key` | Visual layout/CAPTCHA checks (`marks=true` badges controls; detail `full`/`economy`/`markdown`), a rendered point-in-time page snapshot (`ax_tree`/`markdown`/`html`), or a standalone key press. |
   | 3 · use deliberately | `browser_evaluate_javascript` | Page JS when the primitives cannot express it; it can read and mutate the page and is a bot-detection signal. |
   | untiered | `browser_history` | Back, forward, reload or stop; no preferred alternative exists. |
@@ -54,6 +54,17 @@ backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
   empty shell). It also spells out the tier order and the untrusted-data rule.
 - **Sensitive gates.** The host is wired to Hypagon's `detectSensitiveGate`, so a
   CAPTCHA or age gate can be reported instead of clicked through.
+- **Browser drive.** `browser_drive` (Tier 1) runs Hypagon's `driveTask` over the
+  live primitives with the app's decision service (`docs/DECISIONS.md`). Each
+  step asks free-first typed decision models (`opencode/jev-1.13-free`, then
+  `opencode/jev-1.16` via the local OpenCode service; no separate key), validates
+  the answer deterministically (`drive-guard.ts`), and calls click/type/select/
+  scroll. The agent supplies `values` (field name, label or mark id → exact
+  text); drive never invents typed text and stops with `needs_input` when a value
+  is missing. A sensitive gate stops with `human_required` before any model call
+  so the agent can call `browser_request_human`. Stop statuses: `done`,
+  `blocked`, `human_required`, `needs_input`, `needs_agent`, `failed`,
+  `max_steps`, `error`.
 - **Human-in-the-loop.** `browser_request_human` is untiered (it is not part of
   Tier 2 or 3). `BrowserHumanDesk` (`src/main/browser/human.ts`) owns one pending
   request at a time: `reason`, current URL, request/expiry timestamps and timeout
@@ -95,8 +106,13 @@ Hypagon's `src/main/browser/stealth.ts`:
 | `src/main/browser/service.ts` | View lifecycle, bounds, navigation state and state pushes |
 | `src/main/browser/human.ts` | Pending human request lifecycle, timeout, alert hooks and result |
 | `src/main/browser/kit.ts` | Hypagon host, primitives, target and input bound to the view |
-| `src/main/browser/bridge-tools.ts` | The ten `browser_*` tool handlers and tiered descriptions |
+| `src/main/browser/bridge-tools.ts` | The eleven `browser_*` tool handlers and tiered descriptions |
 | `src/main/browser/tool-inputs.ts` | Tool JSON schemas and argument readers |
+| `src/main/browser/drive.ts` | `DriveDecide` port, `runDriveTask` and browser toolkit adapter |
+| `src/main/browser/drive-guard.ts` | Deterministic answer validator for browser drive |
+| `src/main/browser/drive-input.ts` | `browser_drive` schema and argument reader |
+| `src/main/decisions/*` | Universal decision model API (`DecisionService`, guard, transport seam) |
+| `src/main/opencode/adapter/decisions.ts` | OpenCode-backed decision transport |
 | `src/main/browser/tool-results.ts` | Bounded result payloads, mark tables and eval serialization |
 | `src/main/browser/tiers.ts` | Hypagon tier prefixes for tool descriptions |
 | `src/main/browser/rendered-html.ts` | Rendered HTML snapshot page script |
@@ -120,12 +136,11 @@ Hypagon's `src/main/browser/stealth.ts`:
 
 ## Follow-ups
 
-- `browser_drive`: `driveTask` is available in `hypagon-agent` 0.2.0 (select,
-  scroll, stale retries, `generateText` and indexed `elements`), but it still
-  requires a host-supplied guarded decision port (`DriveDecide`) and text helper.
-  Agent_ has no decision-model client yet; when one is added, wire it as Tier 1
-  `browser_drive` and pass the decision call through the guard. Do not expose a
-  stub without a real port.
+- `browser_drive` automatic text helper (`DriveOptions.generateText`) is
+  intentionally not wired: drive stops with `needs_input` and asks the agent for
+  field values, keeping prose generation with the chat model. A settings-chosen
+  default decision model and decision-call telemetry remain future work; see
+  `docs/DECISIONS.md`.
 - Optional multi-tab support, a visible takeover state (agent vs human driving),
   and downloads.
 - HIL history and `resolve`/`status` agent tools were not added; the panel reply

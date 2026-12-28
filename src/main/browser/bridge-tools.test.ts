@@ -67,6 +67,7 @@ function setup(): {
   }
   target: { screenshot: ReturnType<typeof vi.fn> }
   human: { request: ReturnType<typeof vi.fn> }
+  drive: ReturnType<typeof vi.fn>
 } {
   const primitives = {
     observe: vi.fn(async () => ({
@@ -99,14 +100,22 @@ function setup(): {
       notes: 'User confirmed in the browser panel.'
     }))
   }
+  const drive = vi.fn(async (options: { goal: string }) => ({
+    status: 'done' as const,
+    goal: options.goal,
+    steps: [],
+    message: 'Goal already satisfied.',
+    durationMs: 2
+  }))
   const source: BrowserToolkit = {
     state: () => STATE,
     navigate: vi.fn(async (url: string) => ({ ...STATE, url })),
     command: vi.fn(async () => STATE),
     kit: () => ({ primitives, host, target } as unknown as BrowserKit),
-    human
+    human,
+    drive
   }
-  return { tools: buildBrowserTools(source), source, primitives, host, target, human }
+  return { tools: buildBrowserTools(source), source, primitives, host, target, human, drive }
 }
 
 async function call(
@@ -133,13 +142,14 @@ async function callJSON(
 }
 
 describe('buildBrowserTools', () => {
-  it('exposes the ten browser tools in tier order', () => {
+  it('exposes the eleven browser tools in tier order', () => {
     const { tools } = setup()
     expect(tools.map((tool) => tool.name)).toEqual([
       'navigate',
       'observe',
       'act',
       'find',
+      'drive',
       'history',
       'screenshot',
       'snapshot',
@@ -157,6 +167,7 @@ describe('buildBrowserTools', () => {
     expect(description('observe')).toMatch(/^\[TIER 1 · prefer\] /)
     expect(description('act')).toMatch(/^\[TIER 1 · prefer\] /)
     expect(description('find')).toMatch(/^\[TIER 1 · prefer\] /)
+    expect(description('drive')).toMatch(/^\[TIER 1 · prefer\] /)
     expect(description('screenshot')).toMatch(/^\[TIER 2 · fallback\] /)
     expect(description('snapshot')).toMatch(/^\[TIER 2 · fallback\] /)
     expect(description('press_key')).toMatch(/^\[TIER 2 · fallback\] /)
@@ -407,6 +418,35 @@ describe('buildBrowserTools', () => {
     })
     await expect(call(tools, 'request_human', {})).rejects.toThrow('invalid_input')
     await expect(call(tools, 'request_human', { reason: 'help', timeoutSeconds: 2 })).rejects.toThrow(
+      'invalid_input'
+    )
+  })
+
+  it('runs browser_drive with values and budgets and returns the transcript', async () => {
+    const { tools, drive } = setup()
+    const result = await callJSON(tools, 'drive', {
+      goal: 'Sign in',
+      values: { Email: 'a@b.test' },
+      maxSteps: 5,
+      threshold: 0.6,
+      dryRun: true
+    })
+    expect(drive).toHaveBeenCalledWith({
+      goal: 'Sign in',
+      values: { Email: 'a@b.test' },
+      maxSteps: 5,
+      threshold: 0.6,
+      dryRun: true
+    })
+    expect(result).toEqual({
+      status: 'done',
+      goal: 'Sign in',
+      steps: [],
+      message: 'Goal already satisfied.',
+      durationMs: 2
+    })
+    await expect(call(tools, 'drive', {})).rejects.toThrow('invalid_input')
+    await expect(call(tools, 'drive', { goal: 'x', values: { Email: 1 } })).rejects.toThrow(
       'invalid_input'
     )
   })

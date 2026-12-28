@@ -22,7 +22,14 @@ const source: BrowserToolkit = {
   },
   human: {
     request: async () => ({ status: 'resolved', elapsedSeconds: 0 })
-  }
+  },
+  drive: async (options) => ({
+    status: 'done',
+    goal: options.goal,
+    steps: [],
+    message: 'Done.',
+    durationMs: 0
+  })
 }
 
 describe('BrowserBridge', () => {
@@ -47,6 +54,7 @@ describe('BrowserBridge', () => {
       'observe',
       'act',
       'find',
+      'drive',
       'history',
       'screenshot',
       'snapshot',

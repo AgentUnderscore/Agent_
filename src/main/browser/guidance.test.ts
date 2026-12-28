@@ -20,6 +20,7 @@ describe('browserGuidance', () => {
     expect(guide).toContain('`browser_navigate`')
     expect(guide).toContain('`browser_observe`')
     expect(guide).toContain('`browser_act`')
+    expect(guide).toContain('`browser_drive`')
     expect(guide).toContain('Tier 1')
     expect(guide).toContain('Tier 2')
     expect(guide).toContain('Tier 3')

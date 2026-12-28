@@ -5,10 +5,13 @@ import type { Bot } from '../shared/types'
 import { BotRegistry } from './bots/registry'
 import { ChatRegistry } from './chats/registry'
 import { ChatRunner } from './chats/runner'
+import { createChatRunner } from './chats/runner-setup'
 import { ChatStore } from './chats/store'
 import { WorkspaceProvider } from './computer/workspace-provider'
 import type { OsFileApi } from './computer/provider'
-import { createOpenCodeAdapter } from './opencode/adapter'
+import { createOpenCodeAdapters } from './opencode/adapter'
+import { DecisionService } from './decisions/service'
+import { createBrowserToolkit } from './browser/drive'
 import type { OpenCodePort } from './opencode/port'
 import { OpenCodeSupervisor } from './opencode/supervisor'
 import { ProjectRegistry } from './projects/registry'
@@ -104,6 +107,8 @@ export interface Services {
   browser: BrowserService
   /** Registers the browser tools with OpenCode; closed on quit. */
   browserBridge: BrowserBridge
+  /** The universal typed decision model client any main-process feature can call. */
+  decisions: DecisionService
   workspaceFor(bot: Bot): WorkspaceProvider
   /** Chat workspaces expose `.opencode` so generated subagents can be inspected. */
   workspaceForChat(chat: Chat): WorkspaceProvider
@@ -317,15 +322,18 @@ function createMcpWiring(settings: SettingsService): {
   credentials: CredentialStore
   adapterPort: OpenCodePort
   broker: McpBrokerService
+  decisions: DecisionService
 } {
   const credentials = new CredentialStore(
     join(app.getPath('userData'), 'credentials.json'),
     new SafeStorageCipher()
   )
-  const adapterPort: OpenCodePort = createOpenCodeAdapter(async () => {
+  const adapters = createOpenCodeAdapters(async () => {
     const { mcpServers } = await settings.read()
     return oauthServiceEnv(mcpServers, credentials)
   })
+  const adapterPort = adapters.port
+  const decisions = new DecisionService({ transport: adapters.decisions })
   const broker = new McpBrokerService({
     settings,
     credentials,
@@ -335,7 +343,7 @@ function createMcpWiring(settings: SettingsService): {
     open: async (url) => shell.openExternal(url),
     port: BROKER_PROXY_PORT
   })
-  return { credentials, adapterPort, broker }
+  return { credentials, adapterPort, broker, decisions }
 }
 
 /**
@@ -361,6 +369,7 @@ function createMcpBridges(
   toolbox: ToolboxService,
   scheduleProposals: ScheduleProposalService,
   settings: SettingsService,
+  decisions: DecisionService,
   a2uiFile: string
 ): {
   toolboxBridge: ToolboxBridge
@@ -380,7 +389,7 @@ function createMcpBridges(
   }
   const a2uiBridge = new A2uiBridge(adapterPort, sink)
   const browser = createBrowserService()
-  const browserBridge = new BrowserBridge(browser, adapterPort)
+  const browserBridge = new BrowserBridge(createBrowserToolkit(browser, decisions), adapterPort)
   // The action sender talks through the wrapped port so the a2ui bridge is
   // registered for the directory before an action prompt reaches OpenCode.
   const port = withMcpBridges(adapterPort, [
@@ -410,7 +419,7 @@ export function createServices(): Services {
   const root = join(app.getPath('userData'), 'bots')
   const core = createCore(root)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
-  const { credentials, adapterPort, broker } = createMcpWiring(settings)
+  const { credentials, adapterPort, broker, decisions } = createMcpWiring(settings)
   const toolbox = new ToolboxService(
     join(app.getPath('userData'), 'tools'),
     join(app.getPath('userData'), 'tools.db')
@@ -430,20 +439,11 @@ export function createServices(): Services {
     toolbox,
     review.scheduleProposals,
     settings,
+    decisions,
     join(app.getPath('userData'), 'a2ui.json')
   )
   const port = bridges.port
-  const chatRunner = new ChatRunner(
-    registry,
-    chats,
-    roles,
-    settings,
-    port,
-    (parent) => locations.chatParent(parent),
-    projects,
-    teams,
-    images
-  )
+  const chatRunner = createChatRunner({ registry, chats, roles, settings, port, locations, projects, teams, images })
   const supervisor = new OpenCodeSupervisor(port)
   const terminal = createTerminal({
     registry,
@@ -473,6 +473,7 @@ export function createServices(): Services {
     ...createSessionForks(port),
     credentials,
     broker,
+    decisions,
     chatRunner,
     ...bridges,
     supervisor,

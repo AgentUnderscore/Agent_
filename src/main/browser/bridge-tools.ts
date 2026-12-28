@@ -1,4 +1,5 @@
 import type { ClientMcpTool, ClientMcpToolResult } from '@opencode/client/mcp'
+import type { DriveOptions, DriveResult } from '@hyperbolictonic/hypagon-agent'
 import type {
   BrowserAction,
   BrowserHumanRequestInput,
@@ -7,6 +8,7 @@ import type {
 } from '../../shared/browser'
 import { readOptionalEnum, readString } from '../tools/bridge-args'
 import { fail, text } from '../tools/bridge-format'
+import { DRIVE_INPUT, readDriveOptions } from './drive-input'
 import type { BrowserKit } from './kit'
 import { renderedHtmlScript } from './rendered-html'
 import { encodeEconomyJpeg } from './screenshot-format'
@@ -49,6 +51,8 @@ export interface BrowserToolkit {
   human: {
     request(input: BrowserHumanRequestInput, url: string): Promise<BrowserHumanResult>
   }
+  /** Run driveTask over the live primitives with the app's guarded decision port. */
+  drive(options: DriveOptions): Promise<DriveResult>
 }
 
 const HISTORY_ACTIONS = ['back', 'forward', 'reload', 'stop'] as const
@@ -150,6 +154,22 @@ function findTool(source: BrowserToolkit): ClientMcpTool {
       const options = readFindOptions(args)
       const result = await runTask(() => source.kit().primitives.find(options))
       return text(findPayload(result))
+    }
+  }
+}
+
+function driveTool(source: BrowserToolkit): ClientMcpTool {
+  return {
+    name: 'drive',
+    description: tiered(
+      1,
+      'Run a multi-step goal in the built-in browser in one call: observe -> decision model -> act (click, type, select, scroll) until the goal is done, blocked, needs a human or needs a field value. Use for a known multi-step goal where the decision model can choose each step; use observe/act directly when you need to inspect each step yourself. Supply values (field name, label or mark id -> exact text) for fields it must fill; it never invents typed text. If the result status is "needs_input", call drive again with the returned field in values. If "human_required", call browser_request_human for the gate. Returns the transcript and stop status.'
+    ),
+    inputSchema: DRIVE_INPUT,
+    handler: async (args) => {
+      const options = readDriveOptions(args)
+      const result = await runTask(() => source.drive(options))
+      return text(result)
     }
   }
 }
@@ -335,9 +355,9 @@ function requestHumanTool(source: BrowserToolkit): ClientMcpTool {
 
 /**
  * When to use: the browser client-MCP bridge — the tiered tools exposed to
- * OpenCode as browser_* (tier 1 navigate/observe/act/find, tier 2 screenshot/
- * snapshot/press_key, tier 3 evaluate_javascript, untiered history and
- * request_human).
+ * OpenCode as browser_* (tier 1 navigate/observe/act/find/drive, tier 2
+ * screenshot/snapshot/press_key, tier 3 evaluate_javascript, untiered history
+ * and request_human).
  */
 export function buildBrowserTools(source: BrowserToolkit): ClientMcpTool[] {
   return [
@@ -345,6 +365,7 @@ export function buildBrowserTools(source: BrowserToolkit): ClientMcpTool[] {
     observeTool(source),
     actTool(source),
     findTool(source),
+    driveTool(source),
     historyTool(source),
     screenshotTool(source),
     snapshotTool(source),
