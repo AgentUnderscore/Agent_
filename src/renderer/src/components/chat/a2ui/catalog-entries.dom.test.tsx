@@ -135,6 +135,48 @@ afterEach(() => {
 })
 
 describe('new A2UI catalog entries in the DOM', () => {
+  it('marks Row containers and keeps eight pie legend colors distinct', () => {
+    const messages = testSurface([
+      { id: 'root', component: 'Row', children: ['line', 'pie'] },
+      {
+        id: 'line',
+        component: 'LineChart',
+        title: 'Row trend',
+        data: [{ label: 'Jan', value: 1 }]
+      },
+      {
+        id: 'pie',
+        component: 'PieChart',
+        title: 'Eight slices',
+        data: Array.from({ length: 8 }, (_, index) => ({
+          label: `Slice ${index + 1}`,
+          value: index + 1
+        }))
+      }
+    ])
+    const { container } = render(
+      <A2uiRenderer messages={messages} sessionID="ses_1" sendAction={sender} />
+    )
+
+    const row = container.querySelector('[data-a2ui-row]')
+    expect(row?.getAttribute('data-a2ui-row')).toBe('')
+    expect(row?.classList.contains('flex-wrap')).toBe(true)
+    const charts = row?.querySelectorAll(':scope > [data-a2ui-id] > figure')
+    expect(charts).toHaveLength(2)
+    for (const chart of charts ?? []) {
+      expect(chart.classList.contains('[[data-a2ui-row]>[data-a2ui-id]>&]:flex-[1_1_24rem]')).toBe(
+        true
+      )
+    }
+
+    const pie = screen.getByText('Eight slices').closest('figure') as HTMLElement
+    const swatches = pie.querySelectorAll<HTMLSpanElement>('li > span[aria-hidden="true"]')
+    const colors = [...swatches].map((swatch) => swatch.style.background)
+    expect(colors).toHaveLength(8)
+    expect(colors.every(Boolean)).toBe(true)
+    expect(new Set(colors).size).toBe(8)
+  })
+
   it('binds DatePicker and TimeField to the data model with labels and hints', () => {
     renderSurface()
 

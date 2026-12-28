@@ -120,6 +120,29 @@ describe('appCatalog', () => {
     expect(feedback).toEqual([])
   })
 
+  it.each(['10', '11'])('validates chart color %s against the ten-color palette', (color) => {
+    const { processor, feedback } = surfaceFrom([
+      { version: '1.0', createSurface: { surfaceId: 'colors', catalogId: A2UI_CATALOG_ID } },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId: 'colors',
+          components: [
+            { id: 'root', component: 'LineChart', color, data: [{ label: 'Jan', value: 1 }] }
+          ]
+        }
+      }
+    ])
+
+    if (color === '10') {
+      expect(feedback).toEqual([])
+      expect(processor.getSurface('colors')?.componentsModel.get('root')?.type).toBe('LineChart')
+    } else {
+      expect(feedback.length).toBeGreaterThan(0)
+      expect(processor.getSurface('colors')?.componentsModel.get('root')).toBeUndefined()
+    }
+  })
+
   it('rejects unknown props and unsafe transform shapes on the new entries', () => {
     const bad = surfaceFrom([
       { version: '1.0', createSurface: { surfaceId: 'bad', catalogId: A2UI_CATALOG_ID } },

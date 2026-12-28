@@ -75,6 +75,46 @@ describe('buildA2uiTools', () => {
     await expect(call(tools, 'render', wrong)).rejects.toThrow('invalid_input')
   })
 
+  it('rejects invalid component ids before they reach the renderer', async () => {
+    const tools = buildA2uiTools()
+    const wrong = {
+      messages: [
+        VALID.messages[0],
+        {
+          version: '1.0',
+          updateComponents: {
+            surfaceId: 'demo',
+            components: [
+              { id: 'root', component: 'Column', children: ['s-cheapest'] },
+              { id: 's-cheapest', component: 'Text', text: 'Cheapest' }
+            ]
+          }
+        }
+      ]
+    }
+
+    await expect(call(tools, 'render', wrong)).rejects.toThrow('UAX #31')
+    await expect(call(tools, 'render', wrong)).rejects.toThrow('s-cheapest')
+  })
+
+  it('rejects an update targeting a surface not created in the same call', async () => {
+    const tools = buildA2uiTools()
+    const orphan = {
+      messages: [
+        {
+          version: '1.0',
+          updateComponents: {
+            surfaceId: 'flightPricesJan27',
+            components: [{ id: 'root', component: 'Text', text: 'Hi' }]
+          }
+        }
+      ]
+    }
+
+    await expect(call(tools, 'render', orphan)).rejects.toThrow('createSurface')
+    await expect(call(tools, 'render', orphan)).rejects.toThrow('flightPricesJan27')
+  })
+
   it('rejects a component outside the allowlist', async () => {
     const tools = buildA2uiTools()
     const wrong = {
@@ -143,6 +183,8 @@ describe('buildA2uiTools', () => {
     const render = tools.find((tool) => tool.name === 'render')
     expect(render?.description).toContain('ASCII art')
     expect(render?.description).toContain('reference')
+    expect(render?.description).toContain('UAX #31')
+    expect(render?.description).toContain('self-contained')
   })
 })
 
@@ -192,7 +234,9 @@ describe('A2UI chooser tool', () => {
     })
     const tools = buildA2uiTools(undefined, fake)
     expect(tools.map((tool) => tool.name)).toEqual(['render', 'reference', 'choose'])
-    expect(await call(tools, 'choose', { content: 'Monthly revenue chart', title: 'Revenue' })).toMatchObject({
+    expect(
+      await call(tools, 'choose', { content: 'Monthly revenue chart', title: 'Revenue' })
+    ).toMatchObject({
       useA2ui: true,
       component: 'BarChart'
     })

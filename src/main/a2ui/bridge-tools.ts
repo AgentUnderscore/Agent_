@@ -2,11 +2,13 @@ import type { ClientMcpTool, ClientMcpToolResult } from '@opencode/client/mcp'
 import {
   A2UI_CATALOG_ID,
   A2UI_COMPONENT_NAMES,
+  A2UI_IDENTIFIER_HINT,
   A2UI_MAX_COMPONENTS,
   A2UI_MAX_INPUT_CHARS,
   A2UI_MAX_MESSAGES,
   A2UI_MAX_SURFACES,
   A2UI_PROTOCOL_VERSION,
+  A2UI_SURFACE_SCOPE_HINT,
   a2uiRenderInputSchema,
   checkA2uiRenderBudget,
   type A2uiRenderInput
@@ -38,7 +40,7 @@ const RENDER_INPUT = {
       minItems: 1,
       maxItems: A2UI_MAX_MESSAGES,
       description:
-        'A2UI v1.0 agent-to-renderer messages: createSurface, then updateComponents and optionally updateDataModel. Every message has version "1.0" and exactly one operation key.',
+        'A2UI v1.0 agent-to-renderer messages for one self-contained call: createSurface, then updateComponents and optionally updateDataModel for the same surfaceId. Every message has version "1.0" and exactly one operation key.',
       items: { type: 'object' }
     }
   },
@@ -169,16 +171,15 @@ function renderDescription(): string {
     'Render an interactive A2UI surface inline in the chat transcript for the user to read and act on.',
     'When a reply needs to show something — a chart, graph, plot, dashboard, metrics, table, comparison, timeline, progress, form, picker, image choice, carousel or UI variant — prefer this over ASCII art, Markdown tables or dense prose.',
     `Send version "${A2UI_PROTOCOL_VERSION}" messages using catalogId "${A2UI_CATALOG_ID}". Use createSurface first (surfaceId, catalogId, optional dataModel), then updateComponents with a flat list keyed by id (root id is "root"), and optional updateDataModel. Bind values with {"@path": "/path"}; send actions with {"event": {"name": "...", "context": {...}}}. Build payloads at runtime with loops or helpers when useful; every validated call appears live and interactions return as [A2UI action] objects.`,
+    A2UI_IDENTIFIER_HINT,
+    A2UI_SURFACE_SCOPE_HINT,
     'Call reference first when you are unsure which component or prop fits; never guess strict props.',
     `Catalog highlights: charts (BarChart, LineChart, AreaChart, PieChart, DonutChart, ScatterChart), DataTable, StatGroup, form/picker inputs, ImageGrid, VariantChoice, Tabs, Dialog. Limits: ${A2UI_MAX_SURFACES} surfaces, ${A2UI_MAX_COMPONENTS} components, ${A2UI_MAX_MESSAGES} messages and ${A2UI_MAX_INPUT_CHARS} characters per call.`
   ].join(' ')
 }
 
 /** Build the A2UI bridge tools: render, on-demand reference and optional chooser. */
-export function buildA2uiTools(
-  sink?: A2uiSurfaceSink,
-  chooser?: A2uiChooser
-): ClientMcpTool[] {
+export function buildA2uiTools(sink?: A2uiSurfaceSink, chooser?: A2uiChooser): ClientMcpTool[] {
   const tools: ClientMcpTool[] = [
     {
       name: 'render',

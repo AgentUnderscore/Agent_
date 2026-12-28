@@ -3,6 +3,14 @@ import { z } from 'zod'
 /** Protocol version every generated surface and message must declare. */
 export const A2UI_PROTOCOL_VERSION = '1.0'
 
+/** Agent-facing component-id rule matching the renderer's UAX #31 check. */
+export const A2UI_IDENTIFIER_HINT =
+  'Component ids must be valid Unicode identifiers (UAX #31), e.g. "sCheapest", "chartEarly": use letters, digits or underscores, start with a letter or underscore, and never hyphens, dots or spaces.'
+
+/** Agent-facing rule that every render call is a self-contained surface batch. */
+export const A2UI_SURFACE_SCOPE_HINT =
+  'Each render call is self-contained: include createSurface for each surfaceId together with its updateComponents and updateDataModel in the same call; a later render call cannot update or delete a surface from an earlier call.'
+
 /** Catalog id the renderer registers and every surface must ask for. */
 export const A2UI_CATALOG_ID = 'https://agent-underscore.local/a2ui/catalogs/app/v1/catalog.json'
 
@@ -47,6 +55,16 @@ export const A2UI_COMPONENT_NAMES = [
 export type A2uiComponentName = (typeof A2UI_COMPONENT_NAMES)[number]
 
 const ALLOWED_COMPONENTS: ReadonlySet<string> = new Set(A2UI_COMPONENT_NAMES)
+
+const A2UI_IDENTIFIER = /^[\p{XID_Start}_][\p{XID_Continue}]*$/u
+
+/**
+ * When to use: checking component ids before a payload reaches the renderer;
+ * matches the UAX #31 XID rule used by the A2UI v1.0 validator.
+ */
+export function isA2uiIdentifier(value: string): boolean {
+  return value.length > 0 && A2UI_IDENTIFIER.test(value)
+}
 
 const OPERATIONS = [
   'createSurface',
@@ -116,11 +134,30 @@ export function checkA2uiRenderBudget(input: A2uiRenderInput): A2uiBudgetResult 
       if (!id) return { ok: false, error: 'createSurface needs a surfaceId.' }
       if (!surfaceIds.includes(id)) surfaceIds.push(id)
     }
+    for (const op of ['updateComponents', 'updateDataModel', 'deleteSurface'] as const) {
+      const payload = recordOf(message[op])
+      if (!payload) continue
+      const id = typeof payload.surfaceId === 'string' ? payload.surfaceId : ''
+      if (!id) return { ok: false, error: `${op} needs a surfaceId.` }
+      if (!surfaceIds.includes(id)) {
+        return {
+          ok: false,
+          error: `${op} targets surface "${id}" before any createSurface for it in this call. ${A2UI_SURFACE_SCOPE_HINT}`
+        }
+      }
+    }
     const update = recordOf(message.updateComponents)
     if (!update) continue
     const components = Array.isArray(update.components) ? update.components : []
     for (const entry of components) {
       const component = recordOf(entry)
+      const rawId = typeof component?.id === 'string' ? component.id : ''
+      if (!isA2uiIdentifier(rawId)) {
+        return {
+          ok: false,
+          error: `Component id "${rawId || '(missing)'}" is invalid. ${A2UI_IDENTIFIER_HINT}`
+        }
+      }
       const name = typeof component?.component === 'string' ? component.component : ''
       if (!ALLOWED_COMPONENTS.has(name)) {
         return { ok: false, error: `Component "${name || 'unknown'}" is not in the app catalog.` }

@@ -12,20 +12,20 @@ The `a2ui` module is registered in `src/renderer/src/plugins/builtin.ts` with
 While it is off, an A2UI render call shows as the ordinary tool trace, so
 existing sessions behave unchanged.
 
-| Layer             | File                                                                                            | Role                                                                                                  |
-| ----------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Shared contract   | `src/shared/a2ui.ts`, `src/shared/a2ui-channel.ts`, `src/shared/a2ui-transform.ts`              | Protocol/catalog ids, budgets, allowlist, tool-input parser, feed/action schemas and table transforms |
-| Agent reference   | `src/shared/a2ui-reference.ts`, `src/shared/a2ui-settings.ts`                                   | Exact props, examples and group index for all 38 components; chooser threshold constants and schemas |
-| Code-mode parser  | `src/shared/a2ui-execute.ts`                                                                    | Fallback recovery of render calls from `execute` code when no feed record arrived                     |
-| Agent tools       | `src/main/a2ui/bridge-tools.ts`, `src/main/a2ui/bridge.ts`, `src/main/a2ui/choose.ts`            | Register `render`, on-demand `reference` and Jev-backed `choose`; validate calls and hand surfaces to the feed |
-| Agent guidance    | `src/main/a2ui/guidance.ts`                                                                     | Compact visual-first A2UI block kept current in every bot/chat/project workspace AGENTS.md            |
-| Feed + actions    | `src/main/a2ui/service.ts`, `src/main/ipc/handlers/a2ui.ts`                                     | Persists surfaces and structured actions in `userData/a2ui.json`, queues action prompts per session   |
-| Catalog           | `src/renderer/src/components/chat/a2ui/catalog*.ts(x)`                                          | Zod schemas and React implementations over shadcn/Base UI primitives and app tokens                   |
-| Renderer          | `src/renderer/src/components/chat/a2ui/a2ui-renderer.tsx`                                       | Owns one `MessageProcessor` per mounted batch, renders surfaces, tracks pending/sent/retry actions    |
-| Feed + actions UI | `src/renderer/src/components/chat/a2ui/a2ui-action-card.tsx`, `a2ui-match.ts`, `transcript.tsx` | Renders feed surfaces, structured action cards and inline fallback with de-duplication                |
-| Store             | `src/renderer/src/stores/a2ui-feed.ts`, `app-store.ts`                                          | Live `a2ui.surface` / `a2ui.action` events, reload merge and retry action                             |
-| Action transport  | `src/renderer/src/components/chat/a2ui/a2ui-action-transport.ts`, `a2ui-action-queue.ts`        | Structured IPC submitter with per-session prompt-queue fallback                                       |
-| Demo              | `src/renderer/src/components/chat/a2ui/demo.json`                                               | One 58-component surface covering the catalog and every action flow                                   |
+| Layer             | File                                                                                            | Role                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Shared contract   | `src/shared/a2ui.ts`, `src/shared/a2ui-channel.ts`, `src/shared/a2ui-transform.ts`              | Protocol/catalog ids, budgets, allowlist, tool-input parser, feed/action schemas and table transforms          |
+| Agent reference   | `src/shared/a2ui-reference.ts`, `src/shared/a2ui-settings.ts`                                   | Exact props, examples and group index for all 38 components; chooser threshold constants and schemas           |
+| Code-mode parser  | `src/shared/a2ui-execute.ts`                                                                    | Fallback recovery of render calls from `execute` code when no feed record arrived                              |
+| Agent tools       | `src/main/a2ui/bridge-tools.ts`, `src/main/a2ui/bridge.ts`, `src/main/a2ui/choose.ts`           | Register `render`, on-demand `reference` and Jev-backed `choose`; validate calls and hand surfaces to the feed |
+| Agent guidance    | `src/main/a2ui/guidance.ts`                                                                     | Compact visual-first A2UI block kept current in every bot/chat/project workspace AGENTS.md                     |
+| Feed + actions    | `src/main/a2ui/service.ts`, `src/main/ipc/handlers/a2ui.ts`                                     | Persists surfaces and structured actions in `userData/a2ui.json`, queues action prompts per session            |
+| Catalog           | `src/renderer/src/components/chat/a2ui/catalog*.ts(x)`                                          | Zod schemas and React implementations over shadcn/Base UI primitives and app tokens                            |
+| Renderer          | `src/renderer/src/components/chat/a2ui/a2ui-renderer.tsx`                                       | Owns one `MessageProcessor` per mounted batch, renders surfaces, tracks pending/sent/retry actions             |
+| Feed + actions UI | `src/renderer/src/components/chat/a2ui/a2ui-action-card.tsx`, `a2ui-match.ts`, `transcript.tsx` | Renders feed surfaces, structured action cards and inline fallback with de-duplication                         |
+| Store             | `src/renderer/src/stores/a2ui-feed.ts`, `app-store.ts`                                          | Live `a2ui.surface` / `a2ui.action` events, reload merge and retry action                                      |
+| Action transport  | `src/renderer/src/components/chat/a2ui/a2ui-action-transport.ts`, `a2ui-action-queue.ts`        | Structured IPC submitter with per-session prompt-queue fallback                                                |
+| Demo              | `src/renderer/src/components/chat/a2ui/demo.json`                                               | One 58-component surface covering the catalog and every action flow                                            |
 
 ## Agent tools and surface feed
 
@@ -101,7 +101,17 @@ supported the same way.
 The renderer creates a `MessageProcessor` with `STRICT_VALIDATION` (unknown
 components, props, orphan nodes, dangling child ids and missing root are
 rejected), processes messages atomically and disposes the processor when the
-mounted card unmounts. Processing and runtime errors are shown above the surface;
+mounted card unmounts. Component ids follow the A2UI v1.0 UAX #31 identifier
+rule (`XID_Start`/`XID_Continue` plus `_`). The shared budget check enforces it
+before a surface is recorded, so invalid ids such as `s-cheapest` fail the
+`render` call with `invalid_input` and a retryable message instead of producing
+a partially rendered card. Each render call is self-contained: every
+`updateComponents`, `updateDataModel` or `deleteSurface` must target a
+`surfaceId` created by an earlier `createSurface` in the same call. A later
+render call cannot update an earlier surface (each rendered card owns its own
+`MessageProcessor`), so an orphan update is rejected early with a retryable
+`invalid_input` error instead of reaching the renderer as an opaque
+`INTEGRITY_ERROR` (`Surface not found for message`). Processing and runtime errors are shown above the surface;
 an invalid call with no feed record falls back to the generic tool trace. A
 mounted renderer keeps the message batch it was created with, so transcript
 re-renders caused by sending an action never reset selections or typed values.
@@ -114,10 +124,15 @@ Every generated bot, chat and project `AGENTS.md` carries a marked
 block is deliberately compact (under 4,500 characters, tested): it states the
 visual-first rule — always check A2UI before answering with charts, tables,
 dashboards or interactive content, never ASCII art — names the catalog groups,
-shows the message/binding/action protocol and limits, and tells the agent to
+shows the message/binding/action protocol, the UAX #31 component-id rule, the
+self-contained render-call rule and limits, and tells the agent to
 call `choose` when deciding how to present something and `reference` for exact
-component props instead of guessing. The full 38-component reference never sits
-in the system prompt; it is returned only when the agent asks.
+component props instead of guessing. It also steers chart layout: stack several
+charts in a `Column` at full width rather than side by side in a `Row`, keep
+category labels short, use `height` 240–320 and `color` `"1"`–`"10"` for longer
+series, and note the automatic 10-colour pie/donut palette. The full
+38-component reference never sits in the system prompt; it is returned only when
+the agent asks.
 
 ## Catalog
 
@@ -164,11 +179,18 @@ helpers live in `src/shared/a2ui-transform.ts` and are unit-tested.
 
 - `BarChart`, `LineChart`, `AreaChart`: rows of `{ "label", "value" }` (max 24).
 - `PieChart`, `DonutChart`: positive `{ "label", "value" }` rows only (max 8);
-  slices use the `--chart-*` tokens and a visible legend with labels and values.
+  slices use the 10-colour `--chart-1`–`--chart-10` palette (light and dark
+  tokens in `main.css`) so up to 8 slices never repeat a colour, with a visible
+  legend with labels and values.
 - `ScatterChart`: `{ "x", "y", "label"? }` numeric rows (max 60) on linear axes.
 - All charts take `title`, `description`, optional `xLabel`/`yLabel` (not on
-  pie/donut), `color` (`1`-`5`), and `height` (140-360); empty data renders the
+  pie/donut), `color` (`1`-`10`), and `height` (140-360); empty data renders the
   shared empty state.
+- Chart panels in a `Row` are responsive flex items (`flex: 1 1 24rem` via
+  `[data-a2ui-row]`): at the transcript width two charts wrap onto separate
+  full-width lines instead of shrinking side by side, while wide containers can
+  still place them in columns. `Column`-stacked charts remain plain full-width
+  blocks.
 
 ### UI direction comparison
 
@@ -273,7 +295,8 @@ themes.
 Unit and component coverage:
 
 - `src/shared/a2ui.test.ts` - tool name detection, v1.0 parsing, allowlist and
-  budgets, map/video/audio exclusion, new catalog names.
+  budgets, UAX #31 component ids, self-contained surface create/update order,
+  map/video/audio exclusion, new catalog names.
 - `src/shared/a2ui-execute.test.ts` - recovering A2UI payloads from code-mode
   `execute` calls (inline literal, variable, multiple calls, malformed input).
 - `src/shared/a2ui-transform.test.ts` - filter, sort and aggregate semantics,
@@ -310,7 +333,8 @@ Unit and component coverage:
 - `src/renderer/src/components/chat/a2ui/catalog-entries.dom.test.tsx` (jsdom) -
   DatePicker/TimeField binding and labels, Tabs keyboard switching and ARIA,
   Dialog keyboard open/focus/Escape close, declarative table transforms and
-  aggregate display, chart titles, SVG render and pie legend.
+  aggregate display, chart titles, SVG render, pie legend, Row chart marker and
+  8-slice distinct palette.
 - `src/renderer/src/components/chat/composer-input.dom.test.tsx` (jsdom) -
   regression test for the composer Send button click and Enter submit.
 - `src/renderer/src/components/chat/tool-run.test.ts` - valid A2UI calls, direct

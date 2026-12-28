@@ -18,6 +18,11 @@ const CHART_VARS = {
   '--ts-chart-3': 'var(--chart-3)',
   '--ts-chart-4': 'var(--chart-4)',
   '--ts-chart-5': 'var(--chart-5)',
+  '--ts-chart-6': 'var(--chart-6)',
+  '--ts-chart-7': 'var(--chart-7)',
+  '--ts-chart-8': 'var(--chart-8)',
+  '--ts-chart-9': 'var(--chart-9)',
+  '--ts-chart-10': 'var(--chart-10)',
   color: 'var(--foreground)'
 } as unknown as CSSProperties
 
@@ -28,7 +33,12 @@ const CHART_COLOR = {
   '2': 'color-mix(in oklab, var(--chart-2) 55%, var(--foreground))',
   '3': 'var(--chart-3)',
   '4': 'color-mix(in oklab, var(--chart-4) 55%, var(--foreground))',
-  '5': 'color-mix(in oklab, var(--chart-5) 55%, var(--foreground))'
+  '5': 'color-mix(in oklab, var(--chart-5) 55%, var(--foreground))',
+  '6': 'var(--chart-6)',
+  '7': 'var(--chart-7)',
+  '8': 'var(--chart-8)',
+  '9': 'var(--chart-9)',
+  '10': 'var(--chart-10)'
 } as const
 
 interface ChartRow {
@@ -53,7 +63,12 @@ const CHART_PALETTE = [
   CHART_COLOR['2'],
   CHART_COLOR['3'],
   CHART_COLOR['4'],
-  CHART_COLOR['5']
+  CHART_COLOR['5'],
+  CHART_COLOR['6'],
+  CHART_COLOR['7'],
+  CHART_COLOR['8'],
+  CHART_COLOR['9'],
+  CHART_COLOR['10']
 ] as const
 
 function objectRows(value: unknown, limit: number): Array<Record<string, unknown>> {
@@ -104,7 +119,7 @@ const chartFrame = {
   title: CommonSchemas.DynamicString.optional(),
   description: CommonSchemas.DynamicString.optional(),
   data: CommonSchemas.DynamicValue,
-  color: z.enum(['1', '2', '3', '4', '5']).optional(),
+  color: z.enum(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']).optional(),
   height: z.number().int().min(140).max(360).optional()
 }
 
@@ -124,7 +139,7 @@ function ChartPanel({
   children: ReactNode
 }): React.JSX.Element {
   return (
-    <figure className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-3 text-foreground">
+    <figure className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-3 text-foreground [[data-a2ui-row]>&]:flex-[1_1_24rem] [[data-a2ui-row]>[data-a2ui-id]>&]:flex-[1_1_24rem]">
       {title || description ? (
         <figcaption className={STACK_CLASS.xs}>
           {title ? <span className="text-xs font-semibold text-foreground">{title}</span> : null}
@@ -148,7 +163,7 @@ interface ChartDataProps {
   data?: unknown
   xLabel?: string
   yLabel?: string
-  color?: '1' | '2' | '3' | '4' | '5'
+  color?: '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10'
   height?: number
 }
 

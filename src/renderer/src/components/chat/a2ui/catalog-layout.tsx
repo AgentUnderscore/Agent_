@@ -57,6 +57,7 @@ const RowApi = {
 
 const Row = createComponentImplementation(RowApi, ({ props, buildChild }) => (
   <div
+    data-a2ui-row=""
     className={cn(
       'flex min-w-0 flex-row',
       props.wrap === false ? 'flex-nowrap' : 'flex-wrap',

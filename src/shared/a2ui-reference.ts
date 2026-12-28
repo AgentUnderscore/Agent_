@@ -1,7 +1,9 @@
 import {
   A2UI_CATALOG_ID,
   A2UI_COMPONENT_GROUPS,
+  A2UI_IDENTIFIER_HINT,
   A2UI_PROTOCOL_VERSION,
+  A2UI_SURFACE_SCOPE_HINT,
   type A2uiComponentName,
   type A2uiGroup
 } from './a2ui'
@@ -35,6 +37,9 @@ const GROUP_TITLES: Record<A2uiGroup, string> = {
   data: 'Data',
   charts: 'Charts'
 }
+
+const CHART_REFERENCE_HINT =
+  'Charts: stack several charts in a Column at full width (not side by side in a Row), keep category labels short, and use color "1"-"10".'
 
 function ref(
   name: A2uiComponentName,
@@ -276,7 +281,7 @@ export const A2UI_REFERENCE: readonly A2uiReferenceEntry[] = [
     'BarChart',
     'charts',
     'Vertical bars for comparing categories.',
-    'data: { label|name, value }[] (required; max 24 finite rows); title?; description?; xLabel?; yLabel?; color?: "1"-"5" (default "2"); height?: 140-360 (default 220)',
+    'data: { label|name, value }[] (required; max 24 finite rows); title?; description?; xLabel?; yLabel?; color?: "1"-"10" (default "2"); height?: 140-360 (default 220)',
     `{ "id": "chart", "component": "BarChart", "title": "Revenue", "data": [{ "label": "Jan", "value": 12 }, { "label": "Feb", "value": 18 }], "yLabel": "k" }`
   ),
   ref(
@@ -297,7 +302,7 @@ export const A2UI_REFERENCE: readonly A2uiReferenceEntry[] = [
     'PieChart',
     'charts',
     'Pie slices with legend; positive values only.',
-    'data: { label|name, value }[] (required; positive values only, max 8 slices); title?; description?; color?: "1"-"5"; height?: 140-360 (default 220)',
+    'data: { label|name, value }[] (required; positive values only, max 8 slices); title?; description?; color?: "1"-"10"; height?: 140-360 (default 220)',
     `{ "id": "chart", "component": "PieChart", "title": "Share", "data": [{ "label": "A", "value": 60 }, { "label": "B", "value": 40 }] }`
   ),
   ref(
@@ -311,7 +316,7 @@ export const A2UI_REFERENCE: readonly A2uiReferenceEntry[] = [
     'ScatterChart',
     'charts',
     'XY scatter plot on linear axes.',
-    'data: { x, y, label? }[] (required; numeric, max 60 rows); title?; description?; xLabel?; yLabel?; color?: "1"-"5"; height?: 140-360 (default 220)',
+    'data: { x, y, label? }[] (required; numeric, max 60 rows); title?; description?; xLabel?; yLabel?; color?: "1"-"10"; height?: 140-360 (default 220)',
     `{ "id": "chart", "component": "ScatterChart", "title": "Correlation", "data": [{ "x": 1, "y": 2, "label": "A" }, { "x": 2, "y": 4.5, "label": "B" }] }`
   )
 ]
@@ -322,17 +327,25 @@ export function a2uiReference(name: string): A2uiReferenceEntry | undefined {
   return A2UI_REFERENCE.find((entry) => entry.name.toLowerCase() === wanted)
 }
 
+function entryReferenceText(entry: A2uiReferenceEntry, withRules: boolean): string {
+  const base = `${entry.name} (${entry.group}) — ${entry.summary}\nProps: ${entry.props}\nExample: ${entry.example}`
+  return withRules
+    ? `${base}\nIDs: ${A2UI_IDENTIFIER_HINT}\nCalls: ${A2UI_SURFACE_SCOPE_HINT}`
+    : base
+}
+
 /** When to use: render one component's exact props and minimal example for an agent. */
 export function a2uiReferenceText(name: string): string | undefined {
   const entry = a2uiReference(name)
-  if (!entry) return undefined
-  return `${entry.name} (${entry.group}) — ${entry.summary}\nProps: ${entry.props}\nExample: ${entry.example}`
+  return entry ? entryReferenceText(entry, true) : undefined
 }
 
 /** When to use: list one catalog group's entries with their props and examples. */
 export function a2uiGroupReferenceText(group: A2uiGroup): string {
   const entries = A2UI_REFERENCE.filter((entry) => entry.group === group)
-  return `${GROUP_TITLES[group]}\n\n${entries.map((entry) => a2uiReferenceText(entry.name)).join('\n\n')}`
+  const list = entries.map((entry) => entryReferenceText(entry, false)).join('\n\n')
+  const hint = group === 'charts' ? `\n${CHART_REFERENCE_HINT}` : ''
+  return `${GROUP_TITLES[group]}\nIDs: ${A2UI_IDENTIFIER_HINT}${hint}\n\n${list}`
 }
 
 /** When to use: render the compact A2UI catalog index for an agent's first lookup. */
@@ -340,12 +353,17 @@ export function a2uiReferenceIndex(): string {
   const lines = [
     `A2UI ${A2UI_PROTOCOL_VERSION} catalog · ${A2UI_REFERENCE.length} components · catalogId ${A2UI_CATALOG_ID}`,
     'Call reference({ component: "Name" }) for exact props and an example, or reference({ group: "charts" }) for a whole group.',
+    A2UI_IDENTIFIER_HINT,
+    A2UI_SURFACE_SCOPE_HINT,
     'Dynamic props accept literals or {"@path": "/pointer"} bindings. Actions use {"event": {"name": "...", "context": {...}}}. Props are strict; unknown props are rejected.',
     ''
   ]
   for (const group of A2UI_REFERENCE_GROUPS) {
     const entries = A2UI_REFERENCE.filter((entry) => entry.group === group)
-    lines.push(`${GROUP_TITLES[group]}: ${entries.map((entry) => `${entry.name} (${entry.summary})`).join('; ')}`)
+    lines.push(
+      `${GROUP_TITLES[group]}: ${entries.map((entry) => `${entry.name} (${entry.summary})`).join('; ')}`
+    )
+    if (group === 'charts') lines.push(CHART_REFERENCE_HINT)
   }
   lines.push(
     '',
