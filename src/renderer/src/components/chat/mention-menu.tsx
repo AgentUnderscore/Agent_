@@ -27,7 +27,10 @@ function rowDetail(item: Completion): string {
   return item.command.summary
 }
 
-/** The `@`/`#` completion listbox above the composer. Keyboard is the textarea's. */
+/**
+ * The `@`/`#` completion listbox above the composer. Keyboard is the textarea's.
+ * @affordance chat.mentions - Show @/# completions above the composer and pick one.
+ */
 export function MentionMenu({
   id,
   items,

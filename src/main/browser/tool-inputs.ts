@@ -107,7 +107,7 @@ export const ACT_INPUT = {
     value: {
       type: 'string',
       description:
-        'For action="select": the option value or visible label to choose on a marked native <select> (needs markId).'
+        'For action="select": the option value or visible label to choose on a marked native select control (needs markId).'
     },
     deltaY: {
       type: 'number',

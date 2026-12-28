@@ -6,6 +6,7 @@ One row per interaction. A capability owns exactly one implementation.
 
 | Capability | Owner | What it does |
 |---|---|---|
+| `chat.mentions` | `renderer/src/components/chat/mention-menu.tsx` | Show @/# completions above the composer and pick one. |
 | `color.picker` | `renderer/src/components/common/color-picker.tsx` | Choose a colour from preset swatches or a hex value. |
 | `column.edge` | `renderer/src/components/shell/column-handle.tsx` | Resize a column and show or hide it. |
 | `session.tabs` | `renderer/src/components/shell/session-tabs.tsx` | Switch between a conversation and its threads. |

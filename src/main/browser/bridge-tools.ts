@@ -127,7 +127,7 @@ function actTool(source: BrowserToolkit): ClientMcpTool {
     name: 'act',
     description: tiered(
       1,
-      'Perform one humanlike action in the built-in browser: click, type, hover, press, focus, select or scroll. Address a target by markId from observe/find, a CSS selector, x+y viewport coordinates, targetText, or a sealedToken from find(sealed:true). For a native <select>, use action="select" with markId and value (option value or visible label). Scroll with action="scroll" and deltaY (default 560; positive scrolls down) and no target. Type with action="type" and text (set clearFirst to replace its value, secret to keep it out of the reply); press a key with action="press" and text (default Enter). Returns what changed.'
+      'Perform one humanlike action in the built-in browser: click, type, hover, press, focus, select or scroll. Address a target by markId from observe/find, a CSS selector, x+y viewport coordinates, targetText, or a sealedToken from find(sealed:true). For a native select control, use action="select" with markId and value (option value or visible label). Scroll with action="scroll" and deltaY (default 560; positive scrolls down) and no target. Type with action="type" and text (set clearFirst to replace its value, secret to keep it out of the reply); press a key with action="press" and text (default Enter). Returns what changed.'
     ),
     inputSchema: ACT_INPUT,
     handler: async (args) => {
