@@ -1,7 +1,7 @@
 ---
 description: Implement a UI spec from ui-designer, owning every .tsx/.css edit in scope
 mode: subagent
-model: openai/gpt-6.1-sol
+model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: edit
     resource: "*"

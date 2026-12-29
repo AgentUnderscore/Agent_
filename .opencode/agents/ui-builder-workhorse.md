@@ -2,7 +2,6 @@
 description: Long or multi-file UI implementation from a spec, batched to finish inside one pass
 mode: subagent
 model: opencode-go/deepseek-v4.1-flash
-steps: 24
 permissions:
   - action: edit
     resource: "*"
