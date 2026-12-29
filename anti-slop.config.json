@@ -57,6 +57,10 @@
       "models": ["qwen3-embedding-8b"]
     }
   },
+  "review": {
+    "enabled": true,
+    "autonomy": "auto"
+  },
   "gates": {
     "extra": [
       { "name": "ui-contract", "script": "scripts/checks/check-ui-contract.mjs" },
