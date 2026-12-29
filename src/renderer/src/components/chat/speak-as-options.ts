@@ -1,6 +1,7 @@
 import type { Chat, ChatParticipant } from '../../../../shared/chat-types'
 import type { AgentOption } from '../../../../shared/types'
 import type { ChatCandidate } from '@/components/shell/chat-candidates'
+/** When to use: find the agent that answered the most recent turn in a session. */
 export { lastTurnAgent } from '@/lib/session-agent'
 
 /** The option that leaves the session on the agent it already has. */

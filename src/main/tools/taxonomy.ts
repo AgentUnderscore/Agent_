@@ -1,5 +1,6 @@
 import { SEED_CATEGORIES, isKnownCategory } from '../../shared/tool-categories'
 
+/** When to use: shared tool categories and category validation for tool discovery. */
 export { SEED_CATEGORIES, isKnownCategory }
 
 /** Words where a trailing "s" is part of the word, not a plural marker. */

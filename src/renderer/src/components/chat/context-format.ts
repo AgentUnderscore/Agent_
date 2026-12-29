@@ -5,6 +5,7 @@ import type {
 } from '../../../../shared/context-types'
 import type { ModelRef } from '../../../../shared/types'
 import { label } from '../../../../shared/labels'
+/** When to use: format model cost and token counts consistently in context and schedule views. */
 export { formatCost, formatTokens } from '../schedules/schedule-format'
 
 /** A manual admission, retained until its live operation or persisted turn arrives. */

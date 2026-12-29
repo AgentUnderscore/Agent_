@@ -5,6 +5,7 @@ import { relativeTime } from '@/lib/time'
 // The relative clock lives in the shared lib so other features that show
 // "last used" or "next run" format it identically. Re-exported here so the
 // existing schedule imports keep working.
+/** When to use: format relative timestamps and keep them ticking in schedule views. */
 export { relativeTime, useNow } from '@/lib/time'
 
 /** Absolute local time for tooltips. */

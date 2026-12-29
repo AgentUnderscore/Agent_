@@ -2,14 +2,15 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 548 files, 1454 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 629 files, 1859 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
-## Layouts (10)
+## Layouts (11)
 
 | File | Export | When to use |
 |---|---|---|
+| `renderer/src/components/chat/a2ui/catalog-layout.tsx` | `layoutComponents` | Layout and content entries of the app A2UI catalog. |
 | `renderer/src/components/common/layout.tsx` | `Title` | One-line title in a row, card, or pane header. |
 | `renderer/src/components/common/layout.tsx` | `MetaText` | Small muted line under a title or beside a row; `wrap` lets long text wrap. |
 | `renderer/src/components/common/layout.tsx` | `Grow` | Takes the leftover width of a flex row and clips its content. |
@@ -21,7 +22,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/tools/terminal-layout-store.ts` | `rememberLayout` | Persist a workspace's groups for a reload or crash, if storage allows. |
 | `renderer/src/stores/layout-store.ts` | `useLayoutStore` | Layout preferences that outlive a session but are not app data. |
 
-## Components (270)
+## Components (303)
 
 | File | Export | When to use |
 |---|---|---|
@@ -33,15 +34,45 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/agents/agent-setup.tsx` | `AgentSetup` | Role, model slots, definition, and extra skills for one agent. |
 | `renderer/src/components/agents/agent-skills.tsx` | `AgentSkills` | The additive skill packs an agent can turn on. |
 | `renderer/src/components/agents/model-slot.tsx` | `ModelSlot` | One free/paid model slot: a model select plus a reset to the inherited default. |
+| `renderer/src/components/chat/a2ui/a2ui-action-card.tsx` | `A2uiActionCard` | When to use: show one structured A2UI action in the transcript in place of |
+| `renderer/src/components/chat/a2ui/a2ui-renderer.tsx` | `A2uiRenderer` | When to use: render A2UI v1.0 messages an agent sent through the render tool, |
+| `renderer/src/components/chat/a2ui/a2ui-renderer.tsx` | `A2uiRendererProps` *(type)* | Props of the A2UI surface renderer. |
+| `renderer/src/components/chat/a2ui/a2ui-tool-view.tsx` | `A2uiToolView` | When to use: render one validated A2UI render call from an agent's reply as |
+| `renderer/src/components/chat/a2ui/catalog-field.tsx` | `FieldHeading` | When to use: show an A2UI field's optional label and description above the |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `toneClass` | Token class for a component tone, defaulting to the foreground colour. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `gapClass` | Token class for a layout gap. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `alignClass` | Token class for a flex alignment. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `justifyClass` | Token class for a flex distribution. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `renderChildren` | Render an A2UI child list through the surface's buildChild. Tokens coming |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `optionText` | Text for one resolved choice option, falling back to its value. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `optionDescription` | Description for one resolved choice option, when it is text. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `formatValue` | Format an arbitrary JSON value as text for stats, table cells and key/value rows. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `tonedClass` | Join an optional agent-provided tone into a class list. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `choiceOptionSchema` | Label/value option shared by pickers, radio groups, selects and chips. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `COMMON_PROPS` | Optional enum props shared by several catalog schemas. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `A2uiTone` *(type)* | Shared visual tones exposed by layout, text and data components. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `A2uiGap` *(type)* | Spacing steps shared by layout containers. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `A2uiAlign` *(type)* | Cross-axis alignment steps shared by Row, Column and Box. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `A2uiJustify` *(type)* | Main-axis distribution for Row. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `A2uiChildren` *(type)* | Child-list prop shape after the A2UI binder resolves it. |
+| `renderer/src/components/chat/a2ui/catalog-kit.tsx` | `A2uiBuildChild` *(type)* | Render one resolved child id at an optional data-model path. |
 | `renderer/src/components/chat/approval-card.tsx` | `ApprovalCard` | Ask the user to allow or deny a tool before it runs. |
 | `renderer/src/components/chat/chat-pane.tsx` | `ChatPane` | Render the active session's turns and the composer. The transcript dims while |
 | `renderer/src/components/chat/chat-participants.tsx` | `AddParticipantMenu` | The dashed row that opens a menu of candidates to add. |
 | `renderer/src/components/chat/chat-participants.tsx` | `ChatParticipants` | One row per participant, with its model, host badge and model slot. |
+| `renderer/src/components/chat/compaction-entry.tsx` | `CompactionEntry` | When to use: show a quiet compaction lifecycle entry in a transcript or context history. |
+| `renderer/src/components/chat/compaction-entry.tsx` | `CompactionAnnouncer` | When to use: announce live lifecycle transitions once, without announcing history or deltas. |
 | `renderer/src/components/chat/composer-attachments.tsx` | `ComposerAttachments` | The composer's attachment chips and reading status. Removing a chip moves |
 | `renderer/src/components/chat/composer-error.tsx` | `ComposerError` | Show the last prompt error above the composer. |
 | `renderer/src/components/chat/composer-hint.tsx` | `ComposerHint` | The keyboard hint under the composer, trimmed to what the session offers. |
 | `renderer/src/components/chat/composer-input.tsx` | `ComposerInput` | The composer's input enclosure: mention menu, attachment chips, picker and input row. |
 | `renderer/src/components/chat/composer.tsx` | `Composer` | Capture a prompt and submit it to the active session, or to a `#session`. |
+| `renderer/src/components/chat/context-breakdown.tsx` | `ContextSection` | When to use: progressively disclose one divider-separated context diagnostics section. |
+| `renderer/src/components/chat/context-breakdown.tsx` | `ContextMetrics` | When to use: render wrapping read-only diagnostics without narrow-width label collisions. |
+| `renderer/src/components/chat/context-breakdown.tsx` | `ContextBreakdown` | When to use: inspect the window, prompt, buckets, cache and measured steps for a session. |
+| `renderer/src/components/chat/context-budget-meter.tsx` | `ContextBudgetMeter` | When to use: show used context against the effective compaction or window budget. |
+| `renderer/src/components/chat/context-drawer.tsx` | `ContextDrawer` | When to use: inspect session context usage and request compaction without leaving the conversation. |
+| `renderer/src/components/chat/context-preview.tsx` | `ContextPreview` | When to use: peek at remaining session context, lifecycle and retained diagnostics without opening the drawer. |
 | `renderer/src/components/chat/image-gallery.tsx` | `ImageGallery` | When to use: show one or several images in a transcript. Two or more flow as |
 | `renderer/src/components/chat/image-lightbox.tsx` | `ImageLightbox` | When to use: show one image from a gallery across the window, with the rest of |
 | `renderer/src/components/chat/image-lightbox.tsx` | `ImageLightboxProps` *(type)* | Props for the viewer; the gallery owns the state it shows. |
@@ -52,6 +83,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/question-tool-view.tsx` | `QuestionToolView` | Render the structured questions an agent asked through the `question` tool, |
 | `renderer/src/components/chat/quote-button.tsx` | `QuoteButton` | Quote this reply into the composer. The header uses the quiet icon; the row |
 | `renderer/src/components/chat/quote-button.tsx` | `QuoteTextButton` | Quote one question or passage from a reply into the composer. |
+| `renderer/src/components/chat/reply-content.tsx` | `ReplyTextView` | When to use: render a reply's prose with image runs lifted out of the |
 | `renderer/src/components/chat/reply-markdown.tsx` | `ReplyMarkdown` | Render one block of a reply's markdown with the chat's styling: section labels |
 | `renderer/src/components/chat/session-config-panel.tsx` | `SessionConfigPanel` | When to use: change the active session's agents or models after it has |
 | `renderer/src/components/chat/session-team-picker.tsx` | `SessionTeamPicker` | Pick a team for the active session: switch to an installed team or install |
@@ -114,6 +146,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/schedules/schedule-tool-inputs.tsx` | `ScheduleToolInputs` | The declared inputs of a tool: name, type, and whether it is required. |
 | `renderer/src/components/schedules/schedules-manager.tsx` | `SchedulesManager` | The full schedules page: header, list, row actions, and dialogs. |
 | `renderer/src/components/schedules/schedules-view.tsx` | `SchedulesView` | Schedules nav entry: a create action and a hint when there is no agent or |
+| `renderer/src/components/settings/a2ui-settings.tsx` | `A2uiSettings` | Configure inline A2UI rendering, widget confidence and workspace guidance. |
 | `renderer/src/components/settings/agent-settings.tsx` | `AgentSettings` | Roles, avatar styles, teams, and projects for the agent system. |
 | `renderer/src/components/settings/agent-settings.tsx` | `AgentSection` *(type)* | The agent-system settings sections. |
 | `renderer/src/components/settings/appearance-settings.tsx` | `AppearanceSettings` | Look and feel settings: the text sizes and highlight colour of agent reply |
@@ -203,6 +236,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/shell/chat-workspace.tsx` | `ChatWorkspace` | Chat column plus the tools column and their shared edge handle. |
 | `renderer/src/components/shell/column-handle.tsx` | `ColumnHandle` | One shared edge for a column: drag to resize, tab to show or hide it. |
 | `renderer/src/components/shell/connection-badge.tsx` | `ConnectionBadge` | Show whether the OpenCode service is connected. |
+| `renderer/src/components/shell/context-indicator.tsx` | `ContextIndicator` | When to use: open context diagnostics from a fixed-width session occupancy indicator. |
 | `renderer/src/components/shell/create-agent-dialog.tsx` | `CreateAgentDialog` | Create a new agent with its own workspace. |
 | `renderer/src/components/shell/model-control.tsx` | `ModelSelect` | The model picker alone, for callers that place model and reasoning in separate slots. |
 | `renderer/src/components/shell/model-control.tsx` | `ReasoningSelect` | The reasoning picker alone, or nothing when the selected model has no |
@@ -260,7 +294,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/toolbox/toolbox-settings.tsx` | `ToolboxSettings` | The Toolbox's home in Settings: a compact section header with the nav |
 | `renderer/src/components/toolbox/toolbox-similar.tsx` | `ToolboxSimilar` | What the toolbox already has under this name: the matches, an Open action |
 | `renderer/src/components/toolbox/toolbox-view.tsx` | `ToolboxView` | Toolbox nav entry: a New tool action that opens the create dialog shared |
-| `renderer/src/components/tools/browser-pane.tsx` | `BrowserPane` | Placeholder until the browser provider is connected.  * @surface panel.browser - In-app browser tool panel. |
+| `renderer/src/components/tools/browser-pane.tsx` | `BrowserPane` | The built-in browser: a URL bar and history controls around a native view |
 | `renderer/src/components/tools/empty-pane.tsx` | `EmptyPane` | Centered empty state shared by the tool panels: what this panel shows when it |
 | `renderer/src/components/tools/mcp-pane.tsx` | `McpPane` | The MCP servers the active workspace's OpenCode config provides, with the |
 | `renderer/src/components/tools/terminal-cwd-hint.tsx` | `TerminalCwdHint` | The floating path hint; portalled so the terminal cannot clip it. |
@@ -296,7 +330,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/viewer/pdf-view.tsx` | `PdfView` | When to use: preview a workspace PDF as one centered page with page |
 | `renderer/src/components/viewer/table-view.tsx` | `TableView` | A parsed CSV or TSV as a scrollable table with a sticky header. |
 
-## Services (28)
+## Services (32)
 
 | File | Export | When to use |
 |---|---|---|
@@ -306,6 +340,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/opencode/adapter/compaction-state.ts` | `compactionState` | What became of one admitted compaction. The message may not exist yet when the |
 | `main/opencode/adapter/connection.ts` | `OpenCodeConnection` | Discover or start the service and hold one authenticated client. |
 | `main/opencode/adapter/connection.ts` | `Client` *(type)* | The generated OpenCode client type shared by the adapters. |
+| `main/opencode/adapter/context-usage.ts` | `contextUsage` | When to use: read the active epoch's context occupancy and breakdown from |
+| `main/opencode/adapter/decisions.ts` | `OpenCodeDecisionTransport` | When to use: the OpenCode-backed DecisionTransport. The local OpenCode |
 | `main/opencode/adapter/diff.ts` | `sessionDiff` | The files a session changed between two snapshots. Without a range OpenCode |
 | `main/opencode/adapter/directory-bridge.ts` | `withMcpBridges` | Wrap a port so every bridge's tools are registered for a session's directory |
 | `main/opencode/adapter/directory-bridge.ts` | `DirectoryBridge` | Exposes one named set of tools to OpenCode with a client-MCP registration per |
@@ -316,7 +352,9 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/opencode/adapter/inbox.ts` | `setInboxDelivery` | Change one pending message's delivery mode. |
 | `main/opencode/adapter/inbox.ts` | `compactionPending` | Whether a compaction is still queued for a session. The inbox lists work the |
 | `main/opencode/adapter/inbox.ts` | `clearInbox` | Drop every message a session has queued but not delivered; returns how many. |
+| `main/opencode/adapter/index.ts` | `createOpenCodeAdapters` | When to use: app composition — build the session port and the decision |
 | `main/opencode/adapter/index.ts` | `createOpenCodeAdapter` | Compose the OpenCode adapters into the port the supervisor consumes. |
+| `main/opencode/adapter/index.ts` | `OpenCodeAdapters` *(type)* | When to use: the OpenCode adapters sharing one connection — the session port and decision transport. |
 | `main/opencode/adapter/instructions.ts` | `setInstruction` | Set one API-managed instruction entry on a session. |
 | `main/opencode/adapter/mcp.ts` | `clientMcp` | Expose app-side tools to one session directory over client MCP, resolving |
 | `main/opencode/adapter/move.ts` | `moveSession` | Move an existing session to another project directory. |
@@ -329,7 +367,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/opencode/adapter/sessions.ts` | `OpenCodeSessions` | Own session lifecycle, prompts, and model/agent switching. |
 | `main/opencode/adapter/wait.ts` | `waitSession` | Resolve when a session's agent loop is idle, so work that was steered into it |
 
-## Utils (53)
+## Utils (56)
 
 | File | Export | When to use |
 |---|---|---|
@@ -337,6 +375,9 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/agent-icons.ts` | `AGENT_BACKGROUND_COLORS` | Background swatches offered by the avatar picker. |
 | `renderer/src/lib/agent-icons.ts` | `AGENT_ICON_PACKS` | Every bundled style with its role-to-URL map, in menu order. |
 | `renderer/src/lib/agent-icons.ts` | `AgentIconPack` *(type)* | One bundled icon style and the role assets it contains. |
+| `renderer/src/lib/compaction.ts` | `matchPersistedCompaction` | When to use: find the persisted compaction turn a live operation stands for. |
+| `renderer/src/lib/compaction.ts` | `visibleLiveCompaction` | When to use: pick the live compaction row the transcript should draw. A |
+| `renderer/src/lib/compaction.ts` | `shadowedCompaction` | When to use: find the persisted running turn a live compaction supersedes, |
 | `renderer/src/lib/delimited.ts` | `parseDelimited` | Split delimited text into cells, honouring quoted fields with embedded |
 | `renderer/src/lib/delimited.ts` | `ParsedTable` *(type)* | One parsed table: the header row and the rows under it. |
 | `renderer/src/lib/file-action.ts` | `canAutoComment` | Whether a language is code or a script whose files take comments. Markdown, |
@@ -387,14 +428,71 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (809)
+## Types (1051)
 
 | File | Export | When to use |
 |---|---|---|
+| `main/a2ui/bridge-tools.ts` | `buildA2uiTools` | Build the A2UI bridge tools: render, on-demand reference and optional chooser. |
+| `main/a2ui/bridge-tools.ts` | `A2uiSurfaceSink` *(type)* | Receives each validated render call for the session that issued it. |
+| `main/a2ui/choose.ts` | `createA2uiChooser` | When to use: construct the Jev-backed A2UI widget chooser used by the |
+| `main/a2ui/choose.ts` | `A2uiChooseInput` *(type)* | One short description of what a reply needs to show. |
+| `main/a2ui/choose.ts` | `A2uiChooseReason` *(type)* | Why Jev accepted or declined an A2UI widget. |
+| `main/a2ui/choose.ts` | `A2uiChooseResult` *(type)* | Typed result returned to the agent by the A2UI widget-chooser tool. |
+| `main/a2ui/choose.ts` | `A2uiChooser` *(type)* | The seam the A2UI bridge uses to ask whether and how to present a reply. |
+| `main/a2ui/service.ts` | `A2uiService` | Main-process feed for A2UI surfaces and actions. The bridge records every |
+| `main/a2ui/service.ts` | `A2uiPromptSender` *(type)* | Sends one prompt to the session that owns an A2UI surface. |
+| `main/a2ui/service.ts` | `A2uiNotifier` *(type)* | Pushes an A2UI feed change to the renderer. |
 | `main/background.ts` | `BackgroundService` | The opt-in background shell: while the tray preference is on, closing the |
 | `main/background.ts` | `BackgroundHooks` *(type)* | What the tray needs from the app shell. |
 | `main/bots/registry.ts` | `BotRegistry` | Store and create bots, and keep every bot workspace scaffolded. |
 | `main/bots/registry.ts` | `BotPatch` *(type)* | A partial update to an agent profile. |
+| `main/browser/bridge-tools.ts` | `buildBrowserTools` | When to use: the browser client-MCP bridge — the tiered tools exposed to |
+| `main/browser/bridge-tools.ts` | `BrowserToolkit` *(type)* | What the browser tools drive; BrowserService implements it and tests fake it. |
+| `main/browser/contracts.ts` | `BrowserContentsLike` *(type)* | The slice of Electron.WebContents the browser service drives; faked in tests. |
+| `main/browser/contracts.ts` | `BrowserViewHandle` *(type)* | One hosted browser view, wrapped so the service never imports Electron at runtime. |
+| `main/browser/drive-guard.ts` | `validateDriveAnswers` | When to use: the validator passed to DecisionService.decideGuarded for |
+| `main/browser/drive-guard.ts` | `DriveGuardComponent` *(type)* | When to use: one observed component as drive passes it to the decision guard. |
+| `main/browser/drive-guard.ts` | `DriveGuard` *(type)* | When to use: the deterministic policy drive attaches to each decision call. |
+| `main/browser/drive.ts` | `createDriveDecider` | When to use: the guarded DriveDecide port for driveTask. It stops on a |
+| `main/browser/drive.ts` | `runDriveTask` | When to use: running a browser drive goal through the app's decision service. |
+| `main/browser/drive.ts` | `createBrowserToolkit` | When to use: app composition — adapt the live BrowserService to the bridge |
+| `main/browser/drive.ts` | `DriveDecisionSource` *(type)* | The slice of DecisionService drive needs; tests pass a fake decideGuarded. |
+| `main/browser/human.ts` | `BrowserHumanDesk` | When to use: the browser's human-in-the-loop lifecycle — one pending request |
+| `main/browser/human.ts` | `BrowserHumanAlert` *(type)* | How the app summons and alerts the person while a request is pending. |
+| `main/browser/human.ts` | `BrowserHumanDeskOptions` *(type)* | What the desk needs from the service: a clock and a state-change hook. |
+| `main/browser/kit.ts` | `createBrowserKit` | When to use: a created browser view — build the humanised pointer/keyboard, |
+| `main/browser/kit.ts` | `BrowserKit` *(type)* | The Hypagon automation stack bound to one browser view. |
+| `main/browser/kit.ts` | `BrowserKitDeps` *(type)* | What the host needs from the running app when it builds a kit. |
+| `main/browser/service.ts` | `BrowserService` | When to use: the app's embedded browser — owns the native view, its navigation |
+| `main/browser/service.ts` | `BrowserServiceDeps` *(type)* | What the service needs from the app; the Electron view and automation kit are injected. |
+| `main/browser/tool-inputs.ts` | `readObserveOptions` | When to use: browser_observe handler — validate args into SDK ObserveOptions. |
+| `main/browser/tool-inputs.ts` | `readFindOptions` | When to use: browser_find handler — validate args into SDK FindOptions. |
+| `main/browser/tool-inputs.ts` | `readActOptions` | When to use: browser_act handler — validate args into SDK ActOptions. |
+| `main/browser/tool-inputs.ts` | `readScreenshotOptions` | When to use: browser_screenshot handler — validate plain or Set-of-Marks options. |
+| `main/browser/tool-inputs.ts` | `readSnapshotOptions` | When to use: browser_snapshot handler — validate format, settle time and shadow option. |
+| `main/browser/tool-inputs.ts` | `readPressKey` | When to use: browser_press_key handler — read the key name. |
+| `main/browser/tool-inputs.ts` | `readEvaluateScript` | When to use: browser_evaluate_javascript handler — read the script string. |
+| `main/browser/tool-inputs.ts` | `readRequestHumanOptions` | When to use: browser_request_human handler — validate reason, timeout and alert flag. |
+| `main/browser/tool-inputs.ts` | `NAVIGATE_INPUT` | When to use: browser_navigate input schema. |
+| `main/browser/tool-inputs.ts` | `OBSERVE_INPUT` | When to use: browser_observe input schema. |
+| `main/browser/tool-inputs.ts` | `ACT_INPUT` | When to use: browser_act input schema. |
+| `main/browser/tool-inputs.ts` | `FIND_INPUT` | When to use: browser_find input schema. |
+| `main/browser/tool-inputs.ts` | `HISTORY_INPUT` | When to use: browser_history input schema. |
+| `main/browser/tool-inputs.ts` | `SCREENSHOT_INPUT` | When to use: browser_screenshot input schema. |
+| `main/browser/tool-inputs.ts` | `SNAPSHOT_INPUT` | When to use: browser_snapshot input schema. |
+| `main/browser/tool-inputs.ts` | `PRESS_KEY_INPUT` | When to use: browser_press_key input schema. |
+| `main/browser/tool-inputs.ts` | `EVALUATE_INPUT` | When to use: browser_evaluate_javascript input schema. |
+| `main/browser/tool-inputs.ts` | `REQUEST_HUMAN_INPUT` | When to use: browser_request_human input schema. |
+| `main/browser/tool-inputs.ts` | `ScreenshotOptions` *(type)* | What a screenshot call asks for: plain PNG, or a Set-of-Marks capture. |
+| `main/browser/tool-inputs.ts` | `SnapshotOptions` *(type)* | What a rendered snapshot call asks for. |
+| `main/browser/tool-results.ts` | `trimText` | Cut text to a character budget and mark that it was shortened. |
+| `main/browser/tool-results.ts` | `observePayload` | When to use: browser_observe handler — project the SDK read into a bounded JSON payload. |
+| `main/browser/tool-results.ts` | `findPayload` | When to use: browser_find handler — project the SDK find result into a bounded payload. |
+| `main/browser/tool-results.ts` | `markRows` | When to use: screenshot Set-of-Marks replies — drop geometry and keep act-relevant fields. |
+| `main/browser/tool-results.ts` | `marksText` | Format marks as the compact one-line-per-mark table shown to the model. |
+| `main/browser/tool-results.ts` | `snapshotPayload` | When to use: browser_snapshot handler — bound the rendered content and name its format. |
+| `main/browser/tool-results.ts` | `evalPayload` | When to use: browser_evaluate_javascript handler — make any page value JSON-safe and bounded. |
+| `main/browser/tool-results.ts` | `BrowserMarkRow` *(type)* | One compact Set-of-Marks row suitable for JSON tool output. |
 | `main/chats/adopt.ts` | `adoptIntoEmptyProject` | When to use: move a session into a project that has no agent of its own. The |
 | `main/chats/adopt.ts` | `AdoptDeps` *(type)* | What adopting a session needs; passed in so this stays a plain function. |
 | `main/chats/agent-names.ts` | `sessionAgentNames` | Friendly names for one session's workspace agents, keyed by agent id: |
@@ -410,6 +508,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/chats/registry.ts` | `ChatRegistry` | Store chats and materialise their workspace into callable agents. |
 | `main/chats/registry.ts` | `RosterMeta` *(type)* | Record fields a roster replacement can set alongside the participants. |
 | `main/chats/registry.ts` | `ResolvedParticipant` *(type)* | One participant plus the body its subagent file should carry. |
+| `main/chats/runner-setup.ts` | `createChatRunner` | When to use: app startup — build the one ChatRunner with its real dependencies. |
+| `main/chats/runner-setup.ts` | `ChatRunnerDeps` *(type)* | When to use: composition wiring the chat runner to the registries, settings, port and chat folders. |
 | `main/chats/switch-team.ts` | `switchTeam` | Switch a session to a team. A chat has its roster and brief replaced in |
 | `main/chats/switch-team.ts` | `SwitchTeamDeps` *(type)* | Everything switching a session's team needs. |
 | `main/composition.ts` | `createServices` | Construct the main-process services once at app startup. |
@@ -420,6 +520,41 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/computer/provider.ts` | `ComputerProvider` *(type)* | The seam for a bot computer; v1 implements the workspace only. |
 | `main/credentials/store.ts` | `CredentialStore` | When to use: fall back to an app-stored OAuth client when the env vars a |
 | `main/credentials/store.ts` | `SecretCipher` *(type)* | Encryption the store needs; injected so tests need no Electron. |
+| `main/decisions/answers.ts` | `DecisionChoiceAnswer` *(type)* | When to use: reading a choice answer's winner, distribution and confidence. |
+| `main/decisions/answers.ts` | `DecisionPredicateAnswer` *(type)* | When to use: reading a predicate answer's probability and 0.5-threshold verdict. |
+| `main/decisions/answers.ts` | `DecisionScoreAnswer` *(type)* | When to use: reading a score answer's value and graded distribution. |
+| `main/decisions/answers.ts` | `DecisionAnswer` *(type)* | When to use: consuming any normalized answer from DecisionService. |
+| `main/decisions/answers.ts` | `DecisionUsage` *(type)* | When to use: reporting token usage and cost of one decision call. |
+| `main/decisions/guard.ts` | `gateDecision` | When to use: a precheck boundary (CAPTCHA or age wall) stopping a guarded decision for a human. |
+| `main/decisions/guard.ts` | `runGuardedDecision` | When to use: asking a decision and removing each option a deterministic |
+| `main/decisions/guard.ts` | `GuardDecisionDeps` *(type)* | When to use: the inputs to one guarded decision loop; the service supplies ask and clock. |
+| `main/decisions/port.ts` | `DecisionTransportCall` *(type)* | When to use: one provider call DecisionService makes for a specific model. |
+| `main/decisions/port.ts` | `DecisionTransportResult` *(type)* | When to use: the normalized answers and usage a provider transport returns. |
+| `main/decisions/port.ts` | `DecisionTransport` *(type)* | When to use: the provider seam DecisionService depends on. OpenCode's local |
+| `main/decisions/questions.ts` | `buildDecisionInput` | When to use: turning a request's state, input and instructions into wire input blocks. |
+| `main/decisions/questions.ts` | `toWireQuestions` | When to use: converting canonical typed questions to the OpenCode decision request array. |
+| `main/decisions/questions.ts` | `normalizeDecisionAnswers` | When to use: turning a raw provider decision response into named typed answers and usage. |
+| `main/decisions/questions.ts` | `DecisionWireQuestion` *(type)* | When to use: one question in the OpenCode decision wire shape (typed array with names). |
+| `main/decisions/questions.ts` | `NormalizedDecision` *(type)* | When to use: the normalized answers and usage returned by a provider transport. |
+| `main/decisions/service.ts` | `DEFAULT_DECISION_MODELS` | When to use: the free-first decision model cascade used when a request names no model. |
+| `main/decisions/service.ts` | `DecisionService` | When to use: the one main-process entry point for decision models. Any |
+| `main/decisions/service.ts` | `DecisionServiceDeps` *(type)* | When to use: constructing the app's one DecisionService, or faking its transport in tests. |
+| `main/decisions/types.ts` | `DecisionFailureCode` *(type)* | When to use: classifying why a decision call or guard stopped. |
+| `main/decisions/types.ts` | `DecisionChoiceQuestion` *(type)* | When to use: offering a fixed set of labelled options, such as which next |
+| `main/decisions/types.ts` | `DecisionPredicateQuestion` *(type)* | When to use: a yes/no question; `noul` is accepted as TypeSafe's alias of `predicate`. |
+| `main/decisions/types.ts` | `DecisionScoreQuestion` *(type)* | When to use: asking for a graded score over named levels. |
+| `main/decisions/types.ts` | `DecisionQuestion` *(type)* | When to use: one typed question in a universal decision request. |
+| `main/decisions/types.ts` | `DecisionQuestions` *(type)* | When to use: the questions of one decision, keyed by the answer id the caller reads. |
+| `main/decisions/types.ts` | `DecisionInput` *(type)* | When to use: supplying model input as text, JSON state or a file block. |
+| `main/decisions/types.ts` | `DecisionError` *(type)* | When to use: reading the typed failure of a decision call that did not answer. |
+| `main/decisions/types.ts` | `DecisionResult` *(type)* | When to use: the raw result of DecisionService.decide; inspect ok before reading answers. |
+| `main/decisions/types.ts` | `DecisionGate` *(type)* | When to use: a boundary that stops a decision before any model is asked, such as a CAPTCHA. |
+| `main/decisions/types.ts` | `DecisionRequest` *(type)* | When to use: calling DecisionService.decide for any feature that needs a typed choice. |
+| `main/decisions/types.ts` | `GuardRejection` *(type)* | When to use: naming the question and option a deterministic validator rejected. |
+| `main/decisions/types.ts` | `DecisionValidator` *(type)* | When to use: checking answers deterministically before they are accepted or eliminated. |
+| `main/decisions/types.ts` | `DecisionPrecheck` *(type)* | When to use: stopping on a sensitive boundary before paying for a model call. |
+| `main/decisions/types.ts` | `GuardedDecision` *(type)* | When to use: reading a guarded decision; accepted is true only when the validator agreed. |
+| `main/decisions/types.ts` | `GuardedDecisionRequest` *(type)* | When to use: running a guarded decision with a caller validator and retry budget. |
 | `main/mcp/bridge.ts` | `enabledMcpRows` | When to use: an agent asks which MCP servers it can reach. Only enabled |
 | `main/mcp/bridge.ts` | `McpBridge` | Exposes a read-only MCP lookup to OpenCode beside the Toolbox and schedule |
 | `main/mcp/bridge.ts` | `McpLookupRow` *(type)* | One MCP server as the lookup tool reports it. |
@@ -469,8 +604,10 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/opencode/normalize/types.ts` | `RawSessionInfo` *(type)* | The session fields the sidebar actually uses. |
 | `main/opencode/normalize/types.ts` | `RawToolState` *(type)* | The tool-state fields shared by live events and persisted messages. |
 | `main/opencode/normalize/types.ts` | `RawAssistantContent` *(type)* | One assistant content block: text, reasoning, or tool. |
+| `main/opencode/normalize/types.ts` | `RawTokenUsage` *(type)* | Token counts as OpenCode reports them, with cache nested under `cache`. |
 | `main/opencode/normalize/types.ts` | `RawUserMessage` *(type)* | A persisted user message. |
 | `main/opencode/normalize/types.ts` | `RawAssistantMessage` *(type)* | A persisted assistant message and its content blocks. |
+| `main/opencode/normalize/types.ts` | `RawCompactionMessage` *(type)* | A persisted compaction message: running, completed or failed. |
 | `main/opencode/normalize/types.ts` | `RawMessage` *(type)* | Any persisted message the normalizer may encounter. |
 | `main/opencode/port.ts` | `CompactionState` *(type)* | What became of one admitted compaction, as its transcript message shows. |
 | `main/opencode/port.ts` | `ClientMcpHandle` *(type)* | A live client-MCP registration; closing it removes the tools. |
@@ -526,6 +663,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/terminal/workspace.ts` | `TerminalServices` *(type)* | What a terminal needs to find its workspace. |
 | `main/tools/bridge-args.ts` | `readString` | Read a required string argument within a character budget. |
 | `main/tools/bridge-args.ts` | `readOptionalString` | Read an optional string argument within a character budget. |
+| `main/tools/bridge-args.ts` | `readOptionalBoolean` | Read an optional boolean argument. |
+| `main/tools/bridge-args.ts` | `readOptionalNumber` | Read an optional finite number within an inclusive range. |
 | `main/tools/bridge-args.ts` | `readOptionalInteger` | Read an optional integer within an inclusive range. |
 | `main/tools/bridge-args.ts` | `readOptionalEnum` | Read an optional string argument from a fixed enum. |
 | `main/tools/bridge-args.ts` | `readOptionalObject` | Read an optional plain JSON object argument; arrays are not objects here. |
@@ -566,6 +705,16 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/workspaces/images.ts` | `ImagesFolderResolver` *(type)* | Resolve the folder for one agent, optionally inside a project. |
 | `main/workspaces/repos.ts` | `backfillWorkspaceRepos` | Give workspaces created before git became mandatory their own repo, so |
 | `main/workspaces/repos.ts` | `WorkspaceRoots` *(type)* | The workspaces the app owns, grouped by the store that holds them. |
+| `renderer/src/components/chat/a2ui/a2ui-action-queue.ts` | `formatA2uiAction` | Turn one surface action into the structured prompt the owning session receives. |
+| `renderer/src/components/chat/a2ui/a2ui-action-queue.ts` | `createA2uiActionQueue` | When to use: route A2UI surface actions back to their session without losing |
+| `renderer/src/components/chat/a2ui/a2ui-action-queue.ts` | `A2uiActionRequest` *(type)* | One structured interaction a user performed on an A2UI surface. |
+| `renderer/src/components/chat/a2ui/a2ui-action-queue.ts` | `A2uiActionSender` *(type)* | Sends one prompt to a session; resolves once the session accepted it. |
+| `renderer/src/components/chat/a2ui/a2ui-action-queue.ts` | `A2uiActionQueue` *(type)* | Per-session serial queue for A2UI actions. |
+| `renderer/src/components/chat/a2ui/a2ui-action-transport.ts` | `newA2uiActionID` | A fresh id that groups a rendered failure with its retry on the channel. |
+| `renderer/src/components/chat/a2ui/a2ui-action-transport.ts` | `toA2uiActionSubmission` | The main-channel submission for one rendered action request. |
+| `renderer/src/components/chat/a2ui/a2ui-action-transport.ts` | `createQueueSubmitter` | A submitter that serializes actions in the renderer and sends prompt text. |
+| `renderer/src/components/chat/a2ui/a2ui-action-transport.ts` | `createSurfaceSubmitter` | When to use: deliver surface actions through the structured main-process |
+| `renderer/src/components/chat/a2ui/a2ui-action-transport.ts` | `A2uiActionSubmitter` *(type)* | Sends or retries one surface action for the renderer. |
 | `renderer/src/components/chat/agent-commands.ts` | `isAgentSwitchCommand` | Whether a composer command name switches the session's agent. |
 | `renderer/src/components/chat/agent-commands.ts` | `resolveAgentCommand` | Resolve `/plan`, `/build` and `/agent <name> [message]` against the session's |
 | `renderer/src/components/chat/agent-commands.ts` | `AgentSwitchCommand` *(type)* | The composer commands that switch the session's OpenCode agent. |
@@ -579,6 +728,26 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/commands.ts` | `SlashCommand` *(type)* | One slash command the composer offers. |
 | `renderer/src/components/chat/composer-commands.ts` | `runComposerCommand` | Run one local slash command. An unknown name is ignored. |
 | `renderer/src/components/chat/composer-commands.ts` | `CommandContext` *(type)* | What a local slash command needs from the app. |
+| `renderer/src/components/chat/context-format.ts` | `validCount` | When to use: accept a finite nonnegative context measurement, including zero. |
+| `renderer/src/components/chat/context-format.ts` | `exactCount` | When to use: display an exact context count without inventing unavailable zeroes. |
+| `renderer/src/components/chat/context-format.ts` | `compactionBudget` | When to use: choose the configured compaction trigger, else limit minus reserve, else the window limit. |
+| `renderer/src/components/chat/context-format.ts` | `contextPercent` | When to use: calculate an unclamped context percentage against a positive limit. |
+| `renderer/src/components/chat/context-format.ts` | `percentText` | When to use: show context percentages without rounding small positive usage to zero. |
+| `renderer/src/components/chat/context-format.ts` | `contextLeftPercent` | When to use: calculate unclamped percentage left before the effective context budget. |
+| `renderer/src/components/chat/context-format.ts` | `leftPercentText` | When to use: show percentage left, clamping zero and negative results to 0% and keeping tiny positives visible. |
+| `renderer/src/components/chat/context-format.ts` | `contextLeftTokens` | When to use: count tokens free before the effective context budget, never below zero. |
+| `renderer/src/components/chat/context-format.ts` | `contextLeftDetail` | When to use: combine percentage left and free tokens for the drawer's remaining-budget row. |
+| `renderer/src/components/chat/context-format.ts` | `contextModel` | When to use: identify the provider, model and optional variant in context diagnostics. |
+| `renderer/src/components/chat/context-format.ts` | `contextUsageText` | When to use: describe context occupancy against the window limit, including unknown limits. |
+| `renderer/src/components/chat/context-format.ts` | `contextBudgetUsageText` | When to use: describe budget occupancy accessibly, using compaction wording only for trigger budgets. |
+| `renderer/src/components/chat/context-format.ts` | `contextThreshold` | When to use: flag context near or at its effective budget, using window wording when no compaction budget exists. |
+| `renderer/src/components/chat/context-format.ts` | `compactionStatus` | When to use: translate a compaction lifecycle status consistently in both entry points. |
+| `renderer/src/components/chat/context-format.ts` | `outstandingAdmission` | When to use: retire an admitted request once its lifecycle becomes observable. |
+| `renderer/src/components/chat/context-format.ts` | `ContextAdmission` *(type)* | A manual admission, retained until its live operation or persisted turn arrives. |
+| `renderer/src/components/chat/context-format.ts` | `ContextBudget` *(type)* | Where a context budget came from: explicit trigger, limit minus reserve, or the window. |
+| `renderer/src/components/chat/context-format.ts` | `ContextThreshold` *(type)* | How close context occupancy sits to its effective budget. |
+| `renderer/src/components/chat/context-format.ts` | `formatCost` | When to use: format model cost and token counts consistently in context and schedule views. |
+| `renderer/src/components/chat/context-format.ts` | `formatTokens` | When to use: format model cost and token counts consistently in context and schedule views. |
 | `renderer/src/components/chat/gallery-image.ts` | `GalleryImage` *(type)* | One image a gallery can show. It lives apart from both the gallery and the |
 | `renderer/src/components/chat/gallery-nav.ts` | `stepIndex` | An index moved by `delta` and kept inside the list. Never wraps: the first |
 | `renderer/src/components/chat/gallery-nav.ts` | `viewerIndex` | Where one viewer key moves the selection, or null when the key belongs to |
@@ -621,6 +790,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/speak-as-options.ts` | `LEAD` | The option that leaves the session on the agent it already has. |
 | `renderer/src/components/chat/speak-as-options.ts` | `MODE_PREFIX` | The value prefix for a persistent OpenCode session mode such as Plan. |
 | `renderer/src/components/chat/speak-as-options.ts` | `SpeakAsOption` *(type)* | One agent the next message can be answered by, or a session mode to switch to. |
+| `renderer/src/components/chat/speak-as-options.ts` | `lastTurnAgent` | When to use: find the agent that answered the most recent turn in a session. |
 | `renderer/src/components/chat/split-images.ts` | `splitMarkdownImages` | When to use: split a reply so its images bypass the markdown renderer. |
 | `renderer/src/components/chat/split-images.ts` | `groupMarkdownImages` | When to use: turn a reply's segments into what it renders, so several examples |
 | `renderer/src/components/chat/split-images.ts` | `MarkdownSegment` *(type)* | One piece of a reply: prose for the markdown renderer, or an image. |
@@ -636,10 +806,14 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/tool-run.ts` | `groupToolRuns` | Fold consecutive tool parts into one run so a batch of calls between two |
 | `renderer/src/components/chat/tool-run.ts` | `toolRunSummary` | Counts per tool name in first-seen order, e.g. "shell ×2, read". |
 | `renderer/src/components/chat/tool-run.ts` | `PartGroup` *(type)* | One rendered item: a single part, or a run of tool calls folded into a drawer. |
+| `renderer/src/components/chat/turn-groups.ts` | `sameTurnSpeaker` | Compare resolved speaker fields so newly grouped replies can reuse their bubble. |
+| `renderer/src/components/chat/turn-groups.ts` | `sameTurnChanges` | Compare reply diff ranges and ordered paths without requiring the same wrapper object. |
+| `renderer/src/components/chat/turn-groups.ts` | `sameTurnViewProps` | Compare shared bubble chrome while preserving session and A2UI reference checks. |
 | `renderer/src/components/chat/turn-groups.ts` | `awaitingReply` | Whether the transcript ends on the user's message, so a reply is still owed. |
 | `renderer/src/components/chat/turn-groups.ts` | `latestRequest` | The latest human request as one trimmed line, capped for a status row. |
 | `renderer/src/components/chat/turn-groups.ts` | `groupTurns` | When to use: render a transcript as bubbles instead of one bubble per turn. |
 | `renderer/src/components/chat/turn-groups.ts` | `TurnGroup` *(type)* | The turns one chat bubble shows. |
+| `renderer/src/components/chat/turn-groups.ts` | `TurnChanges` *(type)* | The snapshot range and file paths changed by one reply bubble. |
 | `renderer/src/components/chat/turn-speaker.ts` | `turnSpeaker` | Resolve who is speaking from the OpenCode agent a turn records, then the host. |
 | `renderer/src/components/chat/turn-speaker.ts` | `TurnSpeaker` *(type)* | The identity shown above one assistant turn group. |
 | `renderer/src/components/chat/turn-speaker.ts` | `TurnSpeakerContext` *(type)* | The chat, bots, and session fallback used to identify a speaker. |
@@ -913,6 +1087,14 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/plugins/use-modules.ts` | `ResolvedView` *(type)* | A view contribution with the module that owns it. |
 | `renderer/src/plugins/use-modules.ts` | `ResolvedToolPanel` *(type)* | A tool panel contribution with the module that owns it. |
 | `renderer/src/plugins/use-modules.ts` | `ResolvedAgentPreset` *(type)* | An agent preset with the module that owns it. |
+| `renderer/src/stores/a2ui-feed.ts` | `loadTurnsFeed` | When to use: load a session's transcript together with its persisted A2UI |
+| `renderer/src/stores/a2ui-feed.ts` | `turnsFeedPatch` | State patch that replaces a session's turns and merges its A2UI feed. |
+| `renderer/src/stores/a2ui-feed.ts` | `dropA2uiSession` | State patch that drops one removed session's A2UI feed records. |
+| `renderer/src/stores/a2ui-feed.ts` | `mergeFeedRecords` | Merge server-loaded records with live ones by id, oldest first. |
+| `renderer/src/stores/a2ui-feed.ts` | `applyA2uiEvent` | When to use: fold one main-process A2UI feed event into the renderer store so |
+| `renderer/src/stores/a2ui-feed.ts` | `createA2uiFeedActions` | Load a session's persisted A2UI feed and fold it into the store. |
+| `renderer/src/stores/a2ui-feed.ts` | `A2uiFeedState` *(type)* | A2UI feed slices owned by the app store, keyed by session id. |
+| `renderer/src/stores/a2ui-feed.ts` | `SessionTurnsFeed` *(type)* | One session's turns plus its persisted A2UI surfaces and actions. |
 | `renderer/src/stores/app-state.ts` | `EMPTY_SESSION_FACETS` | An empty facet set: every session is shown. |
 | `renderer/src/stores/app-state.ts` | `QuotedReply` *(type)* | The reply the composer is quoting: which session, who said it, and the text. |
 | `renderer/src/stores/app-state.ts` | `BotProfilePatch` *(type)* | A partial update to an agent profile. |
@@ -922,6 +1104,12 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/stores/app-state.ts` | `SessionStatusFilter` *(type)* | The status facet applied on top of search, projects, and agents. |
 | `renderer/src/stores/app-state.ts` | `SessionFacets` *(type)* | The active facets for the Sessions list. |
 | `renderer/src/stores/app-state.ts` | `AppState` *(type)* | The renderer app state contract. |
+| `renderer/src/stores/context-actions.ts` | `contextUsagePatch` | State patch replacing one session's context-usage read state. |
+| `renderer/src/stores/context-actions.ts` | `settledCompactionPatch` | When to use: drop a finished live compaction once reloaded turns contain its |
+| `renderer/src/stores/context-actions.ts` | `dropContextSession` | State patch dropping one removed session's context state. |
+| `renderer/src/stores/context-actions.ts` | `refreshContextSoon` | When to use: schedule one coalesced context-usage refresh for a session, |
+| `renderer/src/stores/context-actions.ts` | `createContextActions` | Context-usage reads and the manual compaction action. |
+| `renderer/src/stores/context-actions.ts` | `ContextStoreState` *(type)* | The store slices context actions patch. |
 | `renderer/src/stores/draft-store.ts` | `draftText` | The text a composer should start with; no entry reads as empty. |
 | `renderer/src/stores/draft-store.ts` | `sessionAttachments` | The files a composer should show; no entry reads as empty. |
 | `renderer/src/stores/draft-store.ts` | `useDraftStore` | Composer drafts and attachments, keyed by session id. Ephemeral. |
@@ -943,9 +1131,90 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/stores/session-relay.ts` | `RelayOrigin` *(type)* | The session a relayed message came from. |
 | `renderer/src/stores/session-tabs-store.ts` | `useSessionTabsStore` | The one pending Back-to-parent reveal the chat pane is working through. The |
 | `renderer/src/stores/session-tabs-store.ts` | `AnchorRequest` *(type)* | A Back-to-parent request waiting for the parent's transcript to settle. The |
+| `renderer/src/stores/store-utils.ts` | `messageOf` | Turn an unknown thrown value into a display string. |
+| `renderer/src/stores/store-utils.ts` | `messageID` | Generate a server-valid message id, shared by the prompt and its optimistic row. |
+| `renderer/src/stores/store-utils.ts` | `settle` | Run one store mutation and fold its result into state. |
+| `renderer/src/stores/store-utils.ts` | `StoreSet` *(type)* | The state setter a store action module receives. |
+| `renderer/src/stores/store-utils.ts` | `StoreGet` *(type)* | The state getter a store action module receives. |
 | `renderer/src/stores/toolbox-run-store.ts` | `useToolboxRunStore` | Run state for the Toolbox, owned outside React so a slow run keeps its guard |
 | `renderer/src/stores/toolbox-run-store.ts` | `ToolRunState` *(type)* | One tool's run panel state: the in-flight guard and the latest two results. |
+| `shared/a2ui-channel.ts` | `a2uiSurfaceFingerprint` | When to use: match a bridge-recorded surface with the inline tool call that |
+| `shared/a2ui-channel.ts` | `formatA2uiActionPrompt` | When to use: turn a surface action into the typed prompt the owning session |
+| `shared/a2ui-channel.ts` | `A2UI_MAX_ACTION_CHARS` | Largest serialized action payload a surface may submit. |
+| `shared/a2ui-channel.ts` | `A2UI_MAX_SURFACES_PER_SESSION` | How many rendered surfaces the feed keeps per session. |
+| `shared/a2ui-channel.ts` | `A2UI_MAX_ACTIONS_PER_SESSION` | How many submitted actions the feed keeps per session. |
+| `shared/a2ui-channel.ts` | `a2uiActionSubmissionSchema` | Validate one structured action before the main process accepts it. |
+| `shared/a2ui-channel.ts` | `a2uiActionRetrySchema` | Validate a retry of one failed action. |
+| `shared/a2ui-channel.ts` | `A2uiSurfaceRecord` *(type)* | One validated render call the main-process bridge accepted for a session. |
+| `shared/a2ui-channel.ts` | `A2uiActionStatus` *(type)* | Delivery state of one structured action. |
+| `shared/a2ui-channel.ts` | `A2uiActionRecord` *(type)* | One structured surface action, persisted and addressed to its owning session. |
+| `shared/a2ui-channel.ts` | `A2uiActionSubmission` *(type)* | What the renderer submits when a user acts on a surface. |
+| `shared/a2ui-channel.ts` | `A2uiActionPayload` *(type)* | The parts of an action that make up the typed prompt the session receives. |
+| `shared/a2ui-execute.ts` | `extractExecuteA2uiCalls` | When to use: recover validated A2UI render calls from the JavaScript passed |
+| `shared/a2ui-execute.ts` | `a2uiRenderCalls` | When to use: turn a transcript tool part into the A2UI surfaces it asked to |
+| `shared/a2ui-execute.ts` | `A2uiToolPartLike` *(type)* | The shape of a transcript tool part that {@link a2uiRenderCalls} reads. |
+| `shared/a2ui-reference.ts` | `a2uiReference` | When to use: look up one catalog reference entry by name, case-insensitively. |
+| `shared/a2ui-reference.ts` | `a2uiReferenceText` | When to use: render one component's exact props and minimal example for an agent. |
+| `shared/a2ui-reference.ts` | `a2uiGroupReferenceText` | When to use: list one catalog group's entries with their props and examples. |
+| `shared/a2ui-reference.ts` | `a2uiReferenceIndex` | When to use: render the compact A2UI catalog index for an agent's first lookup. |
+| `shared/a2ui-reference.ts` | `A2UI_REFERENCE_GROUPS` | Catalog group order for reference listings. |
+| `shared/a2ui-reference.ts` | `A2UI_REFERENCE` | Every allowlisted catalog component with its exact props and a minimal example. |
+| `shared/a2ui-reference.ts` | `A2uiReferenceEntry` *(type)* | One catalog component's compact, on-demand reference entry. |
+| `shared/a2ui-settings.ts` | `A2UI_CHOOSER_THRESHOLDS` | Confidence levels Jev must reach before an A2UI widget suggestion is accepted. |
+| `shared/a2ui-settings.ts` | `DEFAULT_A2UI_CHOOSER_THRESHOLD` | Default chooser confidence when a workspace has not picked a level yet. |
+| `shared/a2ui-settings.ts` | `a2uiChooserThresholdSchema` | Validate one persisted or submitted chooser threshold. |
+| `shared/a2ui-settings.ts` | `setA2uiChooserSchema` | Validate enabling or disabling the Jev A2UI widget chooser. |
+| `shared/a2ui-settings.ts` | `setA2uiChooserThresholdSchema` | Validate a widget-chooser confidence threshold change. |
+| `shared/a2ui-settings.ts` | `A2uiChooserThreshold` *(type)* | One configurable A2UI widget-chooser confidence threshold. |
+| `shared/a2ui-settings.ts` | `SetA2uiChooserInput` *(type)* | Inferred input for toggling the A2UI widget chooser. |
+| `shared/a2ui-settings.ts` | `SetA2uiChooserThresholdInput` *(type)* | Inferred input for changing the A2UI chooser confidence threshold. |
+| `shared/a2ui-transform.ts` | `filterA2uiRows` | When to use: apply the declarative filters of an A2UI DataTable to its rows. |
+| `shared/a2ui-transform.ts` | `sortA2uiRows` | When to use: sort A2UI DataTable rows by one declared column, keeping the |
+| `shared/a2ui-transform.ts` | `aggregateA2uiRows` | When to use: compute the declared sum, average, min, max or count aggregates |
+| `shared/a2ui-transform.ts` | `A2uiFilterOp` *(type)* | Filter operators an A2UI data table may ask for; no expressions or code. |
+| `shared/a2ui-transform.ts` | `A2uiAggregateOp` *(type)* | Aggregate operators an A2UI data table may show above its rows. |
+| `shared/a2ui-transform.ts` | `A2uiFilter` *(type)* | One declarative filter on a table column. |
+| `shared/a2ui-transform.ts` | `A2uiSort` *(type)* | One declarative sort on a table column. |
+| `shared/a2ui-transform.ts` | `A2uiAggregate` *(type)* | One declared aggregate to compute over the filtered rows. |
+| `shared/a2ui-transform.ts` | `A2uiAggregateValue` *(type)* | One computed aggregate to display above a table. |
+| `shared/a2ui-transform.ts` | `A2uiRow` *(type)* | A table row: a plain record of cell values. |
+| `shared/a2ui.ts` | `isA2uiIdentifier` | When to use: checking component ids before a payload reaches the renderer; |
+| `shared/a2ui.ts` | `checkA2uiRenderBudget` | Check a parsed render call against the payload, component-count, surface-count |
+| `shared/a2ui.ts` | `parseA2uiRenderInput` | Parse and budget-check `a2ui_render` tool input; null when it is not renderable. |
+| `shared/a2ui.ts` | `isA2uiRenderTool` | True for the agent tool name OpenCode exposes for the `a2ui` bridge, however it is prefixed. |
+| `shared/a2ui.ts` | `A2UI_PROTOCOL_VERSION` | Protocol version every generated surface and message must declare. |
+| `shared/a2ui.ts` | `A2UI_IDENTIFIER_HINT` | Agent-facing component-id rule matching the renderer's UAX #31 check. |
+| `shared/a2ui.ts` | `A2UI_SURFACE_SCOPE_HINT` | Agent-facing rule that every render call is a self-contained surface batch. |
+| `shared/a2ui.ts` | `A2UI_CATALOG_ID` | Catalog id the renderer registers and every surface must ask for. |
+| `shared/a2ui.ts` | `A2UI_MAX_MESSAGES` | Largest message batch one render call may carry. |
+| `shared/a2ui.ts` | `A2UI_MAX_COMPONENTS` | Largest number of components one render call may define or update. |
+| `shared/a2ui.ts` | `A2UI_MAX_INPUT_CHARS` | Largest serialized payload one render call may carry. |
+| `shared/a2ui.ts` | `A2UI_MAX_SURFACES` | Largest number of surfaces one render call may create. |
+| `shared/a2ui.ts` | `A2UI_COMPONENT_GROUPS` | Catalog entries by role, matching the catalog modules and docs. |
+| `shared/a2ui.ts` | `A2UI_COMPONENT_NAMES` | The allowlisted catalog components an agent may name, flattened in catalog order. |
+| `shared/a2ui.ts` | `a2uiRenderInputSchema` | The input the agent's `a2ui_render` tool accepts. |
+| `shared/a2ui.ts` | `A2uiGroup` *(type)* | One catalog group id. |
+| `shared/a2ui.ts` | `A2uiComponentName` *(type)* | One allowlisted component name. |
+| `shared/a2ui.ts` | `A2uiRenderInput` *(type)* | Parsed `a2ui_render` tool input. |
+| `shared/a2ui.ts` | `A2uiBudgetResult` *(type)* | Outcome of checking one render call against the shared safety budgets. |
 | `shared/api.ts` | `DesktopApi` *(type)* | The narrow IPC surface exposed to the renderer as window.api. |
+| `shared/browser.ts` | `resolveBrowserUrl` | When to use: the address bar and the agent navigate tool — turn a URL, host |
+| `shared/browser.ts` | `EMPTY_BROWSER_STATE` | The starting state before any page has loaded. |
+| `shared/browser.ts` | `browserNavigateSchema` | Validate an address-bar submission before it reaches the browser service. |
+| `shared/browser.ts` | `browserCommandSchema` | Validate one toolbar history command. |
+| `shared/browser.ts` | `browserBoundsSchema` | Validate a viewport rect, or null when the native view must hide. |
+| `shared/browser.ts` | `browserReplyHumanSchema` | Validate the panel's Done or Cancel answer to the active human request. |
+| `shared/browser.ts` | `BrowserHumanRequest` *(type)* | A pending human-in-the-loop request shown in the Browser panel. |
+| `shared/browser.ts` | `BrowserHumanResult` *(type)* | What a human-in-the-loop request ends with. |
+| `shared/browser.ts` | `BrowserHumanRequestInput` *(type)* | What the agent's request_human tool asks the browser to do. |
+| `shared/browser.ts` | `BrowserHumanReplyInput` *(type)* | What the panel sends back when the person finishes or cancels. |
+| `shared/browser.ts` | `BrowserState` *(type)* | What the embedded browser shows and the toolbar can offer. |
+| `shared/browser.ts` | `BrowserBounds` *(type)* | A native browser view rect in window CSS pixels. |
+| `shared/browser.ts` | `BrowserAction` *(type)* | The toolbar commands the renderer may ask the main process to run. |
+| `shared/browser.ts` | `BrowserNavigateInput` *(type)* | Inferred input for an address-bar navigation. |
+| `shared/browser.ts` | `BrowserCommandInput` *(type)* | Inferred input for a toolbar command. |
+| `shared/browser.ts` | `BrowserBoundsInput` *(type)* | Inferred input for view placement. |
+| `shared/browser.ts` | `BrowserReplyHumanInput` *(type)* | Inferred input for answering a human request. |
 | `shared/chat-contracts.ts` | `chatParticipantSchema` | One invited participant, shared by chat and project contracts. |
 | `shared/chat-contracts.ts` | `chatTeamRefSchema` | A team reference carried by a chat or project. |
 | `shared/chat-contracts.ts` | `createChatSchema` | Validate a new chat and its invited participants. |
@@ -962,6 +1231,20 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/chat-types.ts` | `ChatTeamRef` *(type)* | A team that seeded a chat, snapshotted so a later rename or delete still shows. |
 | `shared/chat-types.ts` | `Chat` *(type)* | A conversation with invited participants and its own workspace. |
 | `shared/chat-types.ts` | `CreatedChat` *(type)* | A new chat plus the session that runs it. |
+| `shared/context-types.ts` | `TokenCounts` *(type)* | Provider token counts for one request or compaction. |
+| `shared/context-types.ts` | `TokenUsage` *(type)* | Provider-reported cost and token counts, when a request carries them. |
+| `shared/context-types.ts` | `CompactionReason` *(type)* | Why a compaction ran. |
+| `shared/context-types.ts` | `CompactionStatus` *(type)* | Lifecycle of one compaction message or live compaction. |
+| `shared/context-types.ts` | `CompactionInfo` *(type)* | One compaction event or persisted compaction message. |
+| `shared/context-types.ts` | `ContextCacheTokens` *(type)* | Token counts for one cache bucket. |
+| `shared/context-types.ts` | `ContextPromptPart` *(type)* | One prompt segment: a system block or one tool definition. |
+| `shared/context-types.ts` | `ContextBucketItem` *(type)* | One item inside a context bucket. |
+| `shared/context-types.ts` | `ContextBucket` *(type)* | A group of context content, such as messages, skills or the compaction checkpoint. |
+| `shared/context-types.ts` | `ContextStep` *(type)* | One measured request step in the session's active epoch. |
+| `shared/context-types.ts` | `ContextWindow` *(type)* | The model's window size and where compaction sits along it. |
+| `shared/context-types.ts` | `ContextUsage` *(type)* | The active epoch's context-window occupancy and content breakdown. |
+| `shared/context-types.ts` | `LiveCompaction` *(type)* | The in-flight or just-finished compaction the renderer heard over SSE. |
+| `shared/context-types.ts` | `ContextLoad` *(type)* | How one session's context-usage read stands. |
 | `shared/contracts.ts` | `modelRefSchema` | Validate a provider/model reference at the IPC boundary. |
 | `shared/contracts.ts` | `createBotSchema` | Validate a new bot name and optional standing instructions. |
 | `shared/contracts.ts` | `updateBotSchema` | Validate an agent profile update. |
@@ -1027,6 +1310,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/mcp.ts` | `McpServerConfig` *(type)* | One MCP server the app owns and can write into a workspace config. |
 | `shared/mcp.ts` | `McpOpenCodeServer` *(type)* | One server installed in OpenCode's own config, as the app can see it. |
 | `shared/mcp.ts` | `McpPreset` *(type)* | A shipped group of servers that can be applied in one action. |
+| `shared/model-types.ts` | `ModelRef` *(type)* | A provider/model pair used by sessions, prompts and diagnostics. |
 | `shared/oauth.ts` | `credentialEnvNames` | Env names for a credential id. |
 | `shared/oauth.ts` | `oauthSchema` | Validate the OAuth block a stored server config may carry. |
 | `shared/oauth.ts` | `saveCredentialSchema` | Validate a credential save; an id replaces an existing profile. |
@@ -1178,7 +1462,6 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/tool-types.ts` | `RunToolInput` *(type)* | A run request with optional JSON input, working directory and timeout. |
 | `shared/types.ts` | `ConnectionStatus` *(type)* | Lifecycle of the OpenCode connection shown in the UI. |
 | `shared/types.ts` | `ServerStatus` *(type)* | Connection state plus the server identity when known. |
-| `shared/types.ts` | `ModelRef` *(type)* | A provider/model pair used by sessions and prompts. |
 | `shared/types.ts` | `ModelOption` *(type)* | A model as offered by the picker. |
 | `shared/types.ts` | `AgentOption` *(type)* | An agent as offered by the picker. |
 | `shared/types.ts` | `AgentIconRef` *(type)* | A bundled role icon chosen for an agent avatar. |
@@ -1193,7 +1476,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/types.ts` | `ToolPart` *(type)* | One tool call in the transcript. |
 | `shared/types.ts` | `ApprovalPart` *(type)* | One pending or answered permission request. |
 | `shared/types.ts` | `Part` *(type)* | Any renderable piece of an assistant turn. |
-| `shared/types.ts` | `ChatTurn` *(type)* | One user or assistant turn in a session. |
+| `shared/types.ts` | `ChatTurn` *(type)* | One user, assistant or compaction turn in a session. |
 | `shared/types.ts` | `FileEntry` *(type)* | One entry in the workspace file pane. |
 | `shared/types.ts` | `Bootstrap` *(type)* | The initial payload the renderer needs to start. |
 | `shared/workspace.ts` | `WorkspaceInfo` *(type)* | Where new workspaces are created, resolved for Settings and New session. |
@@ -1201,14 +1484,35 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (284)
+## Modules (406)
 
 | File | Export | When to use |
 |---|---|---|
+| `main/a2ui/bridge.ts` | `A2uiBridge` | Exposes the A2UI tools to OpenCode so an agent can ask which widget fits, |
+| `main/a2ui/guidance.ts` | `a2uiGuidance` | When to use: generated workspace instructions - a compact visual-first A2UI |
+| `main/a2ui/guidance.ts` | `a2uiGuidanceBlock` | When to use: generated instructions and existing AGENTS.md files - the marked A2UI guidance block. |
+| `main/a2ui/guidance.ts` | `upsertA2uiGuidance` | When to use: an existing workspace AGENTS.md - replace the marked A2UI |
 | `main/bots/workspace.ts` | `buildAgentsDocument` | Compose the starter AGENTS.md, including standing instructions and the images folder. |
 | `main/bots/workspace.ts` | `scaffoldWorkspace` | Create the files a new bot needs without overwriting user edits. |
 | `main/bots/workspace.ts` | `upsertImagesRule` | Put the images rule into an AGENTS.md that already exists. |
 | `main/bots/workspace.ts` | `writeAgentsDocument` | Rewrite AGENTS.md when the agent's role or skills change. |
+| `main/browser/bridge.ts` | `BrowserBridge` | Exposes the embedded browser to OpenCode as `app_browser.*` tools, driving the |
+| `main/browser/drive-input.ts` | `readDriveOptions` | When to use: browser_drive handler — validate goal, supplied values, budgets and flags. |
+| `main/browser/drive-input.ts` | `DRIVE_INPUT` | When to use: browser_drive input schema. |
+| `main/browser/electron-browser.ts` | `createBrowserService` | When to use: app startup — the one BrowserService wired to Electron's view |
+| `main/browser/guidance.ts` | `browserGuidance` | When to use: generated workspace instructions - tell an agent which browser |
+| `main/browser/guidance.ts` | `browserGuidanceBlock` | When to use: generated instructions and existing AGENTS.md files - the marked guidance block. |
+| `main/browser/guidance.ts` | `upsertBrowserGuidance` | When to use: an existing bot AGENTS.md on startup - replace the marked browser |
+| `main/browser/host-profile.ts` | `stealthHeaders` | When to use: any request the embedded browser makes — the UA and client hints that go with it. |
+| `main/browser/host-profile.ts` | `applyStealthHeaders` | When to use: the browser session — install the host-profile request headers once. |
+| `main/browser/host-profile.ts` | `applyHostProfile` | When to use: a WebContents that must present as the host browser — UA plus client hints. |
+| `main/browser/host-profile.ts` | `detectHostBrowserProfile` | When to use: identify the host browser profile to present matching UA and client hints. |
+| `main/browser/rendered-html.ts` | `renderedHtmlScript` | When to use: browser_snapshot(format="html") — a page-side script that bakes |
+| `main/browser/screenshot-format.ts` | `encodeEconomyJpeg` | When to use: a Set-of-Marks screenshot asked for detail="economy" — resize the |
+| `main/browser/tiers.ts` | `tiered` | When to use: attach a browser tool's tier so tools/list carries the preference order. |
+| `main/browser/tiers.ts` | `TIER_PREFIX` | When to use: the description prefix for each Hypagon browser tool tier. |
+| `main/browser/tool-names.ts` | `browserToolPath` | When to use: generated guidance — the Code Mode path for one embedded-browser tool. |
+| `main/browser/tool-names.ts` | `BROWSER_TOOLSET` | When to use: BrowserBridge and generated guidance — the client-MCP server name |
 | `main/chats/participants.ts` | `resolveParticipants` | Turn a requested roster into participants plus the files each one needs. |
 | `main/chats/project-session.ts` | `projectTeams` | All teams attached to a project, skipping ones that no longer exist. |
 | `main/chats/project-session.ts` | `resolveProjectPool` | Resolve the shared agent pool; legacy projects use their single roster. |
@@ -1221,8 +1525,11 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/computer/workspace-provider.ts` | `WorkspaceProvider` | When to use: expose a bot or chat workspace to the explorer and viewer, |
 | `main/context-menu.ts` | `installContextMenu` | The native right-click menu for text: copy a selection, and the usual edit |
 | `main/credentials/safe-storage.ts` | `SafeStorageCipher` | When to use: production wiring of the credential store. This is the only |
+| `main/decisions/errors.ts` | `DecisionCallError` | When to use: a request or transport failure that carries a typed decision |
 | `main/git/status.ts` | `parseChanges` | Turn `git status --porcelain=v1` output into the change list the tree shows. |
+| `main/ipc/handlers/a2ui.ts` | `registerA2uiHandlers` | A2UI surface feed reads plus the structured action channel. |
 | `main/ipc/handlers/app.ts` | `registerAppHandlers` | Register bootstrap and bot-creation handlers. |
+| `main/ipc/handlers/browser.ts` | `registerBrowserHandlers` | Register the embedded browser's state reads, navigation, commands, view placement and HIL replies. |
 | `main/ipc/handlers/chats.ts` | `registerChatHandlers` | Register chat handlers. |
 | `main/ipc/handlers/credentials.ts` | `registerCredentialHandlers` | Register OAuth credential reads, saves and removals. |
 | `main/ipc/handlers/git.ts` | `registerGitHandlers` | Register the read-only git surface behind the Changes panel. |
@@ -1253,12 +1560,23 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/mcp/registry.ts` | `McpRegistry` | When to use: enable, add or apply a preset for an app-owned MCP server, or |
 | `main/opencode/normalize/content.ts` | `textFromContent` | Flatten OpenCode tool content into displayable text. |
 | `main/opencode/normalize/content.ts` | `imagesFromContent` | The images a tool returned. OpenCode reports tool output as text parts and |
+| `main/opencode/normalize/context-usage.ts` | `toContextUsage` | When to use: project the experimental context-usage payload into the shared |
 | `main/opencode/normalize/event.ts` | `normalizeEvent` | Map one OpenCode event to one app event, or null when irrelevant. |
+| `main/opencode/normalize/index.ts` | `normalizeEvent` | When to use: map raw OpenCode events into the app's normalized event union. |
+| `main/opencode/normalize/index.ts` | `toDelivery` | When to use: convert raw inbox messages into delivered or pending chat messages. |
+| `main/opencode/normalize/index.ts` | `toPendingMessage` | When to use: convert raw inbox messages into delivered or pending chat messages. |
+| `main/opencode/normalize/index.ts` | `toAgentOption` | When to use: map raw sessions, models, agents, approvals and transcript messages for the UI. |
+| `main/opencode/normalize/index.ts` | `toApprovalPart` | When to use: map raw sessions, models, agents, approvals and transcript messages for the UI. |
+| `main/opencode/normalize/index.ts` | `toChatTurns` | When to use: map raw sessions, models, agents, approvals and transcript messages for the UI. |
+| `main/opencode/normalize/index.ts` | `toModelOption` | When to use: map raw sessions, models, agents, approvals and transcript messages for the UI. |
+| `main/opencode/normalize/index.ts` | `toSessionSummary` | When to use: map raw sessions, models, agents, approvals and transcript messages for the UI. |
 | `main/opencode/normalize/session.ts` | `toSessionSummary` | Project an OpenCode session into the sidebar summary shape. |
 | `main/opencode/normalize/session.ts` | `toModelOption` | Project an OpenCode model into the picker shape. |
 | `main/opencode/normalize/session.ts` | `toAgentOption` | Project an OpenCode agent into the picker shape. |
 | `main/opencode/normalize/session.ts` | `toApprovalPart` | Project a pending permission request into the approval card shape. |
 | `main/opencode/normalize/session.ts` | `toChatTurns` | Project persisted OpenCode messages into renderable chat turns. |
+| `main/opencode/normalize/tokens.ts` | `toTokenCounts` | When to use: flatten OpenCode's nested token counts into the shared shape. |
+| `main/opencode/normalize/tokens.ts` | `toModelRef` | When to use: the model reference an OpenCode payload carries, when complete. |
 | `main/opencode/supervisor.ts` | `OpenCodeSupervisor` | Own the event loop, reconnect with backoff, and broadcast status. |
 | `main/projects/config.ts` | `teamInstruction` | The per-session instruction that scopes a project session to one team. |
 | `main/projects/config.ts` | `rosterInstruction` | The per-session instruction for a project session with an edited roster. |
@@ -1308,6 +1626,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/tools/taxonomy.ts` | `normaliseTag` | Normalise one tag so spelling variants resolve to the same concept. |
 | `main/tools/taxonomy.ts` | `normaliseTags` | Normalise a tag list, dropping empties and duplicates while keeping order. |
 | `main/tools/taxonomy.ts` | `searchTerms` | Split free text into comparable search terms: lowercase, split camelCase and |
+| `main/tools/taxonomy.ts` | `SEED_CATEGORIES` | When to use: shared tool categories and category validation for tool discovery. |
+| `main/tools/taxonomy.ts` | `isKnownCategory` | When to use: shared tool categories and category validation for tool discovery. |
 | `main/workspace-protocol.ts` | `registerWorkspaceScheme` | Register the scheme before the app is ready so streams and fetch work. |
 | `main/workspace-protocol.ts` | `registerWorkspaceProtocol` | Wire `agent-file://<bot\|chat>/<id>/<path>` to the matching workspace. |
 | `main/workspaces/git.ts` | `initializeWorkspaceRepo` | Make a new workspace a Git worktree so OpenCode can snapshot and undo files. |
@@ -1315,10 +1635,46 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/workspaces/locations.ts` | `folderName` | Turn a display name into a safe single-folder name. |
 | `main/workspaces/locations.ts` | `workspaceFolder` | A stable, readable folder for one workspace, suffixed to avoid collisions. |
 | `main/workspaces/locations.ts` | `WorkspaceLocations` | Resolve the configured or default workspace root and its subfolders. |
+| `main/workspaces/managed-block.ts` | `upsertManagedBlock` | When to use: keep an app-managed block in an existing markdown file current |
 | `main/workspaces/plan-agent.ts` | `buildPlanAgent` | The managed Plan agent override, written into a workspace's agent folder. |
 | `main/workspaces/plan-agent.ts` | `writePlanAgent` | Write the managed Plan agent into a workspace. A user-owned plan.md without |
 | `main/workspaces/plan-agent.ts` | `AGENT_MANAGED` | Marker on agent files this app owns, so a user's own agent file is never replaced. |
 | `main/workspaces/plan-agent.ts` | `PLAN_AGENT_PROMPT` | The team lead prompt for OpenCode's built-in Plan agent. OpenCode's Plan-mode |
+| `renderer/src/components/activity/index.ts` | `ActivityList` | When to use: show the active session's tool calls in the activity tab. |
+| `renderer/src/components/agents/index.ts` | `AgentManager` | When to use: manage the selected agent's profile and appearance. |
+| `renderer/src/components/chat/a2ui/a2ui-match.ts` | `actionForTurn` | When to use: find the structured action record behind a user transcript turn, |
+| `renderer/src/components/chat/a2ui/a2ui-match.ts` | `isA2uiActionMessage` | When to use: hide the raw queued follow-up row when it is the typed prompt of |
+| `renderer/src/components/chat/a2ui/a2ui-match.ts` | `surfaceFingerprintSet` | When to use: index the feed's surfaces so inline tool extraction can skip duplicates. |
+| `renderer/src/components/chat/a2ui/catalog-charts.tsx` | `chartComponents` | Chart entries of the app A2UI catalog, drawn with TanStack Charts. |
+| `renderer/src/components/chat/a2ui/catalog-choice.tsx` | `choiceComponents` | Choice and toggle entries of the app A2UI catalog. |
+| `renderer/src/components/chat/a2ui/catalog-containers.tsx` | `containerComponents` | Container entries of the app A2UI catalog, built on the app's Tabs and Dialog primitives. |
+| `renderer/src/components/chat/a2ui/catalog-data.tsx` | `dataComponents` | Data-display entries of the app A2UI catalog. |
+| `renderer/src/components/chat/a2ui/catalog-inputs.tsx` | `inputComponents` | Text, temporal and select entries of the app A2UI catalog, backed by the canonical SelectField. |
+| `renderer/src/components/chat/a2ui/catalog-media.tsx` | `mediaComponents` | Media and selection entries of the app A2UI catalog. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `FIELD_LABEL_CLASS` | When to use: label text for an A2UI field wrapper. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `FIELD_HINT_CLASS` | When to use: hint text under an A2UI field. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `MUTED_LABEL_CLASS` | When to use: muted label text for stats and data headers. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `ROW_CENTER_CLASS` | When to use: a compact icon-and-label row inside an A2UI header. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `ROW_WRAP_CLASS` | When to use: a wrapping row of actions or labels that keeps a minimum width. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `GROW_STACK_CLASS` | When to use: a growing column that holds one option's copy. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `OPTION_TEXT_CLASS` | When to use: an inline label wrapper inside a radio option. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `OPTION_TITLE_CLASS` | When to use: bold title text on an option or checkbox row. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `ACTION_CARD_CLASS` | When to use: the transcript card for one structured A2UI action. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `ACTION_HEADER_CLASS` | When to use: the header row of one A2UI action card. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `ACTION_CONTEXT_CLASS` | When to use: the JSON context block inside an A2UI action card. |
+| `renderer/src/components/chat/a2ui/catalog-styles.ts` | `STACK_CLASS` | When to use: shared vertical stack skeletons for A2UI containers and fields. |
+| `renderer/src/components/chat/a2ui/catalog.ts` | `appCatalog` | When to use: resolve A2UI v1.0 messages an agent sends into the app's own |
+| `renderer/src/components/chat/a2ui/index.ts` | `A2uiRenderer` | When to use: render generative A2UI surfaces and their actions. |
+| `renderer/src/components/chat/a2ui/index.ts` | `A2uiRendererProps` | When to use: render generative A2UI surfaces and their actions. |
+| `renderer/src/components/chat/a2ui/index.ts` | `A2uiToolView` | When to use: show an A2UI render or action result inside a tool trace. |
+| `renderer/src/components/chat/a2ui/index.ts` | `useA2uiEnabled` | When to use: check whether the A2UI bridge is enabled for the current session. |
+| `renderer/src/components/chat/a2ui/index.ts` | `appCatalog` | When to use: resolve the built-in A2UI component catalog for generated surfaces. |
+| `renderer/src/components/chat/a2ui/index.ts` | `createA2uiActionQueue` | When to use: queue, format and submit A2UI actions from rendered surfaces. |
+| `renderer/src/components/chat/a2ui/index.ts` | `formatA2uiAction` | When to use: queue, format and submit A2UI actions from rendered surfaces. |
+| `renderer/src/components/chat/a2ui/index.ts` | `A2uiActionQueue` | When to use: queue, format and submit A2UI actions from rendered surfaces. |
+| `renderer/src/components/chat/a2ui/index.ts` | `A2uiActionRequest` | When to use: queue, format and submit A2UI actions from rendered surfaces. |
+| `renderer/src/components/chat/a2ui/index.ts` | `A2uiActionSender` | When to use: queue, format and submit A2UI actions from rendered surfaces. |
+| `renderer/src/components/chat/a2ui/use-a2ui-enabled.ts` | `useA2uiEnabled` | When to use: decide whether transcript tool calls should render as live A2UI |
 | `renderer/src/components/chat/agent-switch.ts` | `switchSessionAgent` | Switch one session's agent behind any queued switch or send, refusing while a |
 | `renderer/src/components/chat/attachments.ts` | `encodeBase64` | Base64-encode bytes in chunks so a large file does not overflow the stack. |
 | `renderer/src/components/chat/attachments.ts` | `attachmentFits` | Whether a picked file fits the server's inline size limit. |
@@ -1327,6 +1683,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/attachments.ts` | `MAX_ATTACHMENT_BYTES` | The server accepts files up to 20 MB; larger ones fail on send. |
 | `renderer/src/components/chat/attachments.ts` | `MAX_ATTACHMENTS` | A prompt carries at most this many attached files. |
 | `renderer/src/components/chat/delegation-anchor.ts` | `findDelegationTurn` | When to use: find the turn that spawned a child thread, to scroll a returning |
+| `renderer/src/components/chat/index.ts` | `ChatPane` | When to use: host the chat transcript, approvals and composer for the active session. |
+| `renderer/src/components/chat/index.ts` | `SessionConfigPanel` | When to use: change the active session's participants and models after it has started. |
 | `renderer/src/components/chat/markdown-text.ts` | `markdownText` | The plain words a markdown node renders, with formatting dropped. |
 | `renderer/src/components/chat/markdown-text.ts` | `isLabelText` | Whether a paragraph is a short standalone section label such as |
 | `renderer/src/components/chat/markdown-text.ts` | `isQuestionText` | Whether a paragraph ends on a question, so the reply is asking the reader. |
@@ -1347,26 +1705,68 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/chat/tool-image-src.ts` | `toolImageSrc` | The URL one tool image renders from. |
 | `renderer/src/components/common/color-value.ts` | `isHexColor` | True when the value is a six-digit `#rrggbb` hex colour. |
 | `renderer/src/components/common/color-value.ts` | `normalizeHexColor` | Lowercase a valid hex colour; anything else, including legacy tokens, is not emitted. |
+| `renderer/src/components/common/index.ts` | `ColorPicker` | When to use: pick a transparent, preset or custom colour swatch. |
+| `renderer/src/components/common/index.ts` | `BackgroundSwatches` | When to use: choose transparent, preset or custom avatar backgrounds. |
+| `renderer/src/components/common/index.ts` | `CreateDialog` | When to use: show the name-then-create dialog chrome for new items. |
+| `renderer/src/components/common/index.ts` | `DiffView` | When to use: show a read-only unified diff with add and remove tinting. |
+| `renderer/src/components/common/index.ts` | `SelectField` | When to use: choose one option from a labelled form select or combobox. |
+| `renderer/src/components/common/index.ts` | `FieldLabel` | When to use: label a compact form control. |
+| `renderer/src/components/common/index.ts` | `HintText` | When to use: show a small status or hint line inside a pane. |
+| `renderer/src/components/common/index.ts` | `Grow` | When to use: fill leftover width, wrap long text or lay out rows, stacks, pages, titles and metadata. |
+| `renderer/src/components/common/index.ts` | `MetaText` | When to use: fill leftover width, wrap long text or lay out rows, stacks, pages, titles and metadata. |
+| `renderer/src/components/common/index.ts` | `PageColumn` | When to use: fill leftover width, wrap long text or lay out rows, stacks, pages, titles and metadata. |
+| `renderer/src/components/common/index.ts` | `Row` | When to use: fill leftover width, wrap long text or lay out rows, stacks, pages, titles and metadata. |
+| `renderer/src/components/common/index.ts` | `Stack` | When to use: fill leftover width, wrap long text or lay out rows, stacks, pages, titles and metadata. |
+| `renderer/src/components/common/index.ts` | `Title` | When to use: fill leftover width, wrap long text or lay out rows, stacks, pages, titles and metadata. |
+| `renderer/src/components/common/index.ts` | `WrapText` | When to use: fill leftover width, wrap long text or lay out rows, stacks, pages, titles and metadata. |
+| `renderer/src/components/common/index.ts` | `PageHeader` | When to use: title a full-width view with optional description and trailing actions. |
+| `renderer/src/components/common/index.ts` | `LabeledField` | When to use: stack a form control under its field label. |
+| `renderer/src/components/common/index.ts` | `SearchField` | When to use: search or filter with a single-line input and clear action. |
+| `renderer/src/components/common/index.ts` | `SelectionQuote` | When to use: quote selected text from the transcript or viewer into the composer. |
+| `renderer/src/components/common/index.ts` | `ToggleSwitch` | When to use: turn a boolean setting on or off with an accessible switch. |
+| `renderer/src/components/common/index.ts` | `useColourModeTick` | When to use: re-render when the app's light/dark class toggles so CSS token colours stay in step. |
 | `renderer/src/components/common/use-colour-mode.ts` | `useColourModeTick` | Re-render when the app's colour mode class toggles on `<html>`, so colours |
+| `renderer/src/components/explorer/index.ts` | `ExplorerView` | When to use: browse the active agent or chat workspace files. |
 | `renderer/src/components/explorer/status-mark.ts` | `statusMark` | The short mark a changed file shows, shared by the tree and the Changed list. |
 | `renderer/src/components/explorer/status-mark.ts` | `statusLabel` | The words that mark stands for, read out after the path. |
 | `renderer/src/components/explorer/status-mark.ts` | `statusTone` | The mark's colour: additions green, deletions red, the rest neutral. |
 | `renderer/src/components/explorer/use-file-diff.ts` | `useFileDiff` | The working-tree diff for one file, loaded only while the Diff view asks. |
 | `renderer/src/components/explorer/use-file-info.ts` | `useFileInfo` | When to use: the viewer header needs a file's size without decoding it, |
+| `renderer/src/components/projects/index.ts` | `ProjectsView` | When to use: list project folders, their sessions and management actions. |
 | `renderer/src/components/projects/project-roster.ts` | `rosterSummary` | The roster line for a project: agents, teams, both, or nothing when it has none. |
+| `renderer/src/components/schedules/index.ts` | `SchedulesManager` | When to use: show the full schedules page with its list, row actions and dialogs. |
+| `renderer/src/components/schedules/index.ts` | `SchedulesView` | When to use: browse recurring agent prompts or tool runs and their status. |
 | `renderer/src/components/schedules/schedule-format.ts` | `formatCost` | "$0.0042" below one cent, "$0.12" from there up, so small spend never reads as zero. |
 | `renderer/src/components/schedules/schedule-format.ts` | `formatTokens` | "340", "1.2k", "45k", "2.3m" — compact token counts. |
 | `renderer/src/components/schedules/schedule-presets.ts` | `DEFAULT_CRON` | The cron a fresh schedule starts from: every hour on the hour. |
 | `renderer/src/components/schedules/schedule-time.ts` | `absoluteTime` | Absolute local time for tooltips. |
 | `renderer/src/components/schedules/schedule-time.ts` | `scheduleStatusText` | One compact status line for a schedule, as text: run state over next run. |
+| `renderer/src/components/schedules/schedule-time.ts` | `relativeTime` | When to use: format relative timestamps and keep them ticking in schedule views. |
+| `renderer/src/components/schedules/schedule-time.ts` | `useNow` | When to use: format relative timestamps and keep them ticking in schedule views. |
+| `renderer/src/components/settings/index.ts` | `SettingsPane` | When to use: open the settings surface for general, appearance, tools, agents and modules. |
 | `renderer/src/components/settings/mcp-attempt-start.ts` | `startAttempt` | When to use: begin one sign-in attempt, bounded. A start that arrives after the |
 | `renderer/src/components/settings/role-icon.ts` | `roleIcon` | Resolve a role's icon role to the default pack asset and colour. |
 | `renderer/src/components/settings/use-panel-flow.ts` | `usePanelFlow` | Track which item in a collection is open in a detail panel, and hand focus |
+| `renderer/src/components/shell/index.ts` | `AppSidebar` | When to use: host the active view heading and its side panel. |
+| `renderer/src/components/shell/index.ts` | `ChatWorkspace` | When to use: compose the chat column with the tools column and shared edge handle. |
+| `renderer/src/components/shell/index.ts` | `ColumnHandle` | When to use: resize a column and show or hide it from its edge. |
+| `renderer/src/components/shell/index.ts` | `SidebarColumnHandle` | When to use: resize the navigation column from its shared edge and filing tab. |
+| `renderer/src/components/shell/index.ts` | `SidebarNav` | When to use: switch between views from the far-left navigation rail. |
+| `renderer/src/components/shell/index.ts` | `TopBar` | When to use: show the session name, run controls and settings toggle for a column. |
 | `renderer/src/components/shell/session-initials.ts` | `sessionInitials` | Up to two initials for a chip too narrow for a title: the first letter of the |
 | `renderer/src/components/shell/use-new-conversation.ts` | `useNewConversation` | The conversation roster: pick one or many, and one of your agents hosts it. |
+| `renderer/src/components/toolbox/index.ts` | `ToolboxManager` | When to use: open the toolbox management page or workspace for the active session. |
+| `renderer/src/components/toolbox/index.ts` | `ToolboxWorkspace` | When to use: open the toolbox management page or workspace for the active session. |
+| `renderer/src/components/toolbox/index.ts` | `ToolboxSettings` | When to use: configure toolbox preferences and proposals from settings. |
+| `renderer/src/components/toolbox/index.ts` | `ToolboxView` | When to use: browse, inspect, create, run and archive local tools from the toolbox nav. |
+| `renderer/src/components/toolbox/index.ts` | `ToolboxDialog` | When to use: create or edit one local tool in a dialog. |
 | `renderer/src/components/toolbox/toolbox-proposal-format.ts` | `kindLabel` | "New tool" or "New version" in words, for a row chip or a detail heading. |
 | `renderer/src/components/toolbox/toolbox-proposal-format.ts` | `verdictLabel` | The discovery verdict in words; the UI never relies on colour alone. |
 | `renderer/src/components/toolbox/toolbox-proposal-format.ts` | `formatCodeSize` | A code size in bytes, or one decimal of KiB from 1024 up. |
+| `renderer/src/components/tools/index.ts` | `ToolPanel` | When to use: render the resizable right-hand panel driven by enabled tool modules. |
+| `renderer/src/components/tools/index.ts` | `TerminalPane` | When to use: open the terminal tool panel for the active agent. |
+| `renderer/src/components/tools/index.ts` | `BrowserPane` | When to use: open the built-in browser with an address bar the agent can drive. |
+| `renderer/src/components/tools/index.ts` | `McpPane` | When to use: list the workspace's MCP servers and their status. |
 | `renderer/src/components/tools/terminal-drag.ts` | `readGroupDrag` | Read the group id from a chip drag. |
 | `renderer/src/components/tools/terminal-drag.ts` | `readTabDrag` | Read the tab ids from a drag, falling back to the newline plain-text payload. |
 | `renderer/src/components/tools/terminal-drag.ts` | `dragIDsFor` | The ids a tab drag carries: the whole selection when the tab is part of it. |
@@ -1396,6 +1796,11 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/tools/use-terminal-commands.ts` | `useTabLifecycle` | Closing, renaming and colouring existing tabs and groups. |
 | `renderer/src/components/tools/use-terminal-commands.ts` | `useGroupMoves` | Moving tabs between groups and reordering the strip. |
 | `renderer/src/components/tools/use-terminal-path.ts` | `useTerminalPath` | Whether one terminal's bar shows its working directory, toggled per terminal. |
+| `renderer/src/components/viewer/index.ts` | `ImageView` | When to use: show a workspace image with overlay and toolbar slots for annotation tools. |
+| `renderer/src/components/viewer/index.ts` | `AudioView` | When to use: play a workspace video or audio file with optional overlay content. |
+| `renderer/src/components/viewer/index.ts` | `VideoView` | When to use: play a workspace video or audio file with optional overlay content. |
+| `renderer/src/components/viewer/index.ts` | `PdfView` | When to use: preview a workspace PDF with page navigation, zoom and fit width. |
+| `renderer/src/components/viewer/index.ts` | `TableView` | When to use: show a parsed CSV or TSV as a scrollable table with a sticky header. |
 | `renderer/src/hooks/use-active-session.ts` | `useActiveSession` | The session the app is currently showing, if any. |
 | `renderer/src/hooks/use-active-session.ts` | `useActiveTurns` | The active session's chat turns, empty when nothing is open. |
 | `renderer/src/hooks/use-active-session.ts` | `useActiveRun` | True while the active session's run is in flight. |
@@ -1406,6 +1811,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/hooks/use-mounted-after.ts` | `useMountedAfter` | Report `true` only after the open transition has run for `delay` ms. |
 | `renderer/src/hooks/use-workspace-target.ts` | `useWorkspaceTarget` | The workspace the active session runs in: its chat workspace when the session |
 | `renderer/src/plugins/builtin.ts` | `corePlugin` | The modules compiled into this build, in nav order. |
+| `renderer/src/plugins/index.ts` | `moduleRegistry` | When to use: register or resolve app plugin modules at startup. |
 | `renderer/src/plugins/registry.ts` | `isModuleEnabled` | Resolve enablement: required wins, then user settings, build config, default. |
 | `renderer/src/plugins/registry.ts` | `moduleRegistry` | The registry populated by the bundled plugins. |
 | `renderer/src/plugins/registry.ts` | `ModuleRegistry` | Owns the bundled module definitions; one instance is populated at startup. |
@@ -1415,18 +1821,17 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/stores/app-store.ts` | `useAppStore` | The renderer app store; select narrow slices from it. |
 | `renderer/src/stores/chat-actions.ts` | `createChatActions` | Prompt sending plus the inbox of queued follow-ups. |
 | `renderer/src/stores/chat-store.ts` | `useChatStore` | Chats with invited participants, keyed to their OpenCode sessions. |
+| `renderer/src/stores/event-apply.ts` | `createApply` | When to use: fold one streamed app event into the renderer store. Turns, |
 | `renderer/src/stores/project-store.ts` | `useProjectStore` | Projects: a folder plus the roster and brief that run inside it. |
 | `renderer/src/stores/read-store.ts` | `useReadStore` | When each session was last opened and when its last run finished. |
 | `renderer/src/stores/session-ancestors.ts` | `sessionAncestorIDs` | A session's ancestors, root first, stopping at an unknown parent or a repeat. |
 | `renderer/src/stores/session-ancestors.ts` | `sessionDescendantIDs` | Every session below `rootID`, in the list's own order, root excluded. Depth is |
 | `renderer/src/stores/settings-actions.ts` | `createSettingsActions` | Settings reads and writes shared by the app store. |
-| `renderer/src/stores/store-utils.ts` | `messageOf` | Turn an unknown thrown value into a display string. |
-| `renderer/src/stores/store-utils.ts` | `messageID` | Generate a server-valid message id, shared by the prompt and its optimistic row. |
-| `renderer/src/stores/store-utils.ts` | `settle` | Run one store mutation and fold its result into state. |
 | `renderer/src/stores/team-store.ts` | `useTeamStore` | Reusable teams: a named roster plus the brief it works from. |
 | `renderer/src/stores/tool-presence-store.ts` | `useToolPresenceStore` | How much the schedule entry points need from the toolbox: whether a tool |
 | `renderer/src/stores/toolbox-store.ts` | `useToolboxStore` | The one piece of Toolbox state the sidebar and the page both need. Tool data |
 | `renderer/src/stores/view-actions.ts` | `createViewActions` | Navigation, panel, selection and notice setters; no IO, no model turns. |
+| `renderer/src/test/a2ui-surface.ts` | `testSurface` | When to use: build a minimal valid A2UI v1.0 message batch for a component |
 | `shared/agent-config.ts` | `resolveInstructions` | A role's instructions, the agent's own sections, and each extra skill. |
 | `shared/agent-config.ts` | `resolveTools` | The role's tool defaults with skill grants layered on top. |
 | `shared/agent-config.ts` | `resolvePermissions` | The resolved tool policy as ordered OpenCode permission rules. |

@@ -14,6 +14,7 @@ import {
   type HostBrowserProfile
 } from '@hyperbolictonic/hypagon-stealth'
 
+/** When to use: identify the host browser profile to present matching UA and client hints. */
 export { detectHostBrowserProfile }
 export type { HostBrowserProfile }
 
