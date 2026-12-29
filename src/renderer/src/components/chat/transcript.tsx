@@ -1,4 +1,5 @@
-import { Fragment } from 'react'
+import { Fragment, memo } from 'react'
+import { shallow } from 'zustand/shallow'
 import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../../shared/a2ui-channel'
 import type { Chat } from '../../../../shared/chat-types'
 import { label } from '../../../../shared/labels'
@@ -21,7 +22,14 @@ import { actionForTurn, isA2uiActionMessage } from './a2ui/a2ui-match'
 import { PendingFollowUp } from './pending-follow-up'
 import { CompactionEntry } from './compaction-entry'
 import { TurnAnchorReveal } from './turn-anchor-reveal'
-import { awaitingReply, groupTurns, latestRequest, type TurnGroup } from './turn-groups'
+import {
+  awaitingReply,
+  groupTurns,
+  latestRequest,
+  sameTurnViewProps,
+  type TurnChanges,
+  type TurnGroup
+} from './turn-groups'
 import { turnSpeaker } from './turn-speaker'
 import { TurnView } from './turn-view'
 import type { TurnAnchorTarget } from './use-turn-anchor'
@@ -104,9 +112,11 @@ function WorkingRow({ text }: { text: string }): React.JSX.Element {
  * grab or click.
  */
 const VIEWPORT_INSET = 'ms-2.5 w-[calc(100%-1.25rem)]'
+const EMPTY_SURFACES: readonly A2uiSurfaceRecord[] = []
+const EMPTY_ACTIONS: readonly A2uiActionRecord[] = []
 
 /** One bridge-recorded surface, drawn with the same card as inline render calls. */
-function SurfaceItem({
+const SurfaceItem = memo(function SurfaceItem({
   surface,
   sessionID
 }: {
@@ -126,94 +136,120 @@ function SurfaceItem({
       />
     </MessageScrollerItem>
   )
-}
+})
 
-function FeedSurfaceItems({
-  surfaces,
-  sessionID
-}: {
-  surfaces: readonly A2uiSurfaceRecord[]
-  sessionID: string
-}): React.JSX.Element {
-  return (
-    <>
-      {surfaces.map((surface) => (
-        <SurfaceItem key={`a2ui:${surface.id}`} surface={surface} sessionID={sessionID} />
-      ))}
-    </>
-  )
-}
+const FeedSurfaceItems = memo(
+  function FeedSurfaceItems({
+    surfaces,
+    sessionID
+  }: {
+    surfaces: readonly A2uiSurfaceRecord[]
+    sessionID: string
+  }): React.JSX.Element {
+    return (
+      <>
+        {surfaces.map((surface) => (
+          <SurfaceItem key={`a2ui:${surface.id}`} surface={surface} sessionID={sessionID} />
+        ))}
+      </>
+    )
+  },
+  (previous, next) =>
+    previous.sessionID === next.sessionID && shallow(previous.surfaces, next.surfaces)
+)
 
-function TrailingActionItems({
-  actions,
-  sessionID
-}: {
-  actions: readonly A2uiActionRecord[]
-  sessionID: string
-}): React.JSX.Element {
-  return (
-    <>
-      {actions.map((action) => (
+const TrailingActionItems = memo(
+  function TrailingActionItems({
+    actions,
+    sessionID
+  }: {
+    actions: readonly A2uiActionRecord[]
+    sessionID: string
+  }): React.JSX.Element {
+    return (
+      <>
+        {actions.map((action) => (
+          <MessageScrollerItem
+            key={`a2ui-action:${action.id}`}
+            messageId={`a2ui-action:${action.id}`}
+            role="listitem"
+          >
+            <A2uiActionCard action={action} sessionID={sessionID} />
+          </MessageScrollerItem>
+        ))}
+      </>
+    )
+  },
+  (previous, next) =>
+    previous.sessionID === next.sessionID && shallow(previous.actions, next.actions)
+)
+
+const TranscriptGroup = memo(
+  function TranscriptGroup({
+    group,
+    changes,
+    leading,
+    sessionID,
+    a2uiSurfaces,
+    a2uiActions,
+    scrollAnchor
+  }: {
+    group: TurnGroup
+    changes?: TurnChanges
+    leading: readonly A2uiSurfaceRecord[]
+    sessionID: string
+    a2uiSurfaces: readonly A2uiSurfaceRecord[]
+    a2uiActions: readonly A2uiActionRecord[]
+    scrollAnchor: boolean
+  }): React.JSX.Element {
+    const first = group.turns[0]
+    return (
+      <Fragment>
+        <FeedSurfaceItems surfaces={leading} sessionID={sessionID} />
         <MessageScrollerItem
-          key={`a2ui-action:${action.id}`}
-          messageId={`a2ui-action:${action.id}`}
+          messageId={first.id}
+          data-turn-id={first.id}
           role="listitem"
+          scrollAnchor={scrollAnchor}
         >
-          <A2uiActionCard action={action} sessionID={sessionID} />
+          {first.role === 'compaction' && first.compaction ? (
+            <CompactionEntry info={first.compaction} createdAt={first.createdAt} />
+          ) : (
+            <TurnView
+              turns={group.turns}
+              speaker={group.speaker}
+              changes={changes}
+              sessionID={sessionID}
+              a2uiSurfaces={a2uiSurfaces}
+              a2uiActions={a2uiActions}
+            />
+          )}
         </MessageScrollerItem>
-      ))}
-    </>
-  )
-}
-
-function TranscriptGroup({
-  group,
-  turns,
-  leading,
-  sessionID,
-  a2uiSurfaces,
-  a2uiActions,
-  scrollAnchor
-}: {
-  group: TurnGroup
-  turns: ChatTurn[]
-  leading: readonly A2uiSurfaceRecord[]
-  sessionID: string
-  a2uiSurfaces: readonly A2uiSurfaceRecord[]
-  a2uiActions: readonly A2uiActionRecord[]
-  scrollAnchor: boolean
-}): React.JSX.Element {
-  const first = group.turns[0]
-  const paths = groupPaths(group)
-  const from = paths.length > 0 ? lastUserBefore(turns, group.start) : null
-  const last = group.start + group.turns.length - 1
-  const to = paths.length > 0 ? nextUserAfter(turns, last) : null
-  const changes = from ? { from, ...(to ? { to } : {}), paths } : undefined
-  return (
-    <Fragment>
-      <FeedSurfaceItems surfaces={leading} sessionID={sessionID} />
-      <MessageScrollerItem
-        messageId={first.id}
-        data-turn-id={first.id}
-        role="listitem"
-        scrollAnchor={scrollAnchor}
-      >
-        {first.role === 'compaction' && first.compaction ? (
-          <CompactionEntry info={first.compaction} createdAt={first.createdAt} />
-        ) : (
-          <TurnView
-            turns={group.turns}
-            speaker={group.speaker}
-            changes={changes}
-            sessionID={sessionID}
-            a2uiSurfaces={a2uiSurfaces}
-            a2uiActions={a2uiActions}
-          />
-        )}
-      </MessageScrollerItem>
-    </Fragment>
-  )
-}
+      </Fragment>
+    )
+  },
+  (previous, next) =>
+    previous.group.start === next.group.start &&
+    shallow(previous.group.turns, next.group.turns) &&
+    shallow(previous.leading, next.leading) &&
+    previous.scrollAnchor === next.scrollAnchor &&
+    sameTurnViewProps(
+      {
+        speaker: previous.group.speaker,
+        changes: previous.changes,
+        sessionID: previous.sessionID,
+        a2uiSurfaces: previous.a2uiSurfaces,
+        a2uiActions: previous.a2uiActions
+      },
+      {
+        speaker: next.group.speaker,
+        changes: next.changes,
+        sessionID: next.sessionID,
+        a2uiSurfaces: next.a2uiSurfaces,
+        a2uiActions: next.a2uiActions
+      }
+    )
+)
 
 function LiveCompactionItem({
   live,
@@ -272,11 +308,16 @@ function TranscriptItems({
           (surface) => !placed.has(surface.id) && surface.createdAt <= group.turns[0].createdAt
         )
         for (const surface of leading) placed.add(surface.id)
+        const paths = groupPaths(group)
+        const from = paths.length > 0 ? lastUserBefore(turns, group.start) : null
+        const last = group.start + group.turns.length - 1
+        const to = paths.length > 0 ? nextUserAfter(turns, last) : null
+        const changes = from ? { from, ...(to ? { to } : {}), paths } : undefined
         return (
           <TranscriptGroup
             key={group.turns[0].id}
             group={group}
-            turns={turns}
+            changes={changes}
             leading={leading}
             sessionID={sessionID}
             a2uiSurfaces={a2uiSurfaces}
@@ -344,8 +385,8 @@ export function Transcript({
   pending,
   running,
   onSteer,
-  a2uiSurfaces = [],
-  a2uiActions = [],
+  a2uiSurfaces = EMPTY_SURFACES,
+  a2uiActions = EMPTY_ACTIONS,
   liveCompaction
 }: {
   /** The session that owns these turns; A2UI actions return to it. */

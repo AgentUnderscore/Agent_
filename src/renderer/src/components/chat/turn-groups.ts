@@ -1,3 +1,5 @@
+import { shallow } from 'zustand/shallow'
+import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../../shared/a2ui-channel'
 import type { ChatTurn } from '../../../../shared/types'
 import type { TurnSpeaker } from './turn-speaker'
 
@@ -9,6 +11,49 @@ export interface TurnGroup {
   turns: ChatTurn[]
   /** Who speaks the bubble, resolved once from its first turn. */
   speaker?: TurnSpeaker
+}
+
+/** The snapshot range and file paths changed by one reply bubble. */
+export interface TurnChanges {
+  from: string
+  to?: string
+  paths: string[]
+}
+
+type TurnViewChromeProps = {
+  speaker?: TurnSpeaker
+  changes?: TurnChanges
+  sessionID?: string
+  a2uiSurfaces?: readonly A2uiSurfaceRecord[]
+  a2uiActions?: readonly A2uiActionRecord[]
+}
+
+/** Compare resolved speaker fields so newly grouped replies can reuse their bubble. */
+export function sameTurnSpeaker(previous?: TurnSpeaker, next?: TurnSpeaker): boolean {
+  return shallow(previous, next)
+}
+
+/** Compare reply diff ranges and ordered paths without requiring the same wrapper object. */
+export function sameTurnChanges(previous?: TurnChanges, next?: TurnChanges): boolean {
+  return (
+    previous?.from === next?.from &&
+    previous?.to === next?.to &&
+    shallow(previous?.paths, next?.paths)
+  )
+}
+
+/** Compare shared bubble chrome while preserving session and A2UI reference checks. */
+export function sameTurnViewProps(
+  previous: TurnViewChromeProps,
+  next: TurnViewChromeProps
+): boolean {
+  return (
+    sameTurnSpeaker(previous.speaker, next.speaker) &&
+    sameTurnChanges(previous.changes, next.changes) &&
+    previous.sessionID === next.sessionID &&
+    previous.a2uiSurfaces === next.a2uiSurfaces &&
+    previous.a2uiActions === next.a2uiActions
+  )
 }
 
 /** Whether the transcript ends on the user's message, so a reply is still owed. */

@@ -1,4 +1,5 @@
-import { Fragment } from 'react'
+import { Fragment, memo, useMemo } from 'react'
+import { shallow } from 'zustand/shallow'
 import { cn } from 'cn'
 import {
   BrainIcon,
@@ -40,6 +41,7 @@ import { ReplyTextView } from './reply-content'
 import { groupToolRuns, toolRunSummary, type PartGroup } from './tool-run'
 import { ToolImages } from './tool-images'
 import { TurnDiff } from './turn-diff'
+import { sameTurnViewProps, type TurnChanges } from './turn-groups'
 import type { TurnSpeaker } from './turn-speaker'
 import { UserMessage } from './user-message'
 
@@ -302,39 +304,50 @@ function PartView({
   return null
 }
 
-function PartGroupView({
-  group,
-  speakerName,
-  sessionID,
-  surfaceFingerprints
-}: {
-  group: PartGroup
-  speakerName?: string
-  sessionID?: string
-  surfaceFingerprints?: ReadonlySet<string>
-}): React.JSX.Element | null {
-  if (group.kind === 'part') {
-    return (
-      <PartView
-        part={group.part}
-        speakerName={speakerName}
-        sessionID={sessionID}
-        surfaceFingerprints={surfaceFingerprints}
-      />
-    )
-  }
-  if (group.parts.length === 1) {
-    return (
-      <ToolView
-        part={group.parts[0]}
-        speakerName={speakerName}
-        sessionID={sessionID}
-        surfaceFingerprints={surfaceFingerprints}
-      />
-    )
-  }
-  return <ToolRunDrawer parts={group.parts} />
-}
+const PartGroupView = memo(
+  function PartGroupView({
+    group,
+    speakerName,
+    sessionID,
+    surfaceFingerprints
+  }: {
+    group: PartGroup
+    speakerName?: string
+    sessionID?: string
+    surfaceFingerprints?: ReadonlySet<string>
+  }): React.JSX.Element | null {
+    if (group.kind === 'part') {
+      return (
+        <PartView
+          part={group.part}
+          speakerName={speakerName}
+          sessionID={sessionID}
+          surfaceFingerprints={surfaceFingerprints}
+        />
+      )
+    }
+    if (group.parts.length === 1) {
+      return (
+        <ToolView
+          part={group.parts[0]}
+          speakerName={speakerName}
+          sessionID={sessionID}
+          surfaceFingerprints={surfaceFingerprints}
+        />
+      )
+    }
+    return <ToolRunDrawer parts={group.parts} />
+  },
+  (previous, next) =>
+    previous.speakerName === next.speakerName &&
+    previous.sessionID === next.sessionID &&
+    previous.surfaceFingerprints === next.surfaceFingerprints &&
+    (previous.group.kind === 'part' && next.group.kind === 'part'
+      ? previous.group.part === next.group.part
+      : previous.group.kind === 'tools' &&
+        next.group.kind === 'tools' &&
+        shallow(previous.group.parts, next.group.parts))
+)
 
 /** One speaker's reply: every grouped turn's parts, then the diff and quote row. */
 function AgentBubble({
@@ -348,7 +361,7 @@ function AgentBubble({
   turns: ChatTurn[]
   speaker?: TurnSpeaker
   quoted: ChatTurn
-  changes?: { from: string; to?: string; paths: string[] }
+  changes?: TurnChanges
   sessionID?: string
   surfaceFingerprints?: ReadonlySet<string>
 }): React.JSX.Element {
@@ -392,80 +405,84 @@ function AgentBubble({
  *
  * @primitive Renders one chat turn group.
  */
-export function TurnView({
-  turns,
-  speaker,
-  changes,
-  sessionID,
-  a2uiSurfaces,
-  a2uiActions
-}: {
-  /** The turns this bubble shows; the first names the speaker and the time. */
-  turns: ChatTurn[]
-  speaker?: TurnSpeaker
-  changes?: { from: string; to?: string; paths: string[] }
-  /** The session that owns these turns; A2UI actions return to it. */
-  sessionID?: string
-  /** Feed surfaces already rendered for this session; inline duplicates are skipped. */
-  a2uiSurfaces?: readonly A2uiSurfaceRecord[]
-  /** Structured actions that replace their typed user turns with action cards. */
-  a2uiActions?: readonly A2uiActionRecord[]
-}): React.JSX.Element {
-  const turn = turns[0]
-  if (turn.role === 'user') {
-    const action = a2uiActions ? actionForTurn(turn, a2uiActions) : undefined
-    if (action) return <A2uiActionCard action={action} sessionID={sessionID} />
-    const text = turn.parts
-      .filter((part) => part.type === 'text')
-      .map((part) => part.text)
-      .join('\n')
-    return <UserMessage text={text} files={turn.files} />
-  }
+export const TurnView = memo(
+  function TurnView({
+    turns,
+    speaker,
+    changes,
+    sessionID,
+    a2uiSurfaces,
+    a2uiActions
+  }: {
+    /** The turns this bubble shows; the first names the speaker and the time. */
+    turns: ChatTurn[]
+    speaker?: TurnSpeaker
+    changes?: TurnChanges
+    /** The session that owns these turns; A2UI actions return to it. */
+    sessionID?: string
+    /** Feed surfaces already rendered for this session; inline duplicates are skipped. */
+    a2uiSurfaces?: readonly A2uiSurfaceRecord[]
+    /** Structured actions that replace their typed user turns with action cards. */
+    a2uiActions?: readonly A2uiActionRecord[]
+  }): React.JSX.Element {
+    const surfaceFingerprints = useMemo(() => surfaceFingerprintSet(a2uiSurfaces), [a2uiSurfaces])
+    const turn = turns[0]
+    if (turn.role === 'user') {
+      const action = a2uiActions ? actionForTurn(turn, a2uiActions) : undefined
+      if (action) return <A2uiActionCard action={action} sessionID={sessionID} />
+      const text = turn.parts
+        .filter((part) => part.type === 'text')
+        .map((part) => part.text)
+        .join('\n')
+      return <UserMessage text={text} files={turn.files} />
+    }
 
-  // A grouped reply is one bubble, so the quote action carries every turn in it.
-  const quoted: ChatTurn =
-    turns.length > 1 ? { ...turn, parts: turns.flatMap((item) => item.parts) } : turn
+    // A grouped reply is one bubble, so the quote action carries every turn in it.
+    const quoted: ChatTurn =
+      turns.length > 1 ? { ...turn, parts: turns.flatMap((item) => item.parts) } : turn
 
-  return (
-    <Message>
-      {speaker ? (
-        <MessageAvatar className="self-start" aria-hidden>
-          <AgentAvatar
-            name={speaker.name}
-            color={speaker.color}
-            src={speaker.src}
-            background={speaker.background}
-            badge={speaker.badge}
-            size="default"
-          />
-        </MessageAvatar>
-      ) : null}
-      <MessageContent className="gap-3">
+    return (
+      <Message>
         {speaker ? (
-          <MessageHeader className="gap-1.5 px-0">
-            <span className="font-medium text-foreground">{speaker.name}</span>
-            {speaker.detail ? <span className="truncate">{speaker.detail}</span> : null}
-            <time
-              className="ms-auto shrink-0 text-[10px] font-normal"
-              dateTime={new Date(turn.createdAt).toISOString()}
-            >
-              {new Date(turn.createdAt).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit'
-              })}
-            </time>
-            <QuoteButton turn={quoted} name={speaker.name} />
-          </MessageHeader>
+          <MessageAvatar className="self-start" aria-hidden>
+            <AgentAvatar
+              name={speaker.name}
+              color={speaker.color}
+              src={speaker.src}
+              background={speaker.background}
+              badge={speaker.badge}
+              size="default"
+            />
+          </MessageAvatar>
         ) : null}
-        <AgentBubble
-          turns={turns}
-          speaker={speaker}
-          quoted={quoted}
-          changes={changes}
-          sessionID={sessionID}
-          surfaceFingerprints={surfaceFingerprintSet(a2uiSurfaces)}
-        />
-      </MessageContent>
-    </Message>
-  )
-}
+        <MessageContent className="gap-3">
+          {speaker ? (
+            <MessageHeader className="gap-1.5 px-0">
+              <span className="font-medium text-foreground">{speaker.name}</span>
+              {speaker.detail ? <span className="truncate">{speaker.detail}</span> : null}
+              <time
+                className="ms-auto shrink-0 text-[10px] font-normal"
+                dateTime={new Date(turn.createdAt).toISOString()}
+              >
+                {new Date(turn.createdAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })}
+              </time>
+              <QuoteButton turn={quoted} name={speaker.name} />
+            </MessageHeader>
+          ) : null}
+          <AgentBubble
+            turns={turns}
+            speaker={speaker}
+            quoted={quoted}
+            changes={changes}
+            sessionID={sessionID}
+            surfaceFingerprints={surfaceFingerprints}
+          />
+        </MessageContent>
+      </Message>
+    )
+  },
+  (previous, next) => shallow(previous.turns, next.turns) && sameTurnViewProps(previous, next)
+)
