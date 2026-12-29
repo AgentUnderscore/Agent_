@@ -1,5 +1,5 @@
 {
-  "version": "0.7.19",
+  "version": "0.7.20",
   "files": {
     ".github/workflows/anti-slop.yml": "sha256:62e13344b97b5b603991aed9248cd33da82782925e649e989a7ac37f9ee817d1",
     ".opencode/agents/code-reviewer.md": "sha256:925911e5765fb163979cd363f4b71d10e8df2c625083306acd3b2b31416c6869",
@@ -88,7 +88,7 @@
     "scripts/anti-slop/install-gitignore.test.mjs": "sha256:c4302244dbbf234ed0adedb9f77ca6e0faefd663dd7dc7cbf72c4380eefdfc17",
     "scripts/anti-slop/install-hooks.mjs": "sha256:ed8878aa6ea9deec862e97ceb4e689d990d4bcc6d46ee320671115c01c7baccd",
     "scripts/anti-slop/install-hooks.test.mjs": "sha256:d66653f018f47215d56d58070be0fe9eaeca62797e1615ec72a51328c02581ef",
-    "scripts/anti-slop/install-kit-files.test.mjs": "sha256:2f96b1532dd2ccedf45b041e0a49cacad9473b50be9e6ff2c55f0d531877889b",
+    "scripts/anti-slop/install-kit-files.test.mjs": "sha256:0f590caa2ce982d01c14ac6ebe9b4aa96b95727be56af7a46052441fa39409c9",
     "scripts/anti-slop/lib.mjs": "sha256:8fefa1e9b40f6d575e618258a7c7e23ea2f61cd022a3a7c06b12b217b78272bc",
     "scripts/anti-slop/lib.test.mjs": "sha256:f3eb15a61efa593ff481f848d28de162fb78475ee2cdef1c3fbff9dfeb738c4f",
     "scripts/anti-slop/measure-context.mjs": "sha256:4f2864300efa829e857b535605e79d2a9cdb9c0f63a4987ef2b0ae6b9d1e1ad7",
