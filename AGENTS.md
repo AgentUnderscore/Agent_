@@ -9,10 +9,11 @@ State the job in user terms — not the component name — and run:
 
 After the gates: `node scripts/anti-slop/reuse-scope.mjs --base <base>`, then
 `node scripts/anti-slop/review-scope.mjs --base <base>`. When it says
-`[review] needed` (or `review.autonomy` is `auto`), launch the `code-reviewer`
-subagent via `/review` and report its verdict unchanged. Skip when the repo has
-its own review protocol (`review.enabled: false`). Review is advisory and never
-blocks; the gates are the only failing check.
+`[review] needed`, launch the `code-reviewer` subagent via `/review <base>` if
+`review.autonomy` is `auto`; under the default `ask`, propose `/review <base>`
+once and wait. Report the verdict unchanged. Skip when the repo has its own
+review protocol (`review.enabled: false`). Review is advisory and never blocks;
+the gates are the only failing check.
 
 ## Gates
 
