@@ -59,7 +59,27 @@
   },
   "review": {
     "enabled": true,
-    "autonomy": "auto"
+    "autonomy": "auto",
+    "riskPaths": [
+      ".github/workflows/**",
+      "package.json",
+      "pnpm-lock.yaml",
+      "electron-builder.yml",
+      "electron.vite.config.ts",
+      "src/main/credentials/**",
+      "src/main/mcp/**",
+      "src/main/ipc/**",
+      "src/preload/**",
+      "src/shared/api.ts",
+      "src/main/browser/**",
+      "src/main/screen/**",
+      "src/shared/screen-settings.ts",
+      "src/main/computer/**",
+      "src/main/terminal/**",
+      "src/main/tools/**",
+      "src/main/opencode/**",
+      "src/main/workspace-protocol.ts"
+    ]
   },
   "gates": {
     "extra": [
