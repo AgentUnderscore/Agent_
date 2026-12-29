@@ -15,6 +15,7 @@ import {
 } from '../../../shared/reply-text-settings'
 import { setPresetTeamModeSchema } from '../../../shared/preset-settings'
 import { setA2uiChooserSchema, setA2uiChooserThresholdSchema } from '../../../shared/a2ui-settings'
+import { screenSettingsPatchSchema } from '../../../shared/screen-settings'
 import {
   setAgentDefaultsSchema,
   setAvatarPackSchema,
@@ -27,6 +28,7 @@ import {
   setWorkspaceRootSchema
 } from '../../../shared/settings'
 import { setPresetTeamMode } from '../../teams/preset-settings'
+import { saveScreenSettings } from '../../screen/preferences'
 import type { Services } from '../../composition'
 
 /** Register the preferences that change how the app looks. */
@@ -59,6 +61,15 @@ function registerA2uiHandlers(services: Services): void {
     const parsed = setA2uiChooserThresholdSchema.parse(input)
     return services.settings.setPreference({ a2uiChooserThreshold: parsed.threshold })
   })
+}
+
+/** Register prompt-injection screening preferences and its deterministic check catalog. */
+function registerScreenHandlers(services: Services): void {
+  ipcMain.handle('settings:setScreen', async (_event, input: unknown) => {
+    const parsed = screenSettingsPatchSchema.parse(input)
+    return saveScreenSettings(services.settings, parsed)
+  })
+  ipcMain.handle('screen:catalog', () => services.screen.catalog())
 }
 
 /** Register app-owned MCP server preferences. */
@@ -149,5 +160,6 @@ export function registerSettingsHandlers(services: Services): void {
     return services.settings.setPreference({ toolboxShortcut: parsed.enabled })
   })
   registerA2uiHandlers(services)
+  registerScreenHandlers(services)
   registerMcpHandlers(services)
 }

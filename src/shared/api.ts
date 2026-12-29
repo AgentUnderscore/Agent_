@@ -44,6 +44,7 @@ import type { ReplyHighlight, ReplyTextSize } from './reply-text-settings'
 import type { PresetInstallMode } from './preset-settings'
 import type { Settings, SetAgentDefaultsInput, TerminalPalette } from './settings'
 import type { A2uiChooserThreshold } from './a2ui-settings'
+import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
 import type { CreateTeamInput, UpdateTeamInput } from './team-contracts'
 import type { Team } from './team-types'
 import type {
@@ -125,6 +126,10 @@ export interface DesktopApi {
   setA2uiChooser(input: { enabled: boolean }): Promise<Settings>
   /** Minimum Jev confidence for accepting an A2UI widget suggestion. */
   setA2uiChooserThreshold(input: { threshold: A2uiChooserThreshold }): Promise<Settings>
+  /** Update the prompt-injection screen master switch, detectors, checks or thresholds. */
+  setScreen(input: ScreenSettingsPatch): Promise<Settings>
+  /** Deterministic checks available to toggle in screening settings. */
+  listScreenChecks(): Promise<ScreenCheckInfo[]>
   setMcpServerEnabled(input: { name: string; enabled: boolean }): Promise<Settings>
   /** Servers installed in OpenCode's own config, with the app's disable choice. */
   discoverMcpServers(): Promise<McpOpenCodeServer[]>

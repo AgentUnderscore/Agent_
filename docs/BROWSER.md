@@ -57,6 +57,15 @@ backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
   browser, profile, cookies, logins, extensions or tabs. If the request is
   ambiguous, the agent asks with an A2UI `ChoicePicker` quick-question card instead
   of guessing. The block spells out the tier order and the untrusted-data rule.
+- **Prompt-injection screening.** `app_browser.observe`, `find`, `snapshot`,
+  `screenshot` with `marks=true` and `evaluate_javascript` attach a compact
+  top-level `screen` report from the main-process `ScreenService`
+  (`docs/SCREENING.md`). It combines the offline deterministic check library and
+  Jev, is configured in Settings → Screening (master switch, detectors,
+  individual checks and thresholds, or fully off), never blocks text, and keeps
+  screening failures from breaking tool replies (they come back `unscreened`).
+  The report carries no raw excerpts. When screening is disabled in Settings the
+  field is omitted.
 - **Sensitive gates.** The host is wired to Hypagon's `detectSensitiveGate`, so a
   CAPTCHA or age gate can be reported instead of clicked through.
 - **Browser drive.** `app_browser.drive` (Tier 1) runs Hypagon's `driveTask` over the
@@ -112,6 +121,8 @@ Hypagon's `src/main/browser/stealth.ts`:
 | `src/main/browser/human.ts` | Pending human request lifecycle, timeout, alert hooks and result |
 | `src/main/browser/kit.ts` | Hypagon host, primitives, target and input bound to the view |
 | `src/main/browser/bridge-tools.ts` | The eleven `app_browser.*` tool handlers and tiered descriptions |
+| `src/main/browser/screen.ts` | Attaches compact `screen` reports to content-bearing browser tool replies |
+| `src/main/screen/*` | Surface-agnostic prompt-injection screen service, deterministic check library and Jev detector (`docs/SCREENING.md`) |
 | `src/main/browser/tool-inputs.ts` | Tool JSON schemas and argument readers |
 | `src/main/browser/drive.ts` | `DriveDecide` port, `runDriveTask` and browser toolkit adapter |
 | `src/main/browser/drive-guard.ts` | Deterministic answer validator for browser drive |

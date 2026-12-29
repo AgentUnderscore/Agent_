@@ -1,8 +1,19 @@
 import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../../../shared/a2ui-settings'
+import { resolveScreenSettings } from '../../../shared/screen-settings'
 import type { AppState } from './app-state'
 import { messageOf } from './store-utils'
 
 type SetState = (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void
+
+/** Load the deterministic check catalog independently so a failure never drops other settings. */
+async function loadScreenChecksInto(set: SetState): Promise<void> {
+  try {
+    const screenChecks = await window.api.listScreenChecks()
+    set({ screenChecks, screenChecksLoaded: true, screenChecksError: null })
+  } catch (error) {
+    set({ screenChecksError: messageOf(error) })
+  }
+}
 
 /** Settings reads and writes shared by the app store. */
 export function createSettingsActions(
@@ -20,6 +31,9 @@ export function createSettingsActions(
   | 'setToolboxShortcut'
   | 'setA2uiChooser'
   | 'setA2uiChooserThreshold'
+  | 'setScreen'
+  | 'loadScreenChecks'
+  | 'setScreenSaveState'
   | 'setMcpServerEnabled'
   | 'addMcpServer'
   | 'applyMcpPreset'
@@ -31,6 +45,7 @@ export function createSettingsActions(
 > {
   return {
     async loadSettings() {
+      const checks = loadScreenChecksInto(set)
       try {
         const [settings, workspaceInfo] = await Promise.all([
           window.api.getSettings(),
@@ -49,6 +64,8 @@ export function createSettingsActions(
           a2uiChooser: settings.a2uiChooser ?? true,
           a2uiChooserThreshold:
             settings.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
+          screenLoaded: true,
+          screen: resolveScreenSettings(settings.screen),
           mcpServers: settings.mcpServers,
           presetTeamMode: settings.presetTeamMode ?? {},
           workspaceInfo
@@ -56,6 +73,7 @@ export function createSettingsActions(
       } catch (error) {
         set({ error: messageOf(error) })
       }
+      await checks
     },
 
     async setShowOpenCodeAgents(enabled) {
@@ -151,6 +169,23 @@ export function createSettingsActions(
       } catch (error) {
         set({ error: messageOf(error) })
       }
+    },
+
+    async setScreen(patch) {
+      try {
+        const settings = await window.api.setScreen(patch)
+        set({ screen: resolveScreenSettings(settings.screen) })
+      } catch (error) {
+        set({ error: messageOf(error) })
+      }
+    },
+
+    async loadScreenChecks() {
+      await loadScreenChecksInto(set)
+    },
+
+    setScreenSaveState(pending, error) {
+      set({ screenSavePending: pending, screenSaveError: error })
     },
 
     async setWorkspaceRoot(root) {

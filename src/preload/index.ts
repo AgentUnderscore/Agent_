@@ -33,6 +33,8 @@ const api: DesktopApi = {
   setA2uiChooser: (input) => ipcRenderer.invoke('settings:setA2uiChooser', input),
   setA2uiChooserThreshold: (input) =>
     ipcRenderer.invoke('settings:setA2uiChooserThreshold', input),
+  setScreen: (input) => ipcRenderer.invoke('settings:setScreen', input),
+  listScreenChecks: () => ipcRenderer.invoke('screen:catalog'),
   setMcpServerEnabled: (input) => ipcRenderer.invoke('settings:setMcpEnabled', input),
   discoverMcpServers: () => ipcRenderer.invoke('mcp:discover'),
   authorizeMcpBroker: (input) => ipcRenderer.invoke('mcp:brokerAuthorize', input),

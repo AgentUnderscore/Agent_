@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../shared/a2ui-settings'
+import { resolveScreenSettings } from '../shared/screen-settings'
 import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import { JsonStore } from './storage/json-store'
@@ -20,6 +21,7 @@ const defaults = (): Settings => ({
   toolboxShortcut: false,
   a2uiChooser: true,
   a2uiChooserThreshold: DEFAULT_A2UI_CHOOSER_THRESHOLD,
+  screen: resolveScreenSettings(),
   mcpServers: [],
   mcpDisabled: [],
   presetTeamMode: {},
@@ -61,6 +63,7 @@ export class SettingsService {
       a2uiChooser: parsed.data.a2uiChooser ?? true,
       a2uiChooserThreshold:
         parsed.data.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
+      screen: resolveScreenSettings(parsed.data.screen),
       mcpServers: parsed.data.mcpServers ?? [],
       mcpDisabled: parsed.data.mcpDisabled ?? [],
       presetTeamMode: parsed.data.presetTeamMode ?? {},
@@ -159,6 +162,7 @@ export class SettingsService {
         | 'toolboxShortcut'
         | 'a2uiChooser'
         | 'a2uiChooserThreshold'
+        | 'screen'
         | 'mcpServers'
         | 'mcpDisabled'
         | 'presetTeamMode'

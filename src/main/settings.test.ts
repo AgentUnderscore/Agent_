@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { McpPreset } from '../shared/mcp'
 import { requirePreset } from '../shared/mcp-presets'
 import { McpRegistry } from './mcp/registry'
+import { saveScreenSettings } from './screen/preferences'
 import { SettingsService } from './settings'
 
 const roots: string[] = []
@@ -254,6 +255,49 @@ describe('SettingsService A2UI chooser', () => {
     const strict = await service.setPreference({ a2uiChooserThreshold: 0.85 })
     expect(strict.a2uiChooserThreshold).toBe(0.85)
     expect((await service.read()).a2uiChooserThreshold).toBe(0.85)
+  })
+})
+
+describe('SettingsService screen', () => {
+  it('defaults to full screening with production thresholds', async () => {
+    const service = new SettingsService(await tempFile())
+
+    expect((await service.read()).screen).toEqual({
+      enabled: true,
+      deterministic: true,
+      jev: true,
+      disabledChecks: [],
+      thresholds: {
+        deterministicFinding: 0.8,
+        jevCombined: 0.8,
+        jevInjection: 0.7,
+        jevSteering: 0.8,
+        jevExfil: 3
+      }
+    })
+  })
+
+  it('patches switches, disabled checks and thresholds and persists them', async () => {
+    const service = new SettingsService(await tempFile())
+
+    const disabled = await saveScreenSettings(service, { enabled: false })
+    expect(disabled.screen?.enabled).toBe(false)
+    expect((await service.read()).screen?.enabled).toBe(false)
+
+    const partial = await saveScreenSettings(service, {
+      enabled: true,
+      deterministic: false,
+      disabledChecks: ['P1', 'P1', 'P2.zero-width'],
+      thresholds: { jevInjection: 0.9, jevExfil: 4 }
+    })
+    expect(partial.screen).toMatchObject({
+      enabled: true,
+      deterministic: false,
+      jev: true,
+      disabledChecks: ['P1', 'P2.zero-width'],
+      thresholds: { deterministicFinding: 0.8, jevInjection: 0.9, jevExfil: 4 }
+    })
+    expect((await service.read()).screen).toEqual(partial.screen)
   })
 })
 

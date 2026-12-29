@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { SessionSummary } from '../../../shared/types'
+import { resolveScreenSettings } from '../../../shared/screen-settings'
 import { readAgentChoices, writeAgentChoices } from '../lib/session-agent'
 import type { AppState } from './app-state'
 import { EMPTY_SESSION_FACETS } from './app-state'
@@ -67,6 +68,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
   toolboxShortcut: false,
   a2uiChooser: true,
   a2uiChooserThreshold: 0.55,
+  screenLoaded: false,
+  screen: resolveScreenSettings(),
+  screenChecks: [],
+  screenChecksLoaded: false,
+  screenChecksError: null,
+  screenSavePending: null,
+  screenSaveError: null,
   mcpServers: [],
   presetTeamMode: {},
   workspaceInfo: null,

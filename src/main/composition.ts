@@ -11,7 +11,7 @@ import { WorkspaceProvider } from './computer/workspace-provider'
 import type { OsFileApi } from './computer/provider'
 import { createOpenCodeAdapters } from './opencode/adapter'
 import { DecisionService } from './decisions/service'
-import { createBrowserToolkit } from './browser/drive'
+import type { ScreenService } from './screen/service'
 import type { OpenCodePort } from './opencode/port'
 import { OpenCodeSupervisor } from './opencode/supervisor'
 import { ProjectRegistry } from './projects/registry'
@@ -20,7 +20,7 @@ import { McpRegistry } from './mcp/registry'
 import { McpBrokerService, BROKER_PROXY_PORT } from './mcp/broker/service'
 import { McpMaterializer } from './mcp/materializer'
 import { McpDiscovery } from './mcp/discovery-service'
-import { McpBridge } from './mcp/bridge'
+import type { McpBridge } from './mcp/bridge'
 import { oauthServiceEnv } from './mcp/oauth'
 import { CredentialStore } from './credentials/store'
 import { SafeStorageCipher } from './credentials/safe-storage'
@@ -38,26 +38,23 @@ import {
   type ProposalSessionAgent,
   type ProposalTools
 } from './schedules/proposals'
-import { ScheduleBridge } from './schedules/bridge'
+import type { ScheduleBridge } from './schedules/bridge'
 import { SessionAgentResolver } from './schedules/session-agent'
 import { ScheduleRunner } from './schedules/runner'
 import { SchedulerService } from './schedules/service'
 import { ScheduleToolRunner } from './schedules/tool-runner'
 import { ScheduleEstimator } from './schedules/estimate'
 import { RunWatcher } from './schedules/watcher'
-import { withMcpBridges } from './opencode/adapter/directory-bridge'
 import { ForkService } from './sessions/fork-service'
 import { SessionForkStore } from './sessions/forks'
 import { listSessions, sessionDirectories } from './sessions/owned'
-import { ToolboxBridge } from './tools/bridge'
+import type { ToolboxBridge } from './tools/bridge'
 import { ToolboxService } from './tools/service'
-import { A2uiBridge } from './a2ui/bridge'
-import { createA2uiChooser } from './a2ui/choose'
-import type { A2uiSurfaceSink } from './a2ui/bridge-tools'
-import { A2uiService } from './a2ui/service'
-import { BrowserBridge } from './browser/bridge'
-import { createBrowserService } from './browser/electron-browser'
+import type { A2uiBridge } from './a2ui/bridge'
+import type { A2uiService } from './a2ui/service'
+import type { BrowserBridge } from './browser/bridge'
 import type { BrowserService } from './browser/service'
+import { createMcpBridges } from './bridges'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
@@ -110,6 +107,8 @@ export interface Services {
   browserBridge: BrowserBridge
   /** The universal typed decision model client any main-process feature can call. */
   decisions: DecisionService
+  /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
+  screen: ScreenService
   workspaceFor(bot: Bot): WorkspaceProvider
   /** Chat workspaces expose `.opencode` so generated subagents can be inspected. */
   workspaceForChat(chat: Chat): WorkspaceProvider
@@ -362,61 +361,6 @@ function startBroker(broker: McpBrokerService, config: McpMaterializer): void {
     .start()
     .then(() => config.reconcile())
     .catch((error) => console.error('[mcp] broker failed to start', error))
-}
-
-/** Construct the client-MCP bridges and the port that routes them to OpenCode. */
-function createMcpBridges(
-  adapterPort: OpenCodePort,
-  toolbox: ToolboxService,
-  scheduleProposals: ScheduleProposalService,
-  settings: SettingsService,
-  decisions: DecisionService,
-  a2uiFile: string
-): {
-  toolboxBridge: ToolboxBridge
-  scheduleBridge: ScheduleBridge
-  mcpBridge: McpBridge
-  a2uiBridge: A2uiBridge
-  a2ui: A2uiService
-  browser: BrowserService
-  browserBridge: BrowserBridge
-  port: OpenCodePort
-} {
-  const toolboxBridge = new ToolboxBridge(toolbox, adapterPort)
-  const scheduleBridge = new ScheduleBridge(scheduleProposals, adapterPort)
-  const mcpBridge = new McpBridge(settings, adapterPort)
-  const sink: A2uiSurfaceSink = async (sessionID, input) => {
-    await a2ui.recordSurface(sessionID, input)
-  }
-  const a2uiBridge = new A2uiBridge(
-    adapterPort,
-    sink,
-    createA2uiChooser(decisions, settings)
-  )
-  const browser = createBrowserService()
-  const browserBridge = new BrowserBridge(createBrowserToolkit(browser, decisions), adapterPort)
-  // The action sender talks through the wrapped port so the a2ui bridge is
-  // registered for the directory before an action prompt reaches OpenCode.
-  const port = withMcpBridges(adapterPort, [
-    toolboxBridge,
-    scheduleBridge,
-    mcpBridge,
-    a2uiBridge,
-    browserBridge
-  ])
-  const a2ui = new A2uiService(a2uiFile, (sessionID, text, options) =>
-    port.prompt(sessionID, text, options)
-  )
-  return {
-    toolboxBridge,
-    scheduleBridge,
-    mcpBridge,
-    a2uiBridge,
-    a2ui,
-    browser,
-    browserBridge,
-    port
-  }
 }
 
 /** Construct the main-process services once at app startup. */

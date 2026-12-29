@@ -10,11 +10,12 @@ import { AppearanceSettings } from './appearance-settings'
 import { GeneralSettings } from './general-settings'
 import { McpSettings } from './mcp-settings'
 import { ModulesSettings } from './modules-settings'
+import { ScreenSettings } from './screen-settings'
 import { SettingsNav } from './settings-nav'
 
 /**
  * Full-width settings surface, opened from the far-left cog.
- * @surface view.settings - Settings surface with General, Look and feel, Toolbox, MCP, A2UI, Agents, and Modules.
+ * @surface view.settings - Settings surface with General, Look and feel, Toolbox, MCP, A2UI, Screening, Agents, and Modules.
  */
 export function SettingsPane(): React.JSX.Element {
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen)
@@ -55,6 +56,8 @@ export function SettingsPane(): React.JSX.Element {
                 <McpSettings />
               ) : tab === 'a2ui' ? (
                 <A2uiSettings />
+              ) : tab === 'screen' ? (
+                <ScreenSettings />
               ) : (
                 <AgentSettings section={tab} />
               )}

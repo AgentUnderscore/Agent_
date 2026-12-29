@@ -57,13 +57,13 @@ function threshold(): HTMLButtonElement {
 }
 
 describe('A2UI settings', () => {
-  it('places the selected nav item between MCP and Agents', () => {
+  it('places the selected nav item between MCP and Screening', () => {
     const select = vi.fn()
     render(<SettingsNav tab="a2ui" onSelect={select} />)
     const buttons = screen.getAllByRole('button')
     const index = buttons.findIndex((button) => button.textContent === label('settings.tabs.a2ui'))
     expect(buttons[index - 1].textContent).toBe(label('settings.tabs.mcp'))
-    expect(buttons[index + 1].textContent).toBe(label('settings.tabs.agents'))
+    expect(buttons[index + 1].textContent).toBe(label('settings.tabs.screening'))
     expect(buttons[index].getAttribute('aria-current')).toBe('page')
     fireEvent.click(buttons[index])
     expect(select).toHaveBeenCalledWith('a2ui')

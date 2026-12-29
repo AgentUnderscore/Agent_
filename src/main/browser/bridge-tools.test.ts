@@ -1,8 +1,11 @@
 import type { ClientMcpTool } from '@opencode/client/mcp'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserState } from '../../shared/browser'
+import type { ScreenVerdict } from '../screen/contracts'
+import { SCREEN_REVIEW_NOTE, SCREEN_UNSCREENED_NOTE } from '../screen/report'
 import { buildBrowserTools, type BrowserToolkit } from './bridge-tools'
 import type { BrowserKit } from './kit'
+import type { BrowserScreen } from './screen'
 
 vi.mock('electron', () => ({
   nativeImage: {
@@ -49,7 +52,7 @@ const SELECT_MARK = {
   center: { x: 90, y: 75 }
 }
 
-function setup(): {
+function setup(options: { screen?: BrowserScreen } = {}): {
   tools: ClientMcpTool[]
   source: BrowserToolkit
   primitives: {
@@ -113,7 +116,8 @@ function setup(): {
     command: vi.fn(async () => STATE),
     kit: () => ({ primitives, host, target } as unknown as BrowserKit),
     human,
-    drive
+    drive,
+    ...(options.screen ? { screen: options.screen } : {})
   }
   return { tools: buildBrowserTools(source), source, primitives, host, target, human, drive }
 }
@@ -449,6 +453,101 @@ describe('buildBrowserTools', () => {
     await expect(call(tools, 'drive', { goal: 'x', values: { Email: 1 } })).rejects.toThrow(
       'invalid_input'
     )
+  })
+
+  it('attaches the screen report to content replies and passes URL and text', async () => {
+    const verdict: ScreenVerdict = {
+      surface: 'browser_page',
+      decision: 'review',
+      screened: true,
+      charCount: 27,
+      outcomes: [
+        {
+          detector: 'deterministic',
+          status: 'screened',
+          latencyMs: 0.1,
+          scores: { maxConfidence: 0.9 },
+          findings: [
+            {
+              detector: 'deterministic',
+              ruleId: 'P1',
+              category: 'Instruction Override',
+              severity: 'high',
+              confidence: 0.9,
+              message: 'Matched Instruction Override pattern'
+            }
+          ]
+        }
+      ],
+      reviewReasons: ['deterministic:P1'],
+      totalLatencyMs: 1
+    }
+    const screen = vi.fn(async () => verdict)
+    const { tools } = setup({ screen })
+    const result = await callJSON(tools, 'observe', {})
+    expect(screen).toHaveBeenCalledWith({
+      surface: 'browser_page',
+      source: STATE.url,
+      text: `${STATE.title}\nExample page [1] More`
+    })
+    expect(result).toMatchObject({
+      screen: {
+        decision: 'review',
+        screened: true,
+        findings: [{ ruleId: 'P1', category: 'Instruction Override' }],
+        note: SCREEN_REVIEW_NOTE
+      }
+    })
+
+    await callJSON(tools, 'evaluate_javascript', { script: 'document.title' })
+    expect(screen).toHaveBeenLastCalledWith({
+      surface: 'browser_page',
+      source: STATE.url,
+      text: JSON.stringify({ title: 'Example' })
+    })
+
+    const marks = await call(tools, 'screenshot', { marks: true, detail: 'markdown' })
+    const payload = JSON.parse(String(marks.content[0]?.text))
+    expect(payload.screen.decision).toBe('review')
+    expect(screen).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        surface: 'browser_page',
+        text: expect.stringContaining('Create account')
+      })
+    )
+  })
+
+  it('keeps the tool reply when screening fails and marks it unscreened', async () => {
+    const screen = vi.fn(async () => {
+      throw new Error('screen unavailable')
+    })
+    const { tools } = setup({ screen })
+    const result = await callJSON(tools, 'observe', {})
+    expect(result).toMatchObject({
+      text: 'Example page [1] More',
+      screen: { decision: 'unscreened', screened: false, note: SCREEN_UNSCREENED_NOTE }
+    })
+  })
+
+  it('omits the screen report when screening is disabled in settings', async () => {
+    const disabled: ScreenVerdict = {
+      surface: 'browser_page',
+      decision: 'disabled',
+      screened: false,
+      charCount: 0,
+      outcomes: [],
+      reviewReasons: [],
+      totalLatencyMs: 0
+    }
+    const { tools } = setup({ screen: async () => disabled })
+    const result = await callJSON(tools, 'observe', {})
+    expect(result).toEqual({
+      as: 'markdown',
+      url: STATE.url,
+      title: STATE.title,
+      revision: 4,
+      text: 'Example page [1] More'
+    })
   })
 
   it('keeps the SDK error code on a primitive failure', async () => {

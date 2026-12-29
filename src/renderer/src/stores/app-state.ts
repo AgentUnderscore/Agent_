@@ -22,6 +22,11 @@ import type { ReplyHighlight, ReplyTextSize } from '../../../shared/reply-text-s
 import type { PresetInstallMode } from '../../../shared/preset-settings'
 import type { TerminalPalette } from '../../../shared/settings'
 import type { A2uiChooserThreshold } from '../../../shared/a2ui-settings'
+import type {
+  ScreenCheckInfo,
+  ScreenSettings,
+  ScreenSettingsPatch
+} from '../../../shared/screen-settings'
 import type { McpServerConfig, McpTransport } from '../../../shared/mcp'
 import type { RunState } from './event-reducer'
 
@@ -62,6 +67,7 @@ export type SettingsTab =
   | 'appearance'
   | 'toolbox'
   | 'a2ui'
+  | 'screen'
   | 'roles'
   | 'avatars'
   | 'teams'
@@ -144,6 +150,20 @@ export interface AppState {
   a2uiChooser: boolean
   /** Minimum Jev confidence for accepting its A2UI widget suggestion. */
   a2uiChooserThreshold: A2uiChooserThreshold
+  /** True once saved settings (including screen settings) have loaded. */
+  screenLoaded: boolean
+  /** Prompt-injection screening switches, disabled checks and thresholds. */
+  screen: ScreenSettings
+  /** Deterministic checks the screening settings UI can toggle, from the main library. */
+  screenChecks: ScreenCheckInfo[]
+  /** True once the check catalog loaded; an empty list before that is not an empty catalog. */
+  screenChecksLoaded: boolean
+  /** Last failure loading the deterministic check catalog, if any. */
+  screenChecksError: string | null
+  /** Field id of the screen preference currently saving, kept in the store so tab switches do not lose it. */
+  screenSavePending: string | null
+  /** Field id whose last screen preference save failed, kept in the store across remounts. */
+  screenSaveError: string | null
   /** Every app-owned MCP server, enabled or not, persisted with settings. */
   mcpServers: McpServerConfig[]
   /** How each shipped team preset installs; absent from the map means first use. */
@@ -226,6 +246,12 @@ export interface AppState {
   setToolboxShortcut(enabled: boolean): Promise<void>
   setA2uiChooser(enabled: boolean): Promise<void>
   setA2uiChooserThreshold(threshold: A2uiChooserThreshold): Promise<void>
+  /** Patch screening switches, disabled checks or thresholds and store the saved result. */
+  setScreen(patch: ScreenSettingsPatch): Promise<void>
+  /** Retry loading the deterministic check catalog for the screening settings UI. */
+  loadScreenChecks(): Promise<void>
+  /** Record the in-flight screen preference field and its last save error. */
+  setScreenSaveState(pending: string | null, error: string | null): void
   setMcpServerEnabled(name: string, enabled: boolean): Promise<void>
   addMcpServer(input: {
     name: string

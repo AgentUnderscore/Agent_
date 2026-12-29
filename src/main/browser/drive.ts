@@ -11,6 +11,7 @@ import type { DecisionService } from '../decisions/service'
 import type { DecisionGate, DecisionQuestions } from '../decisions/types'
 import type { BrowserToolkit } from './bridge-tools'
 import { validateDriveAnswers } from './drive-guard'
+import type { BrowserScreen } from './screen'
 import type { BrowserService } from './service'
 
 /** The slice of DecisionService drive needs; tests pass a fake decideGuarded. */
@@ -55,7 +56,8 @@ export function runDriveTask(
  */
 export function createBrowserToolkit(
   service: BrowserService,
-  decisions: DriveDecisionSource
+  decisions: DriveDecisionSource,
+  screen?: BrowserScreen
 ): BrowserToolkit {
   return {
     state: () => service.state(),
@@ -63,6 +65,7 @@ export function createBrowserToolkit(
     command: (action) => service.command(action),
     kit: () => service.kit(),
     human: service.human,
-    drive: (options) => runDriveTask(service.kit().primitives, options, decisions)
+    drive: (options) => runDriveTask(service.kit().primitives, options, decisions),
+    ...(screen ? { screen } : {})
   }
 }

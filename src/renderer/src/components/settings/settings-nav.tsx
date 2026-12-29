@@ -93,6 +93,11 @@ export function SettingsNav({
           </NavItem>
         </li>
         <li>
+          <NavItem active={tab === 'screen'} onClick={() => onSelect('screen')}>
+            {label('settings.tabs.screening')}
+          </NavItem>
+        </li>
+        <li>
           <Collapsible open={agentsOpen} onOpenChange={changeAgentsOpen}>
             <CollapsibleTrigger className={navClass(agentsActive)}>
               <span className="flex-1">{label('settings.tabs.agents')}</span>
