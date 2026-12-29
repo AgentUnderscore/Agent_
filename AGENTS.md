@@ -7,7 +7,12 @@ State the job in user terms — not the component name — and run:
 - new → name the capability and why nothing covers it.
 - New dialog/view/pane/sheet also needs `@surface <capability> - <summary>`.
 
-After the gates: `node scripts/anti-slop/reuse-scope.mjs --base <base>`.
+After the gates: `node scripts/anti-slop/reuse-scope.mjs --base <base>`, then
+`node scripts/anti-slop/review-scope.mjs --base <base>`. When it says
+`[review] needed` (or `review.autonomy` is `auto`), launch the `code-reviewer`
+subagent via `/review` and report its verdict unchanged. Skip when the repo has
+its own review protocol (`review.enabled: false`). Review is advisory and never
+blocks; the gates are the only failing check.
 
 ## Gates
 
