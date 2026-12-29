@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatTurn, Part } from '../../../../shared/types'
-import { awaitingReply, groupTurns, latestRequest } from './turn-groups'
+import {
+  awaitingReply,
+  groupTurns,
+  latestRequest,
+  sameTurnChanges,
+  sameTurnSpeaker,
+  sameTurnViewProps
+} from './turn-groups'
+import type { TurnChanges } from './turn-groups'
 import type { TurnSpeaker } from './turn-speaker'
 
 /** The speaker a turn's `agent` field names, for grouping tests. */
@@ -134,6 +142,60 @@ describe('awaitingReply', () => {
     expect(awaitingReply([turn('msg_reply', 'assistant', 'build'), turn('msg_ask', 'user')])).toBe(
       true
     )
+  })
+})
+
+describe('turn view comparators', () => {
+  const speaker = (overrides: Partial<TurnSpeaker> = {}): TurnSpeaker => ({
+    key: 'agent:build',
+    kind: 'agent',
+    id: 'build',
+    name: 'Builder',
+    color: '#6366f1',
+    ...overrides
+  })
+
+  const changes = (overrides: Partial<TurnChanges> = {}): TurnChanges => ({
+    from: 'abc123',
+    to: 'def456',
+    paths: ['src/a.ts', 'src/b.ts'],
+    ...overrides
+  })
+
+  it('compares resolved speaker fields by value', () => {
+    expect(sameTurnSpeaker(speaker(), speaker())).toBe(true)
+    expect(sameTurnSpeaker(undefined, undefined)).toBe(true)
+    expect(sameTurnSpeaker(speaker(), speaker({ name: 'Renamed' }))).toBe(false)
+    expect(sameTurnSpeaker(speaker(), undefined)).toBe(false)
+  })
+
+  it('compares diff ranges and ordered paths without requiring the same object', () => {
+    expect(sameTurnChanges(changes(), changes())).toBe(true)
+    expect(sameTurnChanges(undefined, undefined)).toBe(true)
+    expect(sameTurnChanges(changes({ from: 'other' }), changes())).toBe(false)
+    expect(sameTurnChanges(changes({ paths: ['src/b.ts', 'src/a.ts'] }), changes())).toBe(false)
+    expect(sameTurnChanges(changes({ to: undefined }), changes())).toBe(false)
+  })
+
+  it('reuses chrome props by value but keeps session and A2UI reference checks', () => {
+    const surfaces = [{ id: 'surface-1' }] as never
+    const actions = [{ id: 'action-1' }] as never
+    const base = {
+      speaker: speaker(),
+      changes: changes(),
+      sessionID: 'session-1',
+      a2uiSurfaces: surfaces,
+      a2uiActions: actions
+    }
+
+    expect(sameTurnViewProps(base, { ...base, speaker: speaker(), changes: changes() })).toBe(true)
+    expect(sameTurnViewProps(base, { ...base, speaker: speaker({ id: 'plan' }) })).toBe(false)
+    expect(sameTurnViewProps(base, { ...base, changes: changes({ paths: ['src/c.ts'] }) })).toBe(
+      false
+    )
+    expect(sameTurnViewProps(base, { ...base, sessionID: 'session-2' })).toBe(false)
+    expect(sameTurnViewProps(base, { ...base, a2uiSurfaces: [...surfaces] })).toBe(false)
+    expect(sameTurnViewProps(base, { ...base, a2uiActions: [...actions] })).toBe(false)
   })
 })
 
