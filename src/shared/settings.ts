@@ -12,7 +12,7 @@ import type { SpendMode } from './spend'
 import type { McpServerConfig } from './mcp'
 import { presetInstallModeSchema, type PresetInstallMode } from './preset-settings'
 import { a2uiChooserThresholdSchema, type A2uiChooserThreshold } from './a2ui-settings'
-import { screenSettingsSchema, type ScreenSettings } from './screen-settings'
+import type { ScreenSettings } from './screen-settings'
 
 /** The terminal ANSI palette: the muted default or the vivid alternative. */
 export type TerminalPalette = 'pastel' | 'vivid'
@@ -88,7 +88,7 @@ export const settingsSchema = z.object({
   toolboxShortcut: z.boolean().optional(),
   a2uiChooser: z.boolean().optional(),
   a2uiChooserThreshold: a2uiChooserThresholdSchema.optional(),
-  screen: screenSettingsSchema.optional(),
+  screen: z.unknown().optional(),
   mcpServers: z.array(mcpServerConfigSchema).optional(),
   mcpDisabled: z.array(z.string().min(1)).optional(),
   presetTeamMode: z.record(z.string(), presetInstallModeSchema).optional(),

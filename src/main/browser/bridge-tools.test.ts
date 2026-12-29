@@ -80,7 +80,11 @@ function setup(options: { screen?: BrowserScreen } = {}): {
       revision: 4,
       text: 'Example page [1] More'
     })),
-    act: vi.fn(async (options: { action: string }) => ({ ok: true, action: options.action, delta: {} })),
+    act: vi.fn(async (options: { action: string }) => ({
+      ok: true,
+      action: options.action,
+      delta: {}
+    })),
     find: vi.fn(async () => ({ count: 1, total: 2, marks: [], text: '[1] button "Go"' }))
   }
   const host = {
@@ -94,7 +98,11 @@ function setup(options: { screen?: BrowserScreen } = {}): {
     harvest: vi.fn(async () => ({ content: '# Example' }))
   }
   const target = {
-    screenshot: vi.fn(async () => ({ png: new Uint8Array([137, 80, 78, 71]), width: 800, height: 600 }))
+    screenshot: vi.fn(async () => ({
+      png: new Uint8Array([137, 80, 78, 71]),
+      width: 800,
+      height: 600
+    }))
   }
   const human = {
     request: vi.fn(async () => ({
@@ -114,10 +122,20 @@ function setup(options: { screen?: BrowserScreen } = {}): {
     state: () => STATE,
     navigate: vi.fn(async (url: string) => ({ ...STATE, url })),
     command: vi.fn(async () => STATE),
-    kit: () => ({ primitives, host, target } as unknown as BrowserKit),
+    kit: () => ({ primitives, host, target }) as unknown as BrowserKit,
     human,
     drive,
-    ...(options.screen ? { screen: options.screen } : {})
+    screen:
+      options.screen ??
+      (async () => ({
+        surface: 'browser_page',
+        decision: 'disabled',
+        screened: false,
+        charCount: 0,
+        outcomes: [],
+        reviewReasons: [],
+        totalLatencyMs: 0
+      }))
   }
   return { tools: buildBrowserTools(source), source, primitives, host, target, human, drive }
 }
@@ -421,9 +439,9 @@ describe('buildBrowserTools', () => {
       notes: 'User confirmed in the browser panel.'
     })
     await expect(call(tools, 'request_human', {})).rejects.toThrow('invalid_input')
-    await expect(call(tools, 'request_human', { reason: 'help', timeoutSeconds: 2 })).rejects.toThrow(
-      'invalid_input'
-    )
+    await expect(
+      call(tools, 'request_human', { reason: 'help', timeoutSeconds: 2 })
+    ).rejects.toThrow('invalid_input')
   })
 
   it('runs browser_drive with values and budgets and returns the transcript', async () => {
@@ -529,6 +547,15 @@ describe('buildBrowserTools', () => {
     })
   })
 
+  it('reports unscreened instead of omitting the screen when a toolkit lacks one', async () => {
+    const { tools, source } = setup()
+    ;(source as { screen?: unknown }).screen = undefined
+    const result = await callJSON(tools, 'observe', {})
+    expect(result).toMatchObject({
+      screen: { decision: 'unscreened', screened: false, note: SCREEN_UNSCREENED_NOTE }
+    })
+  })
+
   it('omits the screen report when screening is disabled in settings', async () => {
     const disabled: ScreenVerdict = {
       surface: 'browser_page',
@@ -555,6 +582,8 @@ describe('buildBrowserTools', () => {
     primitives.observe.mockRejectedValueOnce(
       Object.assign(new Error('Mark #9 could not be resolved.'), { code: 'STALE_REF' })
     )
-    await expect(call(tools, 'observe', {})).rejects.toThrow('STALE_REF: Mark #9 could not be resolved.')
+    await expect(call(tools, 'observe', {})).rejects.toThrow(
+      'STALE_REF: Mark #9 could not be resolved.'
+    )
   })
 })

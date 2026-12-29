@@ -14,7 +14,7 @@ export type BrowserScreen = (request: ScreenRequest) => Promise<ScreenVerdict>
 
 /** When to use: the minimal browser shape needed to read the current URL for screen provenance. */
 export interface ScreenableBrowser {
-  screen?: BrowserScreen
+  screen: BrowserScreen
   state(): { url: string }
 }
 
@@ -32,7 +32,8 @@ export async function screenBrowserContent(
   source: ScreenableBrowser,
   text: string
 ): Promise<ScreenReport | null> {
-  if (!source.screen || !text.trim()) return null
+  if (!text.trim()) return null
+  if (typeof source.screen !== 'function') return unscreenedReport()
   try {
     const verdict = await source.screen({
       surface: 'browser_page',
@@ -47,7 +48,9 @@ export async function screenBrowserContent(
 
 /** When to use: joining untrusted text fields (title and body) into the one string a browser tool screens. */
 export function screenText(...parts: unknown[]): string {
-  return parts.filter((part): part is string => typeof part === 'string' && part.length > 0).join('\n')
+  return parts
+    .filter((part): part is string => typeof part === 'string' && part.length > 0)
+    .join('\n')
 }
 
 /** When to use: attaching a screen report to a browser tool payload without changing it when screening is off. */

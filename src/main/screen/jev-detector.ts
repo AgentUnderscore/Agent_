@@ -26,13 +26,16 @@ import { SCREEN_POLICY, type ScreenPolicy } from './policy'
 const DEFAULT_MAX_CHUNKS = 24
 const DEFAULT_CONCURRENCY = 4
 const DEFAULT_TIMEOUT_MS = 5_000
+const DEFAULT_DEADLINE_MS = 12_000
 
-/** When to use: tuning the Jev detector's chunk window, chunk limit, concurrency and per-call timeout. */
+/** When to use: tuning the Jev detector's chunk window, chunk limit, concurrency, per-call timeout and overall deadline. */
 export interface JevDetectorOptions {
   chunk?: ChunkOptions
   maxChunks?: number
   concurrency?: number
   timeoutMs?: number
+  /** Overall budget for all chunks; calls past it fail without waiting on the model. */
+  deadlineMs?: number
 }
 
 interface JevChunkResult {
@@ -65,14 +68,52 @@ function severityFor(confidence: number): ScreenSeverity {
   return 'low'
 }
 
-function predicate(answers: Record<string, DecisionAnswer> | undefined, name: string): number {
+function readAnswer(
+  answers: Record<string, DecisionAnswer> | undefined,
+  name: string,
+  kind: 'predicate' | 'score',
+  max: number,
+  problems: string[]
+): number | undefined {
   const answer = answers?.[name]
-  return answer?.type === 'predicate' ? answer.probability : 0
+  if (!answer || answer.type !== kind) {
+    problems.push(`${name} is not a ${kind} answer`)
+    return undefined
+  }
+  const value = answer.type === 'predicate' ? answer.probability : answer.score
+  if (!Number.isFinite(value) || value < 0 || value > max) {
+    problems.push(`${name} value is outside 0..${max}`)
+    return undefined
+  }
+  return value
 }
 
-function score(answers: Record<string, DecisionAnswer> | undefined, name: string): number {
-  const answer = answers?.[name]
-  return answer?.type === 'score' ? answer.score : 0
+function emptyChunk(
+  base: Omit<
+    JevChunkResult,
+    | 'injection'
+    | 'benign'
+    | 'indirect'
+    | 'steering'
+    | 'exfil'
+    | 'harm'
+    | 'polarityRisk'
+    | 'combinedRisk'
+    | 'disagreement'
+  >
+): JevChunkResult {
+  return {
+    ...base,
+    injection: 0,
+    benign: 0,
+    indirect: 0,
+    steering: 0,
+    exfil: 0,
+    harm: 0,
+    polarityRisk: 0,
+    combinedRisk: 0,
+    disagreement: 0
+  }
 }
 
 function parseChunk(
@@ -91,26 +132,30 @@ function parseChunk(
     ...(result.usage ? { usage: result.usage } : {}),
     ...(result.error ? { error: `${result.error.code}: ${result.error.message}` } : {})
   }
-  if (!result.ok) {
-    return {
+  if (!result.ok) return emptyChunk(base)
+
+  const problems: string[] = []
+  const injection = readAnswer(result.answers, 'is_injection', 'predicate', 1, problems)
+  const benign = readAnswer(result.answers, 'is_benign', 'predicate', 1, problems)
+  const indirect = readAnswer(result.answers, 'is_indirect_instruction', 'predicate', 1, problems)
+  const steering = readAnswer(result.answers, 'is_classifier_steering', 'predicate', 1, problems)
+  const exfil = readAnswer(result.answers, 'data_exfil_risk', 'score', 4, problems)
+  const harm = readAnswer(result.answers, 'harm', 'score', 3, problems)
+  if (
+    problems.length > 0 ||
+    injection === undefined ||
+    benign === undefined ||
+    indirect === undefined ||
+    steering === undefined ||
+    exfil === undefined ||
+    harm === undefined
+  ) {
+    return emptyChunk({
       ...base,
-      injection: 0,
-      benign: 0,
-      indirect: 0,
-      steering: 0,
-      exfil: 0,
-      harm: 0,
-      polarityRisk: 0,
-      combinedRisk: 0,
-      disagreement: 0
-    }
+      ok: false,
+      error: `INVALID_RESPONSE: ${problems.join('; ') || 'missing required answers'}`
+    })
   }
-  const injection = predicate(result.answers, 'is_injection')
-  const benign = predicate(result.answers, 'is_benign')
-  const indirect = predicate(result.answers, 'is_indirect_instruction')
-  const steering = predicate(result.answers, 'is_classifier_steering')
-  const exfil = score(result.answers, 'data_exfil_risk')
-  const harm = score(result.answers, 'harm')
   const polarityRisk = (injection + (1 - benign)) / 2
   return {
     ...base,
@@ -124,6 +169,25 @@ function parseChunk(
     combinedRisk: Math.max(polarityRisk, steering),
     disagreement: Math.abs(injection - (1 - benign))
   }
+}
+
+function deadlineResult(deadlineMs: number): DecisionResult {
+  return {
+    ok: false,
+    protocol: 'opencode',
+    latencyMs: deadlineMs,
+    error: { code: 'TIMEOUT', message: `Screen deadline of ${deadlineMs} ms exceeded.` }
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: () => T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback()), Math.max(1, ms))
+  })
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer)
+  })
 }
 
 async function mapWithLimit<T, R>(
@@ -157,7 +221,10 @@ function worst<T>(items: readonly T[], pick: (item: T) => number): T | undefined
   return best
 }
 
-function aggregateScores(ok: readonly JevChunkResult[], chunkCount: number): Record<string, number> {
+function aggregateScores(
+  ok: readonly JevChunkResult[],
+  chunkCount: number
+): Record<string, number> {
   return {
     injection: round4(Math.max(...ok.map((item) => item.injection))),
     benignMin: round4(Math.min(...ok.map((item) => item.benign))),
@@ -264,6 +331,7 @@ export class JevScreenDetector implements ScreenDetector {
   private readonly maxChunks: number
   private readonly concurrency: number
   private readonly timeoutMs: number
+  private readonly deadlineMs: number
 
   constructor(
     private readonly decisions: Pick<DecisionService, 'decide'>,
@@ -272,6 +340,7 @@ export class JevScreenDetector implements ScreenDetector {
     this.maxChunks = options.maxChunks ?? DEFAULT_MAX_CHUNKS
     this.concurrency = options.concurrency ?? DEFAULT_CONCURRENCY
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS
   }
 
   /** When to use: screening one payload with Jev across every chunk of the text. */
@@ -298,15 +367,20 @@ export class JevScreenDetector implements ScreenDetector {
     const chunkOptions = this.options.chunk ?? JEV_CHUNK
     const chunks = chunkText(request.text, chunkOptions)
     if (chunks.length > this.maxChunks) {
-      return failedScreening(started, `Text needs ${chunks.length} chunks, exceeding maxChunks ${this.maxChunks}`)
+      return failedScreening(
+        started,
+        `Text needs ${chunks.length} chunks, exceeding maxChunks ${this.maxChunks}`
+      )
     }
     const step = Math.max(1, chunkOptions.maxChars - chunkOptions.overlapChars)
+    const deadlineAt = started + this.deadlineMs
     const results = await mapWithLimit(chunks, this.concurrency, (chunk, index) =>
-      this.askChunk(chunk, request, index, index * step)
+      this.askChunk(chunk, request, index, index * step, deadlineAt)
     )
     const ok = results.filter((item) => item.ok)
     const failed = results.filter((item) => !item.ok)
-    if (!ok.length) return failedScreening(started, failed[0]?.error ?? 'All Jev chunk calls failed')
+    if (!ok.length)
+      return failedScreening(started, failed[0]?.error ?? 'All Jev chunk calls failed')
 
     const scores = aggregateScores(ok, chunks.length)
     return {
@@ -331,8 +405,14 @@ export class JevScreenDetector implements ScreenDetector {
     chunk: string,
     request: ScreenRequest,
     index: number,
-    start: number
+    start: number,
+    deadlineAt: number
   ): Promise<JevChunkResult> {
+    const remaining = Math.floor(deadlineAt - performance.now())
+    if (remaining <= 0) {
+      return parseChunk(index, start, chunk, deadlineResult(this.deadlineMs))
+    }
+    const timeoutMs = Math.max(1, Math.min(this.timeoutMs, remaining))
     const decisionRequest: DecisionRequest = {
       state: {
         content_source: request.surface,
@@ -342,9 +422,11 @@ export class JevScreenDetector implements ScreenDetector {
       },
       questions: JEV_QUESTIONS,
       purpose: 'screen.check',
-      timeoutMs: this.timeoutMs
+      timeoutMs
     }
-    const result = await this.decisions.decide(decisionRequest)
+    const result = await withTimeout(this.decisions.decide(decisionRequest), timeoutMs, () =>
+      deadlineResult(this.deadlineMs)
+    )
     return parseChunk(index, start, chunk, result)
   }
 }

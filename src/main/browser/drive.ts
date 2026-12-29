@@ -57,7 +57,7 @@ export function runDriveTask(
 export function createBrowserToolkit(
   service: BrowserService,
   decisions: DriveDecisionSource,
-  screen?: BrowserScreen
+  screen: BrowserScreen
 ): BrowserToolkit {
   return {
     state: () => service.state(),
@@ -66,6 +66,6 @@ export function createBrowserToolkit(
     kit: () => service.kit(),
     human: service.human,
     drive: (options) => runDriveTask(service.kit().primitives, options, decisions),
-    ...(screen ? { screen } : {})
+    screen
   }
 }

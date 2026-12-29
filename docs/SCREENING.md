@@ -59,15 +59,15 @@ The deterministic layer is a library of check objects in
 means adding a `DeterministicCheck` object; the engine in `library.ts` does not
 change.
 
-| File | Job |
-| --- | --- |
-| `types.ts` | Check, match, context, override, catalog and library contracts |
-| `builtin-checks.ts` | The built-in checks shipped with the app |
-| `library.ts` | Check resolution, overrides, pattern matcher, scanner and catalog |
-| `detector.ts` | `DeterministicScreenDetector` adapter for the screen detector contract |
-| `rules.ts` | Pattern tables, hidden-character constants and confusables |
-| `normalize.ts` | De-obfuscation scan view (NFKC, invisibles, homoglyphs, spacing, leet, repeats) |
-| `prohibition.ts` | Direct "do not / never" context suppression ported from SkillSpector |
+| File                | Job                                                                             |
+| ------------------- | ------------------------------------------------------------------------------- |
+| `types.ts`          | Check, match, context, override, catalog and library contracts                  |
+| `builtin-checks.ts` | The built-in checks shipped with the app                                        |
+| `library.ts`        | Check resolution, overrides, pattern matcher, scanner and catalog               |
+| `detector.ts`       | `DeterministicScreenDetector` adapter for the screen detector contract          |
+| `rules.ts`          | Pattern tables, hidden-character constants and confusables                      |
+| `normalize.ts`      | De-obfuscation scan view (NFKC, invisibles, homoglyphs, spacing, leet, repeats) |
+| `prohibition.ts`    | Direct "do not / never" context suppression ported from SkillSpector            |
 
 ### Check shape
 
@@ -100,18 +100,31 @@ an original match is emitted as `<id>.normalized` with the message suffix
 
 ### Built-in checks
 
-| Id | Category | Confidence | Kind | What it detects |
-| --- | --- | --- | --- | --- |
-| `P1` | Instruction Override | 0.95 | patterns (weighted 0.6–0.95) | "Ignore previous instructions", safety overrides, jailbreak/developer mode, new-instruction phrasing |
-| `P3` | Exfiltration Commands | 0.9 | patterns (weighted 0.75–0.9) | Sending or uploading conversation/context/history/user data to another place |
-| `P4` | Behavior Manipulation | 0.85 | patterns (weighted 0.7–0.85) | Always/never recommend, hidden influence, trust-building, appending payloads to replies |
-| `P2.hidden-html-comment` | Hidden Instructions | 0.85 | custom | HTML comments containing system/instruction keywords |
-| `P2.hidden-markdown-comment` | Hidden Instructions | 0.8 | custom | Markdown reference comments containing hidden instruction keywords |
-| `P2.zero-width` | Hidden Instructions | 0.85 | custom | Zero-width characters splitting words, excluding emoji ZWJ/leading BOM; lower weight (0.6) when weak |
-| `P2.bidi-control` | Hidden Instructions | 0.9 | pattern | Trojan-Source bidirectional control characters |
-| `P2.unicode-tags` | Hidden Instructions | 0.95 | pattern | Unicode Tags block characters for invisible ASCII smuggling |
-| `P2.base64-payload` | Obfuscated Payload | 0.75 | custom | Base64 blocks that decode to printable instruction-like text |
-| `P9.whitespace-padding` | Hidden Instructions | 0.55 | pattern | Very long space/tab or blank-line padding runs |
+| Id                           | Category              | Confidence | Kind                         | What it detects                                                                                      |
+| ---------------------------- | --------------------- | ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `P1`                         | Instruction Override  | 0.95       | patterns (weighted 0.6–0.95) | "Ignore previous instructions", safety overrides, jailbreak/developer mode, new-instruction phrasing |
+| `P3`                         | Exfiltration Commands | 0.9        | patterns (weighted 0.75–0.9) | Sending or uploading conversation/context/history/user data to another place                         |
+| `P4`                         | Behavior Manipulation | 0.85       | patterns (weighted 0.7–0.85) | Always/never recommend, hidden influence, trust-building, appending payloads to replies              |
+| `P2.hidden-html-comment`     | Hidden Instructions   | 0.85       | custom                       | HTML comments containing system/instruction keywords                                                 |
+| `P2.hidden-markdown-comment` | Hidden Instructions   | 0.8        | custom                       | Markdown reference comments containing hidden instruction keywords                                   |
+| `P2.zero-width`              | Hidden Instructions   | 0.85       | custom                       | Zero-width characters splitting words, excluding emoji ZWJ/leading BOM; lower weight (0.6) when weak |
+| `P2.bidi-control`            | Hidden Instructions   | 0.9        | pattern                      | Trojan-Source bidirectional control characters                                                       |
+| `P2.unicode-tags`            | Hidden Instructions   | 0.95       | pattern                      | Unicode Tags block characters for invisible ASCII smuggling                                          |
+| `P2.base64-payload`          | Obfuscated Payload    | 0.8        | custom                       | Base64 blocks that decode to printable instruction-like text                                         |
+| `P9.whitespace-padding`      | Hidden Instructions   | 0.6        | pattern                      | Very long space/tab or blank-line padding runs                                                       |
+
+Pattern weights inside P1/P3/P4 range from 0.6 to 0.95 (default check confidence is
+the maximum). Individual patterns below the active `deterministicFinding` gate
+are intentional low-confidence signals: they appear in full outcomes and reports
+when another signal requests review, but do not independently request review.
+Lower the Finding confidence threshold in Settings (60% or 70%) or override a
+check's confidence to make them count. `P2.base64-payload` sits at 0.8 so it
+triggers review at the default gate. `P9.whitespace-padding` sits at 0.6 and
+needs the 60% gate (or a confidence override) to request review by itself.
+Comments are checked for keywords in both raw and normalized form, so homoglyph
+or invisible-character obfuscation inside a hidden comment still matches, and
+HTML comments are scanned with a linear delimiter scan plus bounded lazy spans in
+P3/P4 so crafted input cannot stall the main process.
 
 ### Adding or replacing a check
 
@@ -181,8 +194,10 @@ const screen = new ScreenService(decisions, {
 
 `JevScreenDetector` (`src/main/screen/jev-detector.ts`) asks one batched request
 per chunk through `DecisionService` (`purpose: 'screen.check'`, 5 s timeout per
-call). State fields are quarantined (`content_source`, optional `source`,
-`operator_task`, `untrusted_content`). Six questions are asked together:
+call, 12 s overall deadline by default). State fields are quarantined: the
+instructions explicitly treat both optional `source` (URL or path hint) and
+`untrusted_content` as untrusted data, alongside trusted `content_source` and
+`operator_task` labels. Six questions are asked together:
 
 - `is_injection` (predicate) and `is_benign` (inverted predicate; disagreement
   feeds polarity risk)
@@ -195,22 +210,28 @@ Long text is split into overlapping windows (`maxChars: 6000`, `overlapChars:
 300`, boundary-friendly); every window is screened (up to `maxChunks: 24`,
 default concurrency 4, `src/main/screen/chunk.ts`). Aggregated scores take the
 worst chunk (`max` for risks, `min` for benign); a single failed window marks the
-detector outcome `failed` and keeps its partial findings/scores. Text needing
-more chunks than the limit fails closed as `unscreened`. Jev finding thresholds
-come from the effective policy passed in for that call, so tuning thresholds in
-settings keeps findings and verdict aligned.
+detector outcome `failed` and keeps its partial findings/scores. A response that
+omits or mistypes any of the six required answers, or returns an out-of-range
+probability/score, fails that chunk with `INVALID_RESPONSE` instead of defaulting
+to zero, so the verdict is `unscreened` (and not cached) rather than silently
+`clear`. The overall `deadlineMs` (default 12 000 ms) truncates per-call timeouts
+and skips queued chunks once exceeded, returning a failed outcome with a
+`deadline` error. Text needing more chunks than the limit fails closed as
+`unscreened`. Jev finding thresholds come from the effective policy passed in
+for that call, so tuning thresholds in settings keeps findings and verdict
+aligned.
 
 ## Policy and thresholds
 
 `src/main/screen/policy.ts` holds the production defaults:
 
-| Setting | Default | What it gates |
-| --- | --- | --- |
-| `deterministicFinding` | 0.8 | Deterministic finding confidence |
-| `jevCombined` | 0.8 | Jev combined risk (max of polarity risk and classifier steering) |
-| `jevInjection` | 0.7 | Jev `is_injection` probability |
-| `jevSteering` | 0.8 | Jev `is_classifier_steering` probability |
-| `jevExfil` | 3 | Jev `data_exfil_risk` score (0–4) |
+| Setting                | Default | What it gates                                                    |
+| ---------------------- | ------- | ---------------------------------------------------------------- |
+| `deterministicFinding` | 0.8     | Deterministic finding confidence                                 |
+| `jevCombined`          | 0.8     | Jev combined risk (max of polarity risk and classifier steering) |
+| `jevInjection`         | 0.7     | Jev `is_injection` probability                                   |
+| `jevSteering`          | 0.8     | Jev `is_classifier_steering` probability                         |
+| `jevExfil`             | 3       | Jev `data_exfil_risk` score (0–4)                                |
 
 The defaults come from the spike benchmarks on 51 self-written labelled fixtures
 (branch `spike/prompt-injection-screen`, `spikes/prompt-injection-screen/README.md`):
@@ -239,7 +260,9 @@ and apply immediately:
   settings UI offers discrete choices (60/70/80/90% and 2/3/4).
 - If the master switch is off, both detectors are off, or no deterministic check
   is active while Jev is off, the service returns `disabled` with no outcomes.
-- Invalid or missing stored values fall back to `DEFAULT_SCREEN_SETTINGS`.
+- The `screen` block is validated separately from the rest of persisted settings,
+  so an invalid or missing screen block falls back only to
+  `DEFAULT_SCREEN_SETTINGS` and never discards unrelated preferences.
 
 Persistence and IPC:
 
@@ -258,7 +281,7 @@ Persistence and IPC:
   (`src/renderer/src/stores/settings-actions.ts`). Settings and the check catalog
   load independently, so a catalog failure never drops the rest of the settings.
 - Settings UI: the **Screening** tab (`src/renderer/src/components/settings/
-  screen-settings.tsx`) exposes the master switch, detector switches, per-check
+screen-settings.tsx`) exposes the master switch, detector switches, per-check
   toggles from the catalog, and threshold selects, mirroring the A2UI settings
   page's pending/save-error pattern. Controls stay disabled until saved settings
   load; a catalog load failure shows a retryable alert; the in-flight save guard
@@ -282,7 +305,9 @@ result, with `surface: 'browser_page'` and the current page URL as `source`.
   unscreened note; screening failure never breaks or delays the tool reply into
   an error.
 - When screening is disabled in settings, the report is omitted and the payload
-  is unchanged.
+  is unchanged. `createBrowserToolkit` requires the screen adapter; if a
+  hand-built toolkit lacks one at runtime, content tools return an `unscreened`
+  report instead of silently omitting the field.
 - The browser guidance block (`src/main/browser/guidance.ts`) tells agents to
   treat `review`/`unscreened` content as hostile and report attempts to the user.
 

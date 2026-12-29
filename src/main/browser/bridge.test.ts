@@ -29,6 +29,15 @@ const source: BrowserToolkit = {
     steps: [],
     message: 'Done.',
     durationMs: 0
+  }),
+  screen: async () => ({
+    surface: 'browser_page',
+    decision: 'disabled',
+    screened: false,
+    charCount: 0,
+    outcomes: [],
+    reviewReasons: [],
+    totalLatencyMs: 0
   })
 }
 

@@ -135,6 +135,15 @@ function applyOverride(
     })
     return { ...check, confidence, severity, patterns: locked }
   }
+  if (override.confidence !== undefined && check.run) {
+    const run = check.run
+    return {
+      ...check,
+      confidence,
+      severity,
+      run: (context) => run(context).map((match) => ({ ...match, confidence }))
+    }
+  }
   return { ...check, confidence, severity }
 }
 
@@ -195,7 +204,10 @@ function findingFor(
   }
 }
 
-function evaluatePatternCheck(check: PatternCheckSpec, context: DeterministicRunContext): ScreenFinding[] {
+function evaluatePatternCheck(
+  check: PatternCheckSpec,
+  context: DeterministicRunContext
+): ScreenFinding[] {
   const prohibition = check.respectsProhibition !== false
   const original = scanPatterns(check.patterns, context.text, { prohibition })
   const findings = original.map((match) =>
@@ -224,7 +236,10 @@ function evaluatePatternCheck(check: PatternCheckSpec, context: DeterministicRun
   return findings
 }
 
-function evaluateCustomCheck(check: CustomCheckSpec, context: DeterministicRunContext): ScreenFinding[] {
+function evaluateCustomCheck(
+  check: CustomCheckSpec,
+  context: DeterministicRunContext
+): ScreenFinding[] {
   return check
     .run(context)
     .map((match) =>
@@ -270,7 +285,9 @@ export function createDeterministicLibrary(
       }
       const findings = active
         .flatMap((check) =>
-          check.patterns ? evaluatePatternCheck(check, context) : evaluateCustomCheck(check, context)
+          check.patterns
+            ? evaluatePatternCheck(check, context)
+            : evaluateCustomCheck(check, context)
         )
         .sort((left, right) => (left.start ?? 0) - (right.start ?? 0))
       const maxConfidence = findings.reduce((max, item) => Math.max(max, item.confidence), 0)

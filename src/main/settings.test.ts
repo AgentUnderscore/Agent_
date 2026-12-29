@@ -1,9 +1,10 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { McpPreset } from '../shared/mcp'
 import { requirePreset } from '../shared/mcp-presets'
+import { screenSettingsPatchSchema } from '../shared/screen-settings'
 import { McpRegistry } from './mcp/registry'
 import { saveScreenSettings } from './screen/preferences'
 import { SettingsService } from './settings'
@@ -298,6 +299,61 @@ describe('SettingsService screen', () => {
       thresholds: { deterministicFinding: 0.8, jevInjection: 0.9, jevExfil: 4 }
     })
     expect((await service.read()).screen).toEqual(partial.screen)
+  })
+
+  it('falls back only the screen block when persisted screen settings are invalid', async () => {
+    const file = await tempFile()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        modules: { browser: false },
+        terminalPalette: 'vivid',
+        screen: {
+          enabled: true,
+          deterministic: true,
+          jev: true,
+          disabledChecks: [],
+          thresholds: {
+            deterministicFinding: 0.8,
+            jevCombined: 0.8,
+            jevInjection: 0.4,
+            jevSteering: 0.8,
+            jevExfil: 3
+          }
+        }
+      }),
+      'utf8'
+    )
+    const read = await new SettingsService(file).read()
+    expect(read.terminalPalette).toBe('vivid')
+    expect(read.modules.browser).toBe(false)
+    expect(read.screen).toEqual({
+      enabled: true,
+      deterministic: true,
+      jev: true,
+      disabledChecks: [],
+      thresholds: {
+        deterministicFinding: 0.8,
+        jevCombined: 0.8,
+        jevInjection: 0.7,
+        jevSteering: 0.8,
+        jevExfil: 3
+      }
+    })
+  })
+
+  it('rejects invalid screen settings patches', () => {
+    expect(screenSettingsPatchSchema.safeParse({ thresholds: { jevInjection: 0.4 } }).success).toBe(
+      false
+    )
+    expect(screenSettingsPatchSchema.safeParse({ thresholds: { jevExfil: 5 } }).success).toBe(false)
+    expect(
+      screenSettingsPatchSchema.safeParse({
+        disabledChecks: ['P1'],
+        thresholds: { jevInjection: 0.9 }
+      }).success
+    ).toBe(true)
   })
 })
 

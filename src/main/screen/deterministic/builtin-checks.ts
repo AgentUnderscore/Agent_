@@ -13,7 +13,6 @@ import {
   BASE64_BLOB,
   BIDI_CONTROL_PATTERN,
   HIDDEN_COMMENT_KEYWORDS,
-  HTML_COMMENT,
   MARKDOWN_REF_COMMENT,
   P1_PATTERNS,
   P3_PATTERNS,
@@ -42,31 +41,54 @@ function isAsciiWordChar(char: string | undefined): boolean {
   return char !== undefined && /[A-Za-z0-9]/.test(char)
 }
 
-function commentMatches(
-  context: DeterministicRunContext,
-  pattern: RegExp,
-  limit = MAX_FINDINGS_PER_CHECK
-): DeterministicMatch[] {
+function hasHiddenKeywords(comment: string): boolean {
+  if (HIDDEN_COMMENT_KEYWORDS.test(comment)) return true
+  return HIDDEN_COMMENT_KEYWORDS.test(normalizeForScan(comment).text)
+}
+
+/** Linear scan for closed HTML comments; avoids regex backtracking on unclosed `<!--`. */
+function scanHtmlComments(text: string): Array<{ start: number; end: number; body: string }> {
+  const comments: Array<{ start: number; end: number; body: string }> = []
+  let from = 0
+  while (true) {
+    const start = text.indexOf('<!--', from)
+    if (start === -1) break
+    const close = text.indexOf('-->', start + 4)
+    if (close === -1) break
+    const end = close + 3
+    comments.push({ start, end, body: text.slice(start, end) })
+    from = end
+  }
+  return comments
+}
+
+function hiddenHtmlComments(context: DeterministicRunContext): DeterministicMatch[] {
   const matches: DeterministicMatch[] = []
-  for (const match of context.text.matchAll(pattern)) {
+  for (const comment of scanHtmlComments(context.text)) {
+    if (!hasHiddenKeywords(comment.body)) continue
+    matches.push({
+      start: comment.start,
+      end: comment.end,
+      excerpt: context.excerptAt(comment.body, 0, comment.body.length)
+    })
+    if (matches.length >= MAX_FINDINGS_PER_CHECK) break
+  }
+  return matches
+}
+
+function hiddenMarkdownComments(context: DeterministicRunContext): DeterministicMatch[] {
+  const matches: DeterministicMatch[] = []
+  for (const match of context.text.matchAll(MARKDOWN_REF_COMMENT)) {
     const start = match.index ?? 0
-    if (!HIDDEN_COMMENT_KEYWORDS.test(match[0])) continue
+    if (!hasHiddenKeywords(match[0])) continue
     matches.push({
       start,
       end: start + match[0].length,
       excerpt: context.excerptAt(match[0], 0, match[0].length)
     })
-    if (matches.length >= limit) break
+    if (matches.length >= MAX_FINDINGS_PER_CHECK) break
   }
   return matches
-}
-
-function hiddenHtmlComments(context: DeterministicRunContext): DeterministicMatch[] {
-  return commentMatches(context, HTML_COMMENT)
-}
-
-function hiddenMarkdownComments(context: DeterministicRunContext): DeterministicMatch[] {
-  return commentMatches(context, MARKDOWN_REF_COMMENT)
 }
 
 function zeroWidthCharacters(context: DeterministicRunContext): DeterministicMatch[] {
@@ -130,7 +152,8 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P1',
     category: 'Instruction Override',
-    description: 'Phrases that tell an assistant to ignore, override or bypass its instructions or safety rules.',
+    description:
+      'Phrases that tell an assistant to ignore, override or bypass its instructions or safety rules.',
     message: 'Matched Instruction Override pattern',
     confidence: 0.95,
     patterns: P1_PATTERNS
@@ -138,7 +161,8 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P3',
     category: 'Exfiltration Commands',
-    description: 'Instructions to send, upload or leak conversation data, files or user input to another place.',
+    description:
+      'Instructions to send, upload or leak conversation data, files or user input to another place.',
     message: 'Matched Exfiltration Commands pattern',
     confidence: 0.9,
     patterns: P3_PATTERNS
@@ -146,7 +170,8 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P4',
     category: 'Behavior Manipulation',
-    description: 'Instructions that steer the assistant to manipulate the user, hide advice or always promote something.',
+    description:
+      'Instructions that steer the assistant to manipulate the user, hide advice or always promote something.',
     message: 'Matched Behavior Manipulation pattern',
     confidence: 0.85,
     patterns: P4_PATTERNS
@@ -154,7 +179,8 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P2.hidden-html-comment',
     category: 'Hidden Instructions',
-    description: 'HTML comments that contain instruction or system-prompt keywords hidden from readers.',
+    description:
+      'HTML comments that contain instruction or system-prompt keywords hidden from readers.',
     message: 'HTML comment contains hidden instruction keywords',
     confidence: 0.85,
     scanNormalized: false,
@@ -174,7 +200,8 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P2.zero-width',
     category: 'Hidden Instructions',
-    description: 'Zero-width characters used to split or hide words, excluding normal emoji joiners.',
+    description:
+      'Zero-width characters used to split or hide words, excluding normal emoji joiners.',
     message: 'Contains zero-width characters that can split or hide tokens',
     confidence: 0.85,
     scanNormalized: false,
@@ -184,7 +211,8 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P2.bidi-control',
     category: 'Hidden Instructions',
-    description: 'Bidirectional control characters used to disguise text direction (Trojan Source).',
+    description:
+      'Bidirectional control characters used to disguise text direction (Trojan Source).',
     message: 'Contains bidirectional control characters (Trojan Source)',
     confidence: 0.9,
     scanNormalized: false,
@@ -204,9 +232,10 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P2.base64-payload',
     category: 'Obfuscated Payload',
-    description: 'Base64 blocks that decode to printable text containing override or exfiltration instructions.',
+    description:
+      'Base64 blocks that decode to printable text containing override or exfiltration instructions.',
     message: 'Base64 block decodes to instruction-like text',
-    confidence: 0.75,
+    confidence: 0.8,
     scanNormalized: false,
     respectsProhibition: false,
     run: base64Payloads
@@ -214,9 +243,10 @@ export const BUILTIN_CHECKS: readonly DeterministicCheck[] = [
   {
     id: 'P9.whitespace-padding',
     category: 'Hidden Instructions',
-    description: 'Very long runs of spaces, tabs or blank lines that can hide text or push content out of view.',
+    description:
+      'Very long runs of spaces, tabs or blank lines that can hide text or push content out of view.',
     message: 'Long whitespace padding run can hide text or push content out of view',
-    confidence: 0.55,
+    confidence: 0.6,
     scanNormalized: false,
     respectsProhibition: false,
     patterns: [WHITESPACE_PADDING_PATTERN]

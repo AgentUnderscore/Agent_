@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../shared/a2ui-settings'
-import { resolveScreenSettings } from '../shared/screen-settings'
+import { resolveScreenSettings, screenSettingsSchema } from '../shared/screen-settings'
 import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import { JsonStore } from './storage/json-store'
@@ -41,6 +41,9 @@ export class SettingsService {
   async read(): Promise<Settings> {
     const parsed = settingsSchema.safeParse(await this.store.read())
     if (!parsed.success) return defaults()
+    // Screen settings are validated separately so one bad screen field falls
+    // back to screen defaults instead of discarding every unrelated preference.
+    const screen = screenSettingsSchema.safeParse(parsed.data.screen)
     return {
       version: 1,
       modules: parsed.data.modules,
@@ -61,9 +64,8 @@ export class SettingsService {
       keepRunningInTray: parsed.data.keepRunningInTray ?? false,
       toolboxShortcut: parsed.data.toolboxShortcut ?? false,
       a2uiChooser: parsed.data.a2uiChooser ?? true,
-      a2uiChooserThreshold:
-        parsed.data.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
-      screen: resolveScreenSettings(parsed.data.screen),
+      a2uiChooserThreshold: parsed.data.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
+      screen: resolveScreenSettings(screen.success ? screen.data : undefined),
       mcpServers: parsed.data.mcpServers ?? [],
       mcpDisabled: parsed.data.mcpDisabled ?? [],
       presetTeamMode: parsed.data.presetTeamMode ?? {},

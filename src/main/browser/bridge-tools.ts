@@ -54,8 +54,8 @@ export interface BrowserToolkit {
   }
   /** Run driveTask over the live primitives with the app's guarded decision port. */
   drive(options: DriveOptions): Promise<DriveResult>
-  /** Main-process prompt-injection screen for content tools; absent in older tests. */
-  screen?: BrowserScreen
+  /** Main-process prompt-injection screen for content tools. */
+  screen: BrowserScreen
 }
 
 const HISTORY_ACTIONS = ['back', 'forward', 'reload', 'stop'] as const
@@ -202,10 +202,7 @@ function historyTool(source: BrowserToolkit): ClientMcpTool {
   }
 }
 
-function plainScreenshot(
-  source: BrowserToolkit,
-  fullPage: boolean
-): Promise<ClientMcpToolResult> {
+function plainScreenshot(source: BrowserToolkit, fullPage: boolean): Promise<ClientMcpToolResult> {
   return runTask(async () => {
     const shot = await source.kit().target.screenshot({ fullPage })
     const state = source.state()
@@ -322,7 +319,9 @@ function snapshotTool(source: BrowserToolkit): ClientMcpTool {
         const state = source.state()
         return snapshotPayload(options.format, state.url, state.title, content)
       })
-      return text(await withScreenReport(source, payload, screenText(payload.title, payload.content)))
+      return text(
+        await withScreenReport(source, payload, screenText(payload.title, payload.content))
+      )
     }
   }
 }
