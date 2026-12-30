@@ -32,7 +32,9 @@ files, so a manual run exists only to catch problems before you write the commit
 ## Releases
 
 Never push a release tag while a code review is pending or has unresolved
-must-fix findings:
+must-fix findings. The kit's `release-review` gate is enabled in
+`anti-slop.config.json`: the pre-push hook blocks a `v*` tag unless a matching
+review record exists for the release base and the exact tagged tree.
 
 1. Run `pnpm run verify` on a settled tree.
 2. Run `node scripts/anti-slop/review-scope.mjs --base <base>` over the release
@@ -40,7 +42,11 @@ must-fix findings:
    for its verdict.
 3. Apply every MUST FIX finding (and resolve or explicitly report CONSIDER
    findings), commit, and re-run `pnpm run verify`.
-4. Only then create and push the release tag. Never tag first and review the
+4. Push `master` first, then record the accepted verdict for the reviewed tree:
+   `node scripts/anti-slop/record-review.mjs --verdict accept --must-fix 0 --unresolved 0`.
+   Any change after review invalidates the record. `release.baseRef` names the
+   previous release tag; move it forward after each release.
+5. Only then create and push the release tag. Never tag first and review the
    release afterwards; a published tag triggers the release workflow
    immediately.
 

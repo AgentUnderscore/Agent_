@@ -52,11 +52,19 @@ Closing one channel's window or quitting it does not affect the other channels.
 
 ## Publishing a release
 
-0. **Review first.** Run `pnpm run verify` on a settled tree, run
+0. **Review first, then record it.** The kit's `release-review` gate is enabled
+   in `anti-slop.config.json`: the pre-push hook blocks a `v*` tag unless a
+   review record matches `release.baseRef` and the exact tagged tree. Run
+   `pnpm run verify` on a settled tree, run
    `node scripts/anti-slop/review-scope.mjs --base <base>` over the release
    change set, wait for the `code-reviewer` verdict if review is required, and
-   apply/resolve every MUST FIX finding before tagging. Never tag while a review
-   is pending; pushing the tag publishes immediately.
+   apply/resolve every MUST FIX finding before tagging. After pushing the
+   reviewed commit to `master`, record the accepted verdict for that tree:
+   `node scripts/anti-slop/record-review.mjs --verdict accept --must-fix 0 --unresolved 0`.
+   Any change after review invalidates the record. `release.baseRef` should name
+   the previous release tag (currently `v0.1.0`) so the gate covers the whole
+   change set since that release; move it to the new tag after each release.
+   Never tag while a review is pending; pushing the tag publishes immediately.
 1. Bump `version` in `package.json` and commit it.
 2. Tag and push: `git tag v0.2.0-beta.1 && git push origin v0.2.0-beta.1` (or
    `v0.2.0` for stable).

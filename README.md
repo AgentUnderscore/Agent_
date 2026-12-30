@@ -229,7 +229,8 @@ matters when one fails — a kit gate is upgraded, not patched here.
 Installer builds and automatic updates (GitHub Releases, stable and pre-release
 channels) are documented in [docs/RELEASING.md](docs/RELEASING.md). Release
 preflight requires code review to be complete and all must-fix findings resolved
-before tagging.
+before tagging; the anti-slop `release-review` pre-push gate blocks release tags
+without a matching accepted review record.
 
 ### Gates from the anti-slop kit
 
