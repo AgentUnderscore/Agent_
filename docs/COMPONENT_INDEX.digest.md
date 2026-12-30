@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-651 modules, 1955 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+652 modules, 1960 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -26,6 +26,7 @@
 | `main/browser/host-profile.ts` | 4: stealthHeaders, applyStealthHeaders, applyHostProfile, detectHostBrowserProfile |
 | `main/browser/human.ts` | 3: BrowserHumanDesk, BrowserHumanAlert, BrowserHumanDeskOptions |
 | `main/browser/kit.ts` | 3: createBrowserKit, BrowserKit, BrowserKitDeps |
+| `main/browser/memory.ts` | 5: DEFAULT_BROWSER_MEMORY_POLICY, BrowserMemoryPolicy, BrowserActivity, BrowserMemoryTarget, BrowserMemoryOptions |
 | `main/browser/rendered-html.ts` | 1: renderedHtmlScript |
 | `main/browser/screen.ts` | 5: screenBrowserContent, screenText, withScreenReport, BrowserScreen, ScreenableBrowser |
 | `main/browser/screenshot-format.ts` | 1: encodeEconomyJpeg |
@@ -125,9 +126,8 @@
 | `main/opencode/normalize/tokens.ts` | 2: toTokenCounts, toModelRef |
 | `main/opencode/normalize/types.ts` | 9: RawEvent, RawSessionInfo, RawToolState, RawAssistantContent, RawTokenUsage, RawUserMessage, RawAssistantMessage, RawCompactionMessage, … (9) |
 | `main/opencode/port.ts` | 5: CompactionState, ClientMcpHandle, CreateSessionRequest, SessionInfo, OpenCodePort |
-| `main/opencode/supervisor.ts` | 1: OpenCodeSupervisor |
 
-… and 527 more module(s) — grep the full index.
+… and 528 more module(s) — grep the full index.
 
 > Capped at 120 modules so it can be loaded into every session; the full index is the source of truth.
 

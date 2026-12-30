@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 651 files, 1955 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 652 files, 1960 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -429,7 +429,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (1131)
+## Types (1136)
 
 | File | Export | When to use |
 |---|---|---|
@@ -467,6 +467,11 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/browser/kit.ts` | `createBrowserKit` | When to use: a created browser view — build the humanised pointer/keyboard, |
 | `main/browser/kit.ts` | `BrowserKit` *(type)* | The Hypagon automation stack bound to one browser view. |
 | `main/browser/kit.ts` | `BrowserKitDeps` *(type)* | What the host needs from the running app when it builds a kit. |
+| `main/browser/memory.ts` | `DEFAULT_BROWSER_MEMORY_POLICY` | Default idle policy: throttle after 60s, discard after 15min, keep active + 4 hidden. |
+| `main/browser/memory.ts` | `BrowserMemoryPolicy` | When to use: the embedded browser manager — throttle hidden idle views, |
+| `main/browser/memory.ts` | `BrowserActivity` *(type)* | Live activity facts the browser memory policy reads from one session. |
+| `main/browser/memory.ts` | `BrowserMemoryTarget` *(type)* | What the memory policy may inspect or change on one browser session. |
+| `main/browser/memory.ts` | `BrowserMemoryOptions` *(type)* | Timing and LRU knobs for one BrowserMemoryPolicy instance. |
 | `main/browser/screen.ts` | `screenBrowserContent` | When to use: screening text a browser tool is about to return and getting the |
 | `main/browser/screen.ts` | `screenText` | When to use: joining untrusted text fields (title and body) into the one string a browser tool screens. |
 | `main/browser/screen.ts` | `withScreenReport` | When to use: attaching a screen report to a browser tool payload without changing it when screening is off. |

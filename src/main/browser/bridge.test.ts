@@ -39,7 +39,8 @@ const source: BrowserToolkit = {
     outcomes: [],
     reviewReasons: [],
     totalLatencyMs: 0
-  })
+  }),
+  withActivity: async (_restore, task) => task()
 }
 
 describe('BrowserBridge', () => {

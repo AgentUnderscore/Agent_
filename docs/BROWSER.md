@@ -1,10 +1,11 @@
 # Browser
 
-Status: tiered tool surface, decision-model drive, per-session browser views and
-explicit user takeover landed. The Browser tool panel and the `app_browser.*`
-agent tools drive embedded Chromium views inside Agent_'s main window, one per
-session, backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
-`-electron`, `-stealth`, `-agent` at **0.2.0**).
+Status: tiered tool surface, decision-model drive, per-session browser views,
+explicit user takeover and the idle memory policy landed. The Browser tool
+panel and the `app_browser.*` agent tools drive embedded Chromium views inside
+Agent_'s main window, one per session, backed by the Hypagon SDK packages
+(`@hyperbolictonic/hypagon-browser`, `-electron`, `-stealth`, `-agent` at
+**0.2.0**).
 
 ## What it does
 
@@ -19,11 +20,32 @@ session, backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
   session's view is shown; switching session reports the old session's bounds as
   `null` and the new session's bounds as a rect, hiding the old native view
   without destroying it. Switching sidebar views or closing the tools column
-  likewise only hides the active view. Hidden views keep running
-  (`backgroundThrottling: false`), so agent work continues for a session while
-  the user is in another session or sidebar tab. Removing a session closes its
-  view. Because a native view paints above renderer DOM, the panel also reports
-  `null` while a dialog, sheet or menu overlay is open so those stay visible.
+  likewise only hides the active view. Hidden views stay unthrottled for a
+  grace period so agent work continues for a session while the user is in
+  another session or sidebar tab, then the memory policy below throttles or
+  discards them. Removing a session closes its view. Because a native view
+  paints above renderer DOM, the panel also reports `null` while a dialog, sheet
+  or menu overlay is open so those stay visible.
+- **Idle memory policy.** `BrowserMemoryPolicy` (`src/main/browser/memory.ts`)
+  sweeps every 15 seconds, and immediately on a Browser panel bounds change.
+  Every agent browser tool call runs inside `BrowserSession.withActivity()`, so
+  visible sessions, sessions with an in-flight `app_browser.*` call or `drive`,
+  and sessions with a pending human request are never throttled or discarded.
+  A hidden idle view gets Chromium background throttling
+  (`webContents.setBackgroundThrottling(true)`) after **60 seconds**; the first
+  agent tool call or panel return flips it back to `false` immediately. A hidden
+  view idle for **15 minutes** is discarded (detached and closed, kit dropped)
+  while its URL, title and human desk stay in session state; an LRU cap also
+  keeps at most **4 hidden live views** (plus the active one), evicting the
+  oldest unprotected hidden view first. Returning to the session or running any
+  non-`navigate` agent tool recreates the view and reloads the saved URL before
+  the work continues (`app_browser.navigate` skips the old reload and loads the
+  new address directly). Every navigation or restore load is capped at **30
+  seconds**: on timeout the load is stopped and the error
+  `The page did not finish loading within 30 seconds.` is reported instead of
+  hanging the tool call. Discarding frees the renderer process memory but loses
+  live DOM/SPA state, form inputs and the back/forward stack; cookies and logins
+  in `persist:agent-browser` persist.
 - **Browser panel.** `src/renderer/src/components/tools/browser-pane.tsx` is an
   address bar (`http(s)` URLs, bare hosts and web searches) with back, forward,
   reload/stop, an empty state and an error bar. It follows the active session:
@@ -152,8 +174,9 @@ Hypagon's `src/main/browser/stealth.ts`:
 | `src/shared/browser.ts` | Per-session state, bounds, control and command contracts; URL normalisation |
 | `src/main/browser/host-profile.ts` | Host Chrome detection, client hints and WebContents application |
 | `src/main/browser/electron-browser.ts` | Electron view factory and `BrowserService` construction |
-| `src/main/browser/service.ts` | Session-keyed manager, shared alert routing and teardown |
-| `src/main/browser/session.ts` | One session's view lifecycle, bounds, navigation state, takeover control and state pushes |
+| `src/main/browser/service.ts` | Session-keyed manager, memory policy wiring, shared alert routing and teardown |
+| `src/main/browser/session.ts` | One session's view lifecycle, bounds, navigation state, activity, takeover control and state pushes |
+| `src/main/browser/memory.ts` | Idle throttling, 15-minute discard, 4-hidden-view LRU cap and protection rules |
 | `src/main/browser/human.ts` | Pending human request lifecycle, timeout, alert hooks and result |
 | `src/main/browser/kit.ts` | Hypagon host, primitives, target and input bound to the view |
 | `src/main/browser/bridge-tools.ts` | The eleven `app_browser.*` tool handlers and tiered descriptions |

@@ -127,6 +127,7 @@ export function createBrowserToolkit(
       runDriveTask(session.kit().primitives, options, decisions, () => {
         return session.state().control === 'user'
       }),
-    screen
+    screen,
+    withActivity: (restore, task) => session.withActivity(restore, task)
   }
 }

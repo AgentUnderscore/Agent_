@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserBounds, BrowserState } from '../../shared/browser'
 import { EMPTY_BROWSER_STATE } from '../../shared/browser'
 import type { BrowserContentsLike, BrowserViewHandle } from './contracts'
@@ -26,6 +26,7 @@ interface FakeContents extends BrowserContentsLike {
   reloadCalls: number
   stopCalls: number
   closeCalls: number
+  throttlingCalls: boolean[]
   emit(event: string, ...args: unknown[]): void
   currentUrl: string
   currentTitle: string
@@ -54,6 +55,7 @@ function fakeContents(): FakeContents {
     reloadCalls: 0,
     stopCalls: 0,
     closeCalls: 0,
+    throttlingCalls: [],
     currentUrl: '',
     currentTitle: '',
     loading: false,
@@ -83,7 +85,10 @@ function fakeContents(): FakeContents {
     close: vi.fn(() => {
       contents.closeCalls += 1
       contents.destroyed = true
-    })
+    }),
+    setBackgroundThrottling: (allowed: boolean) => {
+      contents.throttlingCalls.push(allowed)
+    }
   }
   contents.navigationHistory = {
     canGoBack: () => contents.canBack,
@@ -140,7 +145,7 @@ interface StatePush {
   state: BrowserState
 }
 
-function setup(): {
+function setup(options: { now?: () => number } = {}): {
   service: BrowserService
   handles: Array<ReturnType<typeof fakeHandle>>
   states: StatePush[]
@@ -175,6 +180,7 @@ function setup(): {
     window: () => window.window,
     createView,
     createKit,
+    now: options.now,
     onState: (sessionID, state) => states.push({ sessionID, state })
   })
   return {
@@ -190,6 +196,10 @@ function setup(): {
 
 const RECT: BrowserBounds = { x: 10.4, y: 20.6, width: 300.5, height: 200.4 }
 const OTHER_RECT: BrowserBounds = { x: 40, y: 50, width: 420, height: 310 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('BrowserService', () => {
   it('starts empty per session and does not create a view just because the panel reported bounds', () => {
@@ -399,6 +409,17 @@ describe('BrowserService', () => {
     expect(handles[1]!.visible.at(-1)).toBe(false)
   })
 
+  it('ignores trailing bounds for a destroyed session that never opened a browser', () => {
+    const { service, handles, createView } = setup()
+    service.destroy('ghost')
+    service.setBounds('ghost', RECT)
+
+    const fresh = service.session('ghost')
+    fresh.kit()
+    expect(createView).toHaveBeenCalledTimes(1)
+    expect(handles[0]!.visible.at(-1)).toBe(false)
+  })
+
   it('keeps other session views alive when one session is destroyed', async () => {
     const { service, handles, window } = setup()
     const first = service.session('ses_a')
@@ -468,5 +489,140 @@ describe('BrowserService', () => {
     second.human.resolve()
     await pendingB
     expect(alert.clear).toHaveBeenCalledTimes(1)
+  })
+
+  it('throttles, discards and restores hidden idle session views', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const { service, handles, createView } = setup()
+    const session = service.session('ses_a')
+    service.setBounds('ses_a', RECT)
+    await session.navigate('https://example.com/')
+    const first = handles[0]!
+    expect(first.contents.throttlingCalls.at(-1)).toBe(false)
+
+    service.setBounds('ses_a', null)
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(first.contents.throttlingCalls.at(-1)).toBe(false)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(first.contents.throttlingCalls.at(-1)).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(900_000 - 65_000)
+    expect(first.contents.closeCalls).toBe(1)
+    expect(session.view.hasView()).toBe(false)
+
+    service.setBounds('ses_a', RECT)
+    await vi.advanceTimersByTimeAsync(0)
+    for (let turn = 0; turn < 4; turn += 1) await Promise.resolve()
+    expect(createView).toHaveBeenCalledTimes(2)
+    expect(handles[1]!.contents.loaded).toEqual(['https://example.com/'])
+    expect(session.state().url).toBe('https://example.com/')
+    expect(session.state().loading).toBe(false)
+    expect(handles[1]!.contents.throttlingCalls.at(-1)).toBe(false)
+    service.destroy()
+  })
+
+  it('turns background throttling back off when a throttled hidden view returns', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const { service, handles } = setup()
+    const session = service.session('ses_a')
+    service.setBounds('ses_a', RECT)
+    await session.navigate('https://example.com/')
+    const first = handles[0]!
+
+    service.setBounds('ses_a', null)
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(first.contents.throttlingCalls.at(-1)).toBe(true)
+    expect(first.contents.closeCalls).toBe(0)
+
+    service.setBounds('ses_a', RECT)
+    expect(first.contents.throttlingCalls.at(-1)).toBe(false)
+    service.destroy()
+  })
+
+  it('reports an error and stops a navigation that never finishes loading', async () => {
+    vi.useFakeTimers()
+    const { service, handles } = setup()
+    const session = service.session('ses_a')
+    service.setBounds('ses_a', RECT)
+    session.kit()
+    const first = handles[0]!
+    first.contents.loadURLMock.mockImplementationOnce(() => new Promise<void>(() => undefined))
+
+    const pending = session.navigate('https://slow.example/')
+    await vi.advanceTimersByTimeAsync(30_000)
+    const state = await pending
+
+    expect(state.error).toMatch(/did not finish loading within 30 seconds/)
+    expect(first.contents.stopCalls).toBe(1)
+    service.destroy()
+  })
+
+  it('evicts the oldest hidden view above the four-hidden cap', async () => {
+    let now = 1_000
+    const { service, handles } = setup({ now: () => now })
+    for (let index = 0; index < 5; index += 1) {
+      now += 1_000
+      const session = service.session(`ses_${index}`)
+      service.setBounds(`ses_${index}`, RECT)
+      await session.navigate(`https://site-${index}.example/`)
+      now += 1_000
+      service.setBounds(`ses_${index}`, null)
+    }
+
+    expect(handles.map((handle) => handle.contents.closeCalls)).toEqual([1, 0, 0, 0, 0])
+    expect(service.session('ses_0').view.hasView()).toBe(false)
+    expect(service.session('ses_1').view.hasView()).toBe(true)
+    expect(service.session('ses_4').view.hasView()).toBe(true)
+    service.destroy()
+  })
+
+  it('does not reload a discarded URL when an agent navigates elsewhere', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const { service, handles } = setup()
+    const session = service.session('ses_a')
+    service.setBounds('ses_a', RECT)
+    await session.navigate('https://old.example/')
+    service.setBounds('ses_a', null)
+    await vi.advanceTimersByTimeAsync(900_000)
+    expect(handles[0]!.contents.closeCalls).toBe(1)
+
+    await session.withActivity(false, () => session.navigate('https://new.example/'))
+    expect(handles[1]!.contents.loaded).toEqual(['https://new.example/'])
+    expect(session.state().url).toBe('https://new.example/')
+    service.destroy()
+  })
+
+  it('keeps a hidden session with an in-flight browser call unthrottled and undiscarded', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const { service, handles } = setup()
+    const session = service.session('ses_a')
+    service.setBounds('ses_a', RECT)
+    await session.navigate('https://example.com/')
+    const first = handles[0]!
+    service.setBounds('ses_a', null)
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(first.contents.throttlingCalls.at(-1)).toBe(true)
+
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const running = session.withActivity(true, () => gate)
+    expect(session.activity.operations).toBe(1)
+    expect(first.contents.throttlingCalls.at(-1)).toBe(false)
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
+    expect(first.contents.closeCalls).toBe(0)
+    expect(session.view.hasView()).toBe(true)
+
+    release()
+    await running
+    expect(session.activity.operations).toBe(0)
+    await vi.advanceTimersByTimeAsync(15 * 60_000 + 15_000)
+    expect(first.contents.closeCalls).toBe(1)
+    service.destroy()
   })
 })

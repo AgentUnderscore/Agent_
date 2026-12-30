@@ -72,6 +72,7 @@ function setup(options: { screen?: BrowserScreen; state?: Partial<BrowserState> 
   target: { screenshot: ReturnType<typeof vi.fn> }
   human: { request: ReturnType<typeof vi.fn> }
   drive: ReturnType<typeof vi.fn>
+  withActivity: ReturnType<typeof vi.fn>
 } {
   const primitives = {
     observe: vi.fn(async () => ({
@@ -119,6 +120,7 @@ function setup(options: { screen?: BrowserScreen; state?: Partial<BrowserState> 
     message: 'Goal already satisfied.',
     durationMs: 2
   }))
+  const withActivity = vi.fn(async <T>(_restore: boolean, task: () => T | Promise<T>) => task())
   const state: BrowserState = { ...STATE, ...options.state }
   const source: BrowserToolkit = {
     state: () => state,
@@ -137,7 +139,8 @@ function setup(options: { screen?: BrowserScreen; state?: Partial<BrowserState> 
         outcomes: [],
         reviewReasons: [],
         totalLatencyMs: 0
-      }))
+      })),
+    withActivity: withActivity as BrowserToolkit['withActivity']
   }
   return {
     tools: buildBrowserTools(() => source),
@@ -146,7 +149,8 @@ function setup(options: { screen?: BrowserScreen; state?: Partial<BrowserState> 
     host,
     target,
     human,
-    drive
+    drive,
+    withActivity
   }
 }
 
@@ -616,6 +620,14 @@ describe('buildBrowserTools', () => {
     expect(primitives.act).not.toHaveBeenCalled()
     expect(human.request).not.toHaveBeenCalled()
     expect(drive).not.toHaveBeenCalled()
+  })
+
+  it('marks tool calls in flight and skips waking a sleeping view only for navigate', async () => {
+    const { tools, withActivity } = setup()
+    await callJSON(tools, 'navigate', { url: 'example.org' })
+    expect(withActivity).toHaveBeenNthCalledWith(1, false, expect.any(Function))
+    await callJSON(tools, 'observe', {})
+    expect(withActivity).toHaveBeenNthCalledWith(2, true, expect.any(Function))
   })
 
   it('keeps the SDK error code on a primitive failure', async () => {

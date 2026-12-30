@@ -56,6 +56,8 @@ export interface BrowserToolkit {
   drive(options: DriveOptions): Promise<DriveResult>
   /** Main-process prompt-injection screen for content tools. */
   screen: BrowserScreen
+  /** Mark one agent tool call in flight, restoring a sleeping view when requested. */
+  withActivity<T>(restore: boolean, task: () => T | Promise<T>): Promise<T>
 }
 
 /** When to use: the browser bridge picks the toolkit for the call's OpenCode session. */
@@ -119,6 +121,8 @@ interface ToolSpec {
   name: string
   description: string
   inputSchema: Record<string, unknown>
+  /** False when the task loads a fresh address and must not reload a discarded page first. */
+  restore?: boolean
   run(
     args: Record<string, unknown>,
     source: BrowserToolkit
@@ -134,7 +138,7 @@ function guardedTool(resolve: BrowserToolkitResolver, spec: ToolSpec): ClientMcp
     handler: (args, ctx) => {
       const source = resolve(ctx.sessionID)
       if (source.state().control === 'user') throw fail('human_control', TAKEN_OVER_MESSAGE)
-      return spec.run(args, source)
+      return source.withActivity(spec.restore !== false, () => spec.run(args, source))
     }
   }
 }
@@ -147,6 +151,7 @@ function navigateTool(resolve: BrowserToolkitResolver): ClientMcpTool {
       "Open an address in Agent_'s built-in browser, which the user sees in the Browser panel. Use this by default for web tasks and whenever the user asks for the built-in browser or Browser panel; use the separate `browse` tools only when the user explicitly asks for their real browser, profile, cookies, logins or extensions. Accepts an absolute http(s) URL, a host like example.com, or plain words for a web search. Returns the page state. After navigating, call observe to read the page before acting. Use webfetch for a quick static public read; use the built-in browser when the page is interactive, JavaScript-rendered, behind a login or multi-step, or the user wants to watch."
     ),
     inputSchema: NAVIGATE_INPUT,
+    restore: false,
     run: async (args, source) =>
       text(await runTask(() => source.navigate(readString(args, 'url', 2048))))
   })

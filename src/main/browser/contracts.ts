@@ -14,6 +14,8 @@ export interface BrowserContentsLike {
   reload?(): void
   stop?(): void
   close?(): void
+  /** Allow Chromium background throttling (true) or keep timers/rendering active (false). */
+  setBackgroundThrottling?(allowed: boolean): void
   navigationHistory?: {
     canGoBack(): boolean
     canGoForward(): boolean
