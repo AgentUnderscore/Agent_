@@ -6,26 +6,31 @@ package and data folders use `agent-underscore`, `agent-underscore-dev` and
 `agent-underscore-beta`. On first stable launch, an existing legacy
 `%APPDATA%/bot-factory` folder is moved to `agent-underscore` so bots, chats,
 teams and settings survive the rename. Dev and beta builds use their own data
-folders, app IDs and `DEV` / `BETA` badges so all three channels can run side by
-side; see [docs/RELEASING.md](docs/RELEASING.md).
+folders, default workspace folders, app IDs and MCP broker ports, plus visible
+`DEV` / `BETA` badges in the sidebar, Settings, window title, and tray icon,
+tooltip and menu, so dev, beta and stable run side by side. See
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ![Agent_ with the view nav, session list, and the mascot empty state](docs/app-screenshot.png)
 
-**Early development.** Everything described below runs, and the Windows installer
-builds, but the product is still being shaped: features land, get reconsidered,
-and are sometimes removed. It is past the experimental stage — the architecture,
-the gates and the tests are deliberate — but not yet something to depend on.
+**Early development.** Everything described below runs, and installers build for
+Windows, Linux and macOS, but the product is still being shaped: features land,
+get reconsidered, and are sometimes removed. It is past the experimental stage —
+the architecture, the gates and the tests are deliberate — but not yet something
+to depend on.
 
 ## What works
 
 - Electron + React + TypeScript + Tailwind v4 + shadcn/ui.
 - Connects to the OpenCode service (discover or spawn) and reuses the existing
   provider credentials.
-- Each bot and chat gets an app-managed workspace. By default they live under
-  `Documents/Agent_` (`agents/` and `chats/`), and each is initialized as its own
-  Git worktree so OpenCode can undo file changes. **Settings → General** changes
-  the parent folder for new workspaces; **New session** can put one chat's
-  workspace in another folder. Existing workspaces keep their stored paths.
+- Each bot and chat gets an app-managed workspace. By default stable uses
+  `Documents/Agent_` (`agents/` and `chats/`), while dev and beta use
+  `Documents/Agent_ DEV` and `Documents/Agent_ BETA`; each workspace is
+  initialized as its own Git worktree so OpenCode can undo file changes.
+  **Settings → General** changes the parent folder for new workspaces; **New
+  session** can put one chat's workspace in another folder. Existing workspaces
+  keep their stored paths.
 - Session list, create, rename, delete, and model/agent pickers.
 - Streaming chat with markdown, reasoning traces, and tool traces.
 - Tool output collapses into a trace and mirrors in the Activity panel in column 3.
@@ -179,10 +184,21 @@ the gates and the tests are deliberate — but not yet something to depend on.
   visibility. They are read-only identities, not app-managed workspaces.
 - Pure reducer and event-normalizer tests with Vitest.
 
-## Quick start
+## Install
+
+Download the latest installer from
+[GitHub Releases](https://github.com/AgentUnderscore/Agent_/releases/latest).
+Builds are unsigned: Windows SmartScreen warns on first launch, macOS
+auto-update requires signing, and Linux ships AppImage and `.deb` packages. Beta
+builds install beside stable as `Agent_ Beta`. See
+[docs/RELEASING.md](docs/RELEASING.md) for channels, updates and signing caveats.
+
+## Quick start (development)
 
 Requires Node 22+, pnpm 11, and an OpenCode installation (2.3.0 or newer) with a
-configured provider.
+configured provider. The installed app does not need host Node — Electron bundles
+its runtime, and OpenCode ships its own CLI binary — but development and builds
+use Node and pnpm.
 
 ```sh
 pnpm install
@@ -199,9 +215,11 @@ matters when one fails — a kit gate is upgraded, not patched here.
 
 | Script               | Purpose                                        |
 | -------------------- | ---------------------------------------------- |
-| `pnpm dev`           | Electron + Vite dev with HMR                   |
+| `pnpm dev`           | Electron + Vite dev with HMR (DEV channel)     |
 | `pnpm build`         | Typecheck + production build                   |
-| `pnpm build:win`     | Windows installer                              |
+| `pnpm build:win`     | Windows NSIS installer                         |
+| `pnpm build:mac`     | macOS dmg + zip                                |
+| `pnpm build:linux`   | Linux AppImage + deb                           |
 | `pnpm test`          | Vitest, after the IPC and surface gates        |
 | `pnpm test:coverage` | Vitest with the coverage ratchet               |
 | `pnpm verify`        | Typecheck, lint and every gate including tests |
@@ -209,7 +227,9 @@ matters when one fails — a kit gate is upgraded, not patched here.
 | `pnpm lint`          | ESLint                                         |
 
 Installer builds and automatic updates (GitHub Releases, stable and pre-release
-channels) are documented in [docs/RELEASING.md](docs/RELEASING.md).
+channels) are documented in [docs/RELEASING.md](docs/RELEASING.md). Release
+preflight requires code review to be complete and all must-fix findings resolved
+before tagging.
 
 ### Gates from the anti-slop kit
 
@@ -271,13 +291,15 @@ generated component inventory.
 - `app.config.json` is the only source of user-facing labels. Rename anything
   there — including `app.name` — without touching code. Removing a key used by
   the UI is a compile error, not a blank string. The default workspace folder is
-  `Documents/<app.name>`, so a white-label build follows the renamed app unless
-  Settings pins a folder.
+  `Documents/<app.name>` for stable (and `<app.name> DEV` / `<app.name> BETA` for
+  dev/beta), so a white-label build follows the renamed app unless Settings pins
+  a folder.
 - The same file can set build defaults under `"modules"` (for example
   `{ "browser": false }`).
-- User toggles live in `userData/settings.json` and take precedence over build
-  defaults. Required modules ignore both. The UI for this is the cog →
-  **Settings → Modules**.
+- User toggles live in the channel's `userData/settings.json` (`agent-underscore`,
+  `agent-underscore-dev` or `agent-underscore-beta` under appData) and take
+  precedence over build defaults. Required modules ignore both. The UI for this
+  is the cog → **Settings → Modules**.
 - Plugins are compiled in: add a `PluginDefinition` under
   `src/renderer/src/plugins/` and register it in `plugins/index.ts`. Runtime
   plugin loading is out of scope.
@@ -302,11 +324,13 @@ only make sense here, such as the IPC seam and the dialog chrome contract.
 
 ## Status
 
-Early development. The v1 vertical slice works and the Windows installer builds:
-chat, streaming, reasoning, tools, approvals, sessions, workspace files, and a
-packaged app. It is past the experimental stage — the architecture, the gates and
-the tests are deliberate — but interfaces and stored data still change, so expect
-to revisit anything built against it. The next planned experiment is the
+Early development. The v1 vertical slice works and installers build for Windows,
+Linux and macOS: chat, streaming, reasoning, tools, approvals, sessions,
+workspace files, automatic updates, OpenCode harness checks, and a packaged app
+with separate dev, beta and stable channels. It is past the experimental stage —
+the architecture, the gates and the tests are deliberate — but interfaces and
+stored data still change, so expect to revisit anything built against it. The
+next planned experiment is the
 [multi-harness orchestrator](docs/ideas/harness-orchestrator-roadmap.md); the
 Hypagon Gateway adapter remains deferred.
 
