@@ -1,339 +1,458 @@
 # Agent_
 
-A local-first desktop agent. Chat is the interface, OpenCode is the harness, and
-shadcn/ui is the surface. The product is **Agent_** (Agent Underscore); the npm
-package and data folders use `agent-underscore`, `agent-underscore-dev` and
-`agent-underscore-beta`. On first stable launch, an existing legacy
-`%APPDATA%/bot-factory` folder is moved to `agent-underscore` so bots, chats,
-teams and settings survive the rename. Dev and beta builds use their own data
-folders, default workspace folders, app IDs and MCP broker ports, plus visible
-`DEV` / `BETA` badges in the sidebar, Settings, window title, and tray icon,
-tooltip and menu, so dev, beta and stable run side by side. See
-[docs/RELEASING.md](docs/RELEASING.md).
+Agent_ (Agent Underscore) is a local-first desktop agent for Windows, macOS and
+Linux. Chat is the interface, OpenCode is the default harness, and agents can
+work with real workspaces, files, terminals, MCP servers, embedded Chromium
+browsers and scheduled runs.
 
-![Agent_ with the view nav, session list, and the mascot empty state](docs/app-screenshot.png)
+Built with Electron, React, TypeScript, Tailwind v4 and shadcn/ui. The packaged
+app bundles its own Electron/Node runtime and does not require host Node; host
+Node and pnpm are needed only for development and builds.
 
-**Early development.** Everything described below runs, and installers build for
-Windows, Linux and macOS, but the product is still being shaped: features land,
-get reconsidered, and are sometimes removed. It is past the experimental stage —
-the architecture, the gates and the tests are deliberate — but not yet something
-to depend on.
+![Agent_ with the view nav, session list, and mascot empty state](docs/app-screenshot.png)
 
-## What works
+## Contents
 
-- Electron + React + TypeScript + Tailwind v4 + shadcn/ui.
-- Connects to the OpenCode service (discover or spawn) and reuses the existing
-  provider credentials.
-- Each bot and chat gets an app-managed workspace. By default stable uses
-  `Documents/Agent_` (`agents/` and `chats/`), while dev and beta use
-  `Documents/Agent_ DEV` and `Documents/Agent_ BETA`; each workspace is
-  initialized as its own Git worktree so OpenCode can undo file changes.
-  **Settings → General** changes the parent folder for new workspaces; **New
-  session** can put one chat's workspace in another folder. Existing workspaces
-  keep their stored paths.
-- Session list, create, rename, delete, and model/agent pickers.
-- Streaming chat with markdown, reasoning traces, and tool traces.
-- Tool output collapses into a trace and mirrors in the Activity panel in column 3.
-- The sidebar is resizable: drag its right edge to give the view room, or
-  double-click the edge to reset. Scrollbars are slim and themed.
-- Approval prompts for `ask` permissions: Allow, Always, Deny, with recovery
-  after a reload and auto-reject on interrupt.
-- VS Code-style view nav (Sessions, Projects, Agents), Agents manager,
-  collapsible sidebar, and a resizable tool panel with Explorer, Activity,
-  Terminal, MCP, and Browser.
-- Labels, modules, and module toggles: `app.config.json` holds every user-facing
-  string; **Settings → Modules** turns optional panels on and off and persists
-  the choice to `userData/settings.json`.
-- Settings pane in the main column: a rail with General, Updates, Look and feel,
-  Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules. Harnesses expands
-  in place to OpenCode; Agents expands in place to Roles, Avatars, Teams, and
-  Projects. The cog sits at the bottom of the view nav. Opening Settings
-  collapses the view sidebar so the pane gets the full width; closing Settings
-  restores the sidebar.
-- Harnesses → OpenCode shows the live connection details, installed/minimum/latest
-  OpenCode versions, missing-install guidance, and update state. Agent_ checks the
-  published `@opencode/cli` release, warns app-wide when OpenCode is missing,
-  older than the minimum supported version, or has an update available, and runs
-  `opencode upgrade` only through the explicit **Update OpenCode** action.
-- Roles are reusable defaults: name, icon role, standing instructions, and
-  default tool permissions. Roles are starting points, not caps — agents can
-  combine roles and add tools. The Roles page is a card grid with a **New role**
-  card first; search and an All/Built-in/Custom filter narrow the grid, selecting
-  a role swaps the panel to its editor with a back control, and a naming dialog
-  creates a role before the editor opens. Unsaved edits ask before they are
-  discarded. Avatars enables or disables icon styles and picks the default style
-  and background; the **Agent_** bot crew is the default of the 16 styles, agents
-  without an avatar use the Agent_ mascot, and avatars otherwise default to a
-  transparent background. Individual agents can override the background in their
-  avatar picker.
-- Agents view as the per-agent manager: create, name, and personalize agents,
-  choose an icon style/role and background, and inspect the workspace. OpenCode
-  agents appear read-only.
-- Agent setup: each agent takes a **base role** (instructions + tool defaults),
-  names a **free model** and a **paid model**, adds **skills** (web research,
-  browser, image generation, code review, shell tasks), and carries a
-  **definition**: routing line, persona, method, output contract, and an optional
-  step budget. The role's allow/ask/deny tool policy is written into every chat
-  subagent as OpenCode `permissions`.
-  Settings → General sets the global defaults used when an agent names no model.
-- One **New session** action with one roster. Choose a single agent and start: a
-  plain session in its workspace. Choose several (yours and OpenCode's) and the
-  same conversation becomes a chat: it gets its own workspace with an `AGENTS.md`
-  brief and a `mode: subagent` file per app agent, so mentioning a participant
-  hands them the work and their result comes back in the thread. In the composer,
-  typing `@` lists the chat's participants and completes the handle with the
-  arrow keys, Enter or Tab. Typing `#` lists every session (current project first)
-  and filters as you type; a message that starts with `#session` is sent to that
-  session instead, queued behind its current turn. Typing `/` lists commands:
-  `/tell <session> <message>` routes like `#`, `/link <session>` links a session
-  to the chat (with a queue/steer toggle), `/fork` branches the linked session
-  and links the copy, `/handoff <project> <goal>` creates a session in that
-  project, writes its `HANDOFF.md` brief and links it (name a team after the
-  project when it has teams; one handoff per project at a time), and `/stop`,
-  `/new`, `/rename <title>` and `/review` act on the active session. A `#` that
-  matches nothing stays literal text.
-- The first of your agents in the roster hosts the conversation (marked **Host**),
-  owning the workspace and starting the session. At least one of your agents is
-  required; OpenCode-only rosters need a host from your side.
-- Spend is per participant: each app agent in the roster carries its own free/paid
-  toggle in session settings, and each row shows the model that slot resolves to.
-- Teams: Settings → Agents → Teams defines a named roster plus a brief, mixing
-  your agents and OpenCode agents. In New session, choosing one or more teams
-  merges their rosters and writes each brief into the chat's `AGENTS.md` under
-  its own heading; a team always opens a chat, so even a one-person team keeps
-  its brief. Any chat can be saved back as a team from its header, prefilled with
-  that roster and brief, and a running chat's roster can add or remove people.
-  The host stays because it owns the session; every other member can go.
-  The header also remembers which teams seeded the chat, and renaming or deleting
-  the session keeps the chat record and workspace in step.
-- The top bar belongs to the chat column and stops at the tool panel. Its cog
-  (with a label tooltip) opens session settings: one aligned row per participant
-  under a fixed Participant / Model / Reasoning / Status column bar, each row
-  carrying its avatar, handle, model and reasoning controls, Host badge, model
-  slot and remove button, plus **Add participant** and **Save as team**. The panel
-  eases open and pushes the chat down; the transcript eases into a slight blur
-  while it is open, so the panel reads as the focused task and the composer stays
-  crisp. Its contents mount once it is fully open and unmount as it closes. Escape
-  closes it, and so does leaving or deleting the session it belongs to. A
-  single-agent session shows its agent as the one participant; adding another
-  gives the session its own workspace, moves the live conversation there and
-  records the roster, so every session is configured the same way. Files the
-  agent already created in its own workspace stay there. Project sessions edit
-  their roster too — new participants get a managed agent file, removals leave
-  the project's pool alone, and a later project change no longer overwrites that
-  session's roster.
-- Projects view: a dedicated nav entry lists project folders with their sessions
-  nested underneath. **New project** creates a Git-ready folder under the
-  workspace or adopts an existing one, the row menu manages a project in Settings
-  or deletes its record, and empty projects stay visible with a “No sessions
-  yet” state. Clicking a nested session opens it without leaving the project
-  tree. Projects are also editable in **Settings → Agents → Projects**. A project
-  holds one or more teams: all team agents share the project's agent pool, and
-  each session picks one team. An OpenCode per-session instruction scopes it to
-  that team's handles, so concurrent sessions can use different rosters at the
-  same project root. New session can start in a project, and any session's menu
-  can move it into one without losing the transcript. Deleting a project removes
-  its record and managed files, never the folder.
-- Sessions view: one flat list across agents and projects. Sessions that belong
-  to a project show its name in small print under the title. The filter icon
-  opens a faceted panel for status (running, needs attention, unread), any number
-  of projects, and any number of agents; search stays its own control. The sort
-  menu offers **Recent** (finished runs first, with active sessions pinned),
-  **Project** (project recency, then session recency), **A–Z**, and **Z–A**.
-  Ready work lives in the filter facets rather than in sort, because it overlaps
-  almost entirely with Recent. Rows show one priority mark: a chat-bubble
-  question when an answer is needed, a red X for failure, a spinning loader
-  while working, or a ringed dot when a background run is ready to review.
-  Ready and question rows also show a small Review/Answer action so returning is
-  one click; completed work still stays below the session being viewed. Active
-  and running sessions float to the top while several sessions keep working
-  without tabs.
-- Column 1 is headed by the active view's name (Sessions, Projects, Agents)
-  instead of an agent summary. Column 2 shows **Project / Session** for
-  project sessions and the session title alone otherwise. Assistant messages
-  carry the speaking agent's avatar and name once per consecutive group, with a
-  group-level timestamp; user messages keep their bubble. A polite live region
-  announces pending approvals.
-- Column edges: each side column ends in one shared edge primitive — a drag
-  line with a coral grip, plus a small filing tab with a shadow. Column 1's tab
-  hides/restores the navigation column; column 3's tab does the same for the
-  tools column. Both remain available when their column is collapsed. Drag,
-  double-click reset, arrow/Home/End resize, and keyboard focus work on both;
-  width and open state persist for both. Collapsing eases over the same 200ms
-  linear curve on both columns, with each tab riding its column's edge the whole
-  way. The tab sits below each column's header so it does not read as a tool tab
-  or a top-bar button.
-- Explorer lives in the right tool panel and follows the active session, so the
-  file tree stays visible beside the chat: a plain session browses its agent
-  workspace, while a chat browses the chat's own workspace, including its
-  `AGENTS.md` and the generated `.opencode/agents/*.md` files. Its **Changed**
-  view lists git's uncommitted files with status marks, and the viewer switches
-  between **Code** and the file's working-tree **Diff**. When the column is too
-  narrow for both, the tree and viewer stack and their divider drags (double-click
-  resets it) like the column edges.
-- Viewers follow the file kind: images, video and audio stream from the
-  workspace (`agent-file://`) into native players, CSV/TSV open as a table with a
-  **Text** switch, and Markdown/code keep their rendered and highlighted views.
-  The wrapper primitives take overlay and toolbar slots, so image annotation or
-  segmentation can be added without changing the viewer dispatcher. The same
-  wrappers appear inline in chat when a reply changes a media file.
-- Agent presets: Planner, Code reviewer, and Writer seed a new agent's
-  standing instructions in its `AGENTS.md`.
-- OpenCode agents appear in the Agents manager, session filter, and new-session
-  picker with an `OC` avatar badge; **Settings → General** toggles their
-  visibility. They are read-only identities, not app-managed workspaces.
-- Pure reducer and event-normalizer tests with Vitest.
+- [Overview](#overview)
+- [Features](#features)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Roadmap](#roadmap)
+- [Development](#development)
+- [Architecture](#architecture)
+- [Configuration](#configuration)
+- [Docs](#docs)
+- [License](#license)
+
+## Overview
+
+Agent_ is past the experimental stage but still under active development:
+interfaces and stored data can change between releases. Version `0.1.0` ships
+installers for Windows, Linux and macOS from GitHub Releases, with automatic
+updates and separate development, beta and stable channels.
+
+What makes it different from a plain chat wrapper:
+
+- **Local-first and open by default.** Sessions, workspaces, credentials and
+  settings live on your machine; OpenCode handles model providers and tools.
+- **Agents with real workspaces.** Every agent and chat gets its own git-backed
+  workspace, so file changes are inspectable and revertible.
+- **Composable teams and roles.** Mix app agents with OpenCode agents in one
+  conversation, give them roles, models and tool policies, and reuse rosters as
+  teams across projects.
+- **Built-in tool surface.** Browser automation on the Hypagon SDK, local
+  Toolbox scripts, MCP with OAuth brokering, scheduled runs, terminal, file
+  explorer and declarative A2UI surfaces.
+- **Safety and guardrails.** Prompt-injection screening, explicit browser
+  takeover, approval prompts and scoped tool permissions.
+- **Runs independently per channel.** Dev, beta and stable each have their own
+  data folder, workspace folder, instance lock, app identity, tray badge and
+  broker port, so they can run side by side.
+
+## Features
+
+### Chat, sessions and context
+
+- Streaming chat with Markdown, reasoning traces, tool traces, collapsible tool
+  output and inline media galleries with a full-screen image viewer.
+- One **New session** flow: one agent starts a plain session; several agents
+  create a chat whose participants share a brief in `AGENTS.md` and can be
+  addressed with `@mentions`.
+- Inline composer routing: `#` lists sessions for handoff/mentioning, `/`
+  offers commands (`/tell`, `/link`, `/fork`, `/handoff`, `/stop`, `/new`,
+  `/rename`, `/review`) and commands target the active session.
+- Queued and steering message delivery, per-session inbox, interrupt/retry, and
+  session forks with recorded source links.
+- Session context drawer with usage, compaction history and manual compaction;
+  configurable reply text sizes, thinking/tool text sizes and reply highlights.
+- Session list with recency/project/A-Z sorting, filters for status, projects
+  and agents, and attention marks for questions, failures and ready work.
+- Session settings panel: per-participant model and reasoning controls, free/
+  paid spend slots, host badge, add/remove participants and save as team.
+
+### Agents, roles, teams and projects
+
+- **Agents view:** create and personalize agents, choose an icon style, role,
+  background, free/paid models, skills and a definition (routing, persona,
+  method, output contract, optional step budget).
+- **Roles:** reusable defaults for instructions, icon role and tool policy;
+  built-in presets plus custom roles with unsaved-change guards.
+- **Teams:** named rosters with a shared brief; teams merge into chats and any
+  chat can be saved back as a team.
+- **Projects:** project folders with their own sessions, agent pools, teams and
+  project-level instructions; move sessions between projects or adopt existing
+  folders.
+- **Presets and avatars:** Planner, Code reviewer and Writer presets; the
+  Agent_ mascot and multiple icon styles, including the default app agent crew.
+- **Models:** global free/paid model defaults, per-agent models, optional
+  automatic paid fallback when a free model hits quota, and per-session spend
+  toggles.
+
+### Workspaces, explorer and terminal
+
+- Each bot, chat, project and team session gets an app-managed workspace,
+  initialized as a Git worktree where supported so changes can be inspected and
+  undone.
+- **Explorer panel:** file tree, changed-files view with working-tree diffs,
+  Markdown/code highlighting, CSV/TSV tables, images, video, audio and PDF
+  viewing, plus open/reveal file actions.
+- Workspace changes follow the active session, and project ensures stay
+  isolated under their project folder.
+- **Terminal panel:** per-workspace terminal tabs with xterm, resize, rename,
+  restart and palette choices.
+- **Activity panel** mirrors tool activity from the active session.
+
+### OpenCode harness
+
+- Connects to an existing OpenCode service or spawns one managed by the app;
+  credentials come from the existing OpenCode setup.
+- **Settings → Harnesses → OpenCode** shows connection details, installed,
+  minimum and latest versions, and update state. Connection details moved here
+  from General.
+- Checks the installed CLI against the minimum supported version and the latest
+  published `@opencode/cli` release (cached for six hours).
+- App-wide non-modal notice when OpenCode is missing, below minimum supported
+  version or has an update available. Updates run only through the explicit
+  **Update OpenCode** action (`opencode upgrade`), followed by a service restart
+  and re-check.
+- Missing-install guidance includes the install command and a link to the
+  OpenCode install page.
+
+### Browser and web automation
+
+- Embedded Chromium browser panel and `app_browser.*` agent tools per session,
+  backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
+  `-electron`, `-stealth`, `-agent` at `0.2.0`).
+- Tiered tool surface: navigate/observe/find/act/drive as the preferred path;
+  screenshot/snapshot/press key as fallback; deliberate `evaluate_javascript`;
+  history and human-request helpers.
+- `app_browser.drive` runs a known multi-step goal through observe → decision
+  model → act, with human input and sensitive-step handoff.
+- Explicit **Take over / Hand back** control per session pauses the agent while
+  the user drives; agent tools refuse input during takeover.
+- Idle memory policy keeps hidden sessions alive for a grace period, throttles
+  them after 60 seconds, discards after 15 minutes, caps hidden live views at
+  four, and restores pages by URL when returning.
+- Dedicated persistent `persist:agent-browser` session for logins/cookies,
+  sandboxed renderers, denied permissions by default, and a 30-second load
+  timeout with recovery.
+
+### Prompt-injection screening
+
+- `ScreenService` screens untrusted text from browser pages and other
+  main-process surfaces.
+- Two layers: an offline deterministic check library and Jev semantic
+  detection, combined through configurable thresholds.
+- Advisory verdicts (`clear`, `review`, `unscreened`, `disabled`), fail-closed
+  when a detector fails, bounded cache keyed by content and active rules, and
+  structured reports without untrusted excerpts.
+- Configured under **Settings → Screening**: master toggle, detectors, disabled
+  checks and thresholds.
+
+### A2UI surfaces
+
+- Feature-flagged under **Settings → Modules → A2UI surfaces** (off by default).
+- Agents answer with declarative A2UI payloads rendered through a validated
+  catalog of trusted React components: layouts, choices, forms, input controls,
+  containers, media, data tables and charts inside the transcript.
+- Agent tools `render`, on-demand `reference` and Jev-backed `choose` provide
+  compact always-on guidance with exact component references fetched only when
+  needed.
+- Surfaces and structured actions are persisted per session, with retry/queue
+  handling and per-session renderer isolation.
+
+### MCP and integrations
+
+- Global MCP server registry with enable/disable switches, add-server dialog,
+  shipped presets (including Google Workspace) and discovery of servers
+  installed in OpenCode's own config (`~/.config/opencode/opencode.json`).
+- Only enabled servers are materialized into each workspace's
+  `.opencode/opencode.json`; hand-added entries and other OpenCode config keys
+  survive.
+- Built-in OAuth token broker for presets that need a static client: PKCE
+  sign-in, encrypted token storage, refresh-token store, token cache and a
+  local proxy so workspace configs never hold raw credentials.
+- MCP panel shows the active workspace's servers and their live status.
+- Credentials for integrations are stored through the OS keychain-backed store.
+
+### Schedules
+
+- Recurring agent or tool-backed schedules with cron expressions, time-zone
+  handling, next-run preview, cost estimation and retention options.
+- Report modes: notify (token-free log event, default), message (wake a target
+  session) and none; run history is stored in SQLite.
+- Agent-authored schedule proposals go through a review dialog; approving
+  creates the schedule and rejecting writes nothing.
+- Scheduler keeps working in the tray when the window is closed, with a run log
+  dialog and notification badges.
+
+### Toolbox
+
+- User-confirmed local tools stored as a versioned manifest (`tool.json`) plus a
+  runnable script (`run.mjs`, `run.ps1` or `run.sh`) under `userData/tools`.
+- Discovery, weighted lexical search, taxonomy/categories, reuse checks before
+  creating, input/output schemas, usage tracking and archiving.
+- Agent tools `search`, `describe`, `check`, `run` and `propose` let agents find
+  and call existing tools instead of re-deriving them; proposals go through a
+  review dialog.
+
+### Updates and releases
+
+- Automatic updates through `electron-updater` and GitHub Releases.
+- Stable channel (`latest*.yml`, versions `X.Y.Z`) and beta/pre-release channel
+  (`beta*.yml`, versions `X.Y.Z-beta.N`), with a settings tab for cadence,
+  channel and manual checks.
+- Bottom-right update toast with download progress and **Restart now / Later**;
+  installed updates apply on quit when deferred. Unpackaged dev builds do not
+  check for updates.
+- Channel switching is fenced so an old-channel download cannot install after a
+  switch.
+- Release workflow builds Windows NSIS, Linux AppImage + `.deb` and macOS
+  `.dmg` + `.zip`, pre-creates a draft GitHub Release, publishes only after all
+  platform builds succeed, and keeps beta installs side by side with stable.
+
+### Desktop shell and settings
+
+- VS Code-style view rail (Sessions, Projects, Schedules, Toolbox), collapsible
+  and resizable panels, resizable chat column with keyboard/drag handles, and
+  persisted layout state.
+- Settings rail: General, Updates, Look and feel, Toolbox, MCP, A2UI,
+  Screening, Harnesses, Agents (Roles, Avatars, Teams, Projects) and Modules.
+- System tray support for keeping schedules alive when the window closes;
+  tray tooltip and menu use the channel-aware app title.
+- Global user-facing labels live in `app.config.json`; modules can be toggled
+  per user and persist to the channel's `settings.json`.
+
+### Channels and data isolation
+
+| Channel | How it runs             | Data folder             | Default workspace       | App ID                         | Tray / UI badge | Broker port |
+| ------- | ----------------------- | ----------------------- | ----------------------- | ------------------------------ | --------------- | ----------- |
+| Stable  | packaged `X.Y.Z`        | `agent-underscore`      | `Documents/Agent_`      | `com.agentunderscore.app`      | none            | 19879       |
+| Beta    | packaged `X.Y.Z-beta.N` | `agent-underscore-beta` | `Documents/Agent_ BETA` | `com.agentunderscore.app.beta` | `BETA`          | 19881       |
+| Dev     | unpackaged `pnpm dev`   | `agent-underscore-dev`  | `Documents/Agent_ DEV`  | `com.agentunderscore.app.dev`  | `DEV`           | 19880       |
+
+Data folders live under Electron's `appData` directory (`%APPDATA%` on Windows,
+`~/Library/Application Support` on macOS and the XDG config location on Linux).
+Dev and beta show their badge in the sidebar, Settings → General, window title,
+tray icon, tooltip and menu. Beta builds are packaged as `Agent_ Beta` with the
+`agent-underscore-beta` package/executable name so they install beside stable.
+On first stable launch, an existing legacy `bot-factory` folder is moved to
+`agent-underscore` once; a failed migration falls back to `bot-factory` for that
+launch and retries next start.
 
 ## Install
 
 Download the latest installer from
 [GitHub Releases](https://github.com/AgentUnderscore/Agent_/releases/latest).
-Builds are unsigned: Windows SmartScreen warns on first launch, macOS
-auto-update requires signing, and Linux ships AppImage and `.deb` packages. Beta
-builds install beside stable as `Agent_ Beta`. See
-[docs/RELEASING.md](docs/RELEASING.md) for channels, updates and signing caveats.
 
-## Quick start (development)
+- **Windows:** `AgentUnderscore-<version>-setup.exe` (NSIS).
+- **macOS:** `AgentUnderscore-<version>.dmg` or the `.zip` build.
+- **Linux:** `AgentUnderscore-<version>.AppImage` or the `.deb` package.
 
-Requires Node 22+, pnpm 11, and an OpenCode installation (2.3.0 or newer) with a
-configured provider. The installed app does not need host Node — Electron bundles
-its runtime, and OpenCode ships its own CLI binary — but development and builds
-use Node and pnpm.
+Builds are currently **unsigned**: Windows SmartScreen warns on first launch
+(**More info → Run anyway**), and macOS auto-update requires signing later.
+Linux packages are also unsigned. See [docs/RELEASING.md](docs/RELEASING.md) for
+channel metadata, signing caveats and the release process.
+
+## Quick start
+
+For development you need:
+
+- Node 22+ and pnpm 11
+- An OpenCode installation (`2.3.0` or newer) with a configured provider
+- Git available on `PATH` for workspace worktrees
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-## Scripts
+The installed app does not depend on host Node — Electron bundles its runtime
+and the OpenCode CLI ships its own binary. Host Node and pnpm are only for
+running, testing and building the project.
 
-Scripts fall into three groups: the app's own commands, the gates that come from
-the anti-slop kit, and the gates this project writes on top of it. The split
-matters when one fails — a kit gate is upgraded, not patched here.
+## Roadmap
 
-### App
+Shipped in `0.1.0`: multi-agent chats, roles/teams/projects, workspaces and
+worktrees, Explorer/terminal/browser/MCP/schedules/Toolbox, A2UI surfaces,
+prompt-injection screening, OpenCode harness update checks, automatic updates,
+Windows/Linux/macOS releases and isolated dev/beta/stable channels.
 
-| Script               | Purpose                                        |
-| -------------------- | ---------------------------------------------- |
-| `pnpm dev`           | Electron + Vite dev with HMR (DEV channel)     |
-| `pnpm build`         | Typecheck + production build                   |
-| `pnpm build:win`     | Windows NSIS installer                         |
-| `pnpm build:mac`     | macOS dmg + zip                                |
-| `pnpm build:linux`   | Linux AppImage + deb                           |
-| `pnpm test`          | Vitest, after the IPC and surface gates        |
-| `pnpm test:coverage` | Vitest with the coverage ratchet               |
-| `pnpm verify`        | Typecheck, lint and every gate including tests |
-| `pnpm typecheck`     | Main and renderer types                        |
-| `pnpm lint`          | ESLint                                         |
+Planned or exploratory work lives in `docs/ideas/` and is not part of the
+current release unless marked shipped:
 
-Installer builds and automatic updates (GitHub Releases, stable and pre-release
-channels) are documented in [docs/RELEASING.md](docs/RELEASING.md). Release
-preflight requires code review to be complete and all must-fix findings resolved
-before tagging; the anti-slop `release-review` pre-push gate blocks release tags
-without a matching accepted review record.
+- **Multi-harness orchestrator** (planned, experimental branch): peer chats that
+  mix OpenCode with Codex, Claude native and ACP/A2A agents while existing
+  OpenCode sessions keep working. See
+  [docs/ideas/harness-orchestrator-roadmap.md](docs/ideas/harness-orchestrator-roadmap.md).
+- **MCP scopes** (planned): per-role, per-agent and per-team MCP server
+  selection. See [docs/ideas/mcp-agent-scopes.md](docs/ideas/mcp-agent-scopes.md).
+- **Model and provider routing** (discussion stage): managed provider/model
+  routing settings. See [docs/ideas/model-routing.md](docs/ideas/model-routing.md)
+  and [docs/ideas/provider-routing.md](docs/ideas/provider-routing.md).
+- **Agent identity and roster extraction** (planned refactor): remove duplicated
+  renderer clusters before ratchet growth.
+- **Session forks and subthreads** (foundation shipped; follow-up UX planned).
+- **Electron smoke/E2E suite** (planned): packaged launch, preload bridge and
+  native browser-view checks beyond Vitest and DOM tests.
+- **Code signing and notarization** (planned before wide distribution): Windows
+  certificate and macOS Developer ID + notarization so macOS auto-update works
+  and SmartScreen warnings disappear.
 
-### Gates from the anti-slop kit
+## Development
 
-[anti-slop](https://github.com/hyperbolictonic/opencode-anti-slop) is a separate
-project: deterministic gates for the ways an AI coding agent re-implements what
-already exists. It is vendored under `scripts/anti-slop/` and upgraded as a unit,
-so a local fix to one of these scripts is undone by the next upgrade — report it
-upstream instead.
+### Scripts
 
-| Script                             | Purpose                                                   |
-| ---------------------------------- | --------------------------------------------------------- |
-| `pnpm gates`                       | Every gate in one run, which is what the hook and CI call |
-| `pnpm check:modularity`            | File, function, and class size budgets                    |
-| `pnpm check:imports`               | Import direction across layers, and cycles                |
-| `pnpm check:docs`                  | Exported-symbol documentation                             |
-| `pnpm check:class-literals`        | Repeated className literals                               |
-| `pnpm check:dupes`                 | Duplicate code against a baseline                         |
-| `pnpm check:surfaces`              | One user-facing surface per capability                    |
-| `pnpm check:surfaces --candidates` | Advisory candidate discovery                              |
-| `pnpm find:surface "job"`          | Rank surfaces before building another                     |
-| `pnpm reuse "job"`                 | Semantic search for something that already does the job   |
-| `pnpm reuse:scope`                 | Reuse prompt for the current diff                         |
-| `pnpm index:components`            | Regenerate `docs/COMPONENT_INDEX.md`                      |
-| `pnpm upgrade:check`               | Compare the vendored kit with npm                         |
+| Command                 | Purpose                                           |
+| ----------------------- | ------------------------------------------------- |
+| `pnpm dev`              | Electron + Vite dev server with HMR (DEV channel) |
+| `pnpm build`            | Typecheck + production build                      |
+| `pnpm build:win`        | Build Windows NSIS installer                      |
+| `pnpm build:mac`        | Build macOS dmg + zip                             |
+| `pnpm build:linux`      | Build Linux AppImage + deb                        |
+| `pnpm test`             | IPC + surface checks, then the full Vitest suite  |
+| `pnpm test:coverage`    | Vitest with v8 coverage and the threshold ratchet |
+| `pnpm test:watch`       | Vitest watch mode                                 |
+| `pnpm verify`           | Typecheck, lint and every blocking gate + tests   |
+| `pnpm typecheck`        | Main and renderer TypeScript checks               |
+| `pnpm lint`             | ESLint                                            |
+| `pnpm gates`            | Every anti-slop gate in one batched run           |
+| `pnpm format`           | Prettier across the repository                    |
+| `pnpm index:components` | Regenerate `docs/COMPONENT_INDEX.md`              |
+| `pnpm upgrade:check`    | Compare the vendored anti-slop kit with npm       |
 
-### Gates this project adds
+Use `pnpm exec vitest run <paths>` for targeted tests while developing.
 
-These live in `scripts/checks/` and are written against the kit's helpers. The
-three marked blocking are registered in `anti-slop.config.json`, so `pnpm gates`
-runs them; `check:ipc` runs as part of `pnpm test`.
+### Testing and gates
 
-| Script                      | Purpose                                                          |
-| --------------------------- | ---------------------------------------------------------------- |
-| `pnpm check:doc-hygiene`    | No real email or home path in published prose (blocking)         |
-| `pnpm check:ui-contract`    | Every modal declares the shell it uses (blocking)                |
-| `pnpm check:class-families` | className drift across opacity variants (blocking)               |
-| `pnpm check:ipc`            | Every channel the renderer invokes is registered, and vice versa |
-| `pnpm check:jsx-skeletons`  | Shared JSX skeletons across pages (advisory)                     |
+- Unit tests cover pure logic, stores, parsers, validators and main-process
+  services (`src/**/*.test.ts`); DOM tests cover React components
+  (`src/**/*.dom.test.tsx` with jsdom and Testing Library).
+- Static contract gates check the IPC/preload contract, surfaces, UI contract,
+  class families, doc hygiene, encoding, imports, modularity, duplicates and
+  test discipline.
+- `pnpm run verify` is the authoritative pre-commit check. The pre-commit hook
+  runs fast staged-file anti-slop checks; the pre-push hook runs hookable gates,
+  project checks and the release-review guard for tag pushes.
+- CI (`.github/workflows/anti-slop.yml`) runs gates, lint, typecheck, coverage
+  and the component-index check on pushes and pull requests.
 
-The git hook runs `pnpm gates` on the staged tree; CI runs it on the whole tree.
+See [docs/TESTING.md](docs/TESTING.md) for the test matrix and rules.
+
+### Anti-slop and release guard
+
+The anti-slop kit is vendored under `scripts/anti-slop/` (currently `0.7.21`)
+and upgraded as a unit; do not patch kit files locally. Run:
+
+```sh
+npx opencode-anti-slop@latest --for default --hooks
+```
+
+The pre-push hook includes an opt-in `release-review` gate, enabled in
+`anti-slop.config.json`. A `v*` tag is blocked unless a review record matches
+`release.baseRef` and the exact tagged git tree. The release flow is:
+
+1. `pnpm run verify` on a settled tree.
+2. Review the release change set; when `review-scope` says `[review] needed`,
+   run `code-reviewer` and apply every must-fix finding.
+3. Commit and push `master`.
+4. Record the accepted verdict for that tree:
+   `node scripts/anti-slop/record-review.mjs --verdict accept --must-fix 0 --unresolved 0`
+   (any change after review invalidates the record).
+5. Create and push the tag; the pre-push gate checks it. Move
+   `release.baseRef` to the new tag after the release.
+
+### Debugging
+
+- Dev builds expose remote debugging on port `9222`; override with
+  `AGENT_DEBUG_PORT` if another process holds the port.
+- Logs from the running dev server and Electron main process go to the terminal
+  that started `pnpm dev`.
+- Channel data folders are under `%APPDATA%` on Windows, `~/Library/Application
+Support` on macOS and the Electron `appData` path on Linux; use the dev folder
+  when experimenting so stable data stays intact.
+- `pnpm dev` runs as the DEV channel and uses its own single-instance lock.
+
+### Writing changes
+
+- UI work follows the design pipeline in `AGENTS.md` / `docs/UI.md`:
+  designer → builder → critic for new surfaces and layouts; copy/spacing tweaks
+  use the light path.
+- New user-facing strings belong in `app.config.json`; removing a key used by
+  the UI is a compile error.
+- Feature or behaviour changes need tests; bug fixes get a failing regression
+  test first. Never weaken assertions or lower coverage thresholds.
+- Run `pnpm run gates` once per change set before committing; the pre-commit
+  hook rechecks staged files.
 
 ## Architecture
 
-The main process owns the OpenCode lifecycle and the only SSE connection. The
-preload exposes a narrow `window.api`. The renderer never sees OpenCode types or
-HTTP.
+```
+src/
+  main/            Electron main process
+    opencode/      OpenCode connection, supervisor, adapter, normalizers
+    chats/         chats, runners, participants, switching, forks
+    bots/ roles/ teams/ projects/    registries and workspace ownership
+    workspaces/    workspace folders, worktrees, images
+    browser/       per-session Chromium views + Hypagon SDK automation
+    screen/        deterministic + Jev prompt-injection screening
+    decisions/     typed Jev decision-model client
+    a2ui/          A2UI bridge, chooser, feed and actions
+    mcp/           MCP registry, materialization, OAuth broker, proxy
+    tools/         Toolbox manifests, discovery, runner and bridge
+    schedules/     cron registry, runner, SQLite run log, proposals
+    terminal/      persistent terminal runtime
+    updates/       electron-updater state machine, scheduler, backend
+    harness/       OpenCode CLI probe, latest-version cache, upgrade
+    ipc/           thin zod-validated IPC handlers
+  preload/         narrow contextBridge window.api surface
+  renderer/src/    React components, Zustand stores, plugins and UI styles
+  shared/          contracts, events, labels, channel/release helpers
+scripts/
+  anti-slop/       vendored anti-slop kit and project helpers
+  checks/          project-owned blocking gates
+.github/workflows/ anti-slop CI and installer release workflow
+```
 
-- `src/main/opencode/` — port, supervisor, adapter, normalizers.
-- `src/main/ipc/` — thin, zod-validated handlers.
-- `src/main/computer/` — `ComputerProvider` seam; v1 is the workspace only.
-- `src/shared/` — contracts, events, and types.
-- `src/renderer/` — feature components and a Zustand store.
+The main process owns the OpenCode lifecycle, workspaces, browser views,
+screening, schedules, updates and the only SSE connection. The preload exposes
+a narrow `window.api`; the renderer never sees OpenCode types or HTTP. State is
+normalized into pure event reducers and narrow Zustand stores.
 
-See `docs/PLAN.md` for the full plan and `docs/COMPONENT_INDEX.md` for the
-generated component inventory.
+See [docs/COMPONENT_INDEX.md](docs/COMPONENT_INDEX.md) for the generated module
+inventory and [docs/PLAN.md](docs/PLAN.md) for the detailed design history.
 
 ## Configuration
 
-- `app.config.json` is the only source of user-facing labels. Rename anything
-  there — including `app.name` — without touching code. Removing a key used by
-  the UI is a compile error, not a blank string. The default workspace folder is
-  `Documents/<app.name>` for stable (and `<app.name> DEV` / `<app.name> BETA` for
-  dev/beta), so a white-label build follows the renamed app unless Settings pins
-  a folder.
-- The same file can set build defaults under `"modules"` (for example
-  `{ "browser": false }`).
-- User toggles live in the channel's `userData/settings.json` (`agent-underscore`,
-  `agent-underscore-dev` or `agent-underscore-beta` under appData) and take
-  precedence over build defaults. Required modules ignore both. The UI for this
-  is the cog → **Settings → Modules**.
-- Plugins are compiled in: add a `PluginDefinition` under
-  `src/renderer/src/plugins/` and register it in `plugins/index.ts`. Runtime
-  plugin loading is out of scope.
+- `app.config.json` is the single source of user-facing labels and module
+  defaults. Rename `app.name` there without touching code; keys used by the UI
+  are type-checked.
+- User settings live in the channel's `userData/settings.json`: module toggles,
+  model defaults, terminal palette, reply text/highlight sizes, tray background
+  mode, update cadence/channel, MCP servers, A2UI options, screening rules and
+  workspace/image folders.
+- `data/` and other build output are ignored; generated images and workspaces
+  live under the workspace root unless overridden per project.
+- Build defaults can be set under `"modules"` in `app.config.json` (for example
+  `{ "browser": false }`); user toggles override them, required modules ignore
+  both.
 
-### Agent presets
+## Docs
 
-A module can contribute agent presets through `contributes.agentPresets`. The
-create-agent dialog offers them alongside **Blank**; the chosen preset's standing
-instructions are written into the new agent's `AGENTS.md` above the standard
-working rules.
-
-![Create agent dialog with preset choices](docs/agent-presets.png)
-
-## Design rules
-
-Ports and adapters, one source of truth per state, a pure event reducer, thin
-IPC, feature public surfaces, and no speculative abstraction. The
-[anti-slop](https://github.com/hyperbolictonic/opencode-anti-slop) gates enforce
-import direction, modularity, docs, duplicates, encoding, and one user-facing
-surface per capability (`docs/SURFACES.md`); `scripts/checks/` adds the rules that
-only make sense here, such as the IPC seam and the dialog chrome contract.
-
-## Status
-
-Early development. The v1 vertical slice works and installers build for Windows,
-Linux and macOS: chat, streaming, reasoning, tools, approvals, sessions,
-workspace files, automatic updates, OpenCode harness checks, and a packaged app
-with separate dev, beta and stable channels. It is past the experimental stage —
-the architecture, the gates and the tests are deliberate — but interfaces and
-stored data still change, so expect to revisit anything built against it. The
-next planned experiment is the
-[multi-harness orchestrator](docs/ideas/harness-orchestrator-roadmap.md); the
-Hypagon Gateway adapter remains deferred.
+| Document                                           | What it covers                                                              |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| [docs/RELEASING.md](docs/RELEASING.md)             | Release protocol, channels, version/tag rules, workflow and signing caveats |
+| [docs/TESTING.md](docs/TESTING.md)                 | Test layers, commands, regression matrix and coverage ratchet               |
+| [docs/PLAN.md](docs/PLAN.md)                       | Detailed architecture and feature plan                                      |
+| [docs/BROWSER.md](docs/BROWSER.md)                 | Browser architecture, Hypagon tiers, memory policy and takeover             |
+| [docs/SCREENING.md](docs/SCREENING.md)             | Prompt-injection screening rules, thresholds and verdict flow               |
+| [docs/A2UI.md](docs/A2UI.md)                       | A2UI protocol, catalog, tools, settings and action flow                     |
+| [docs/DECISIONS.md](docs/DECISIONS.md)             | Decision-model contract and Jev fallback cascade                            |
+| [docs/SURFACES.md](docs/SURFACES.md)               | Registered user-facing surfaces and capabilities                            |
+| [docs/COMPONENT_INDEX.md](docs/COMPONENT_INDEX.md) | Generated component/module inventory                                        |
+| [docs/UI.md](docs/UI.md)                           | UI pipeline, progressive disclosure and design rules                        |
+| [docs/COST.md](docs/COST.md)                       | Cost measurements, model pricing notes and delegation thresholds            |
+| [docs/ideas/](docs/ideas/)                         | Roadmap notes and exploratory design documents                              |
 
 ## License
 
