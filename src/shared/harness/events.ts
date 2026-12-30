@@ -1,0 +1,95 @@
+/** Outcome recorded when a runtime turn settles. */
+export type RuntimeTurnOutcome = 'completed' | 'failed' | 'canceled' | 'interrupted'
+
+/** Fields present on every normalized runtime event. */
+export interface RuntimeEventBase {
+  sessionId: string
+  turnId?: string
+  at: number
+  /** Optional raw provider event for diagnostics; consumers must not require it. */
+  native?: unknown
+}
+
+/** Normalized event stream emitted by every harness adapter. */
+export type RuntimeEvent =
+  | (RuntimeEventBase & { type: 'turn.started'; turnId: string; input?: string })
+  | (RuntimeEventBase & { type: 'turn.ended'; turnId: string; outcome: RuntimeTurnOutcome })
+  | (RuntimeEventBase & { type: 'text.delta'; turnId?: string; delta: string })
+  | (RuntimeEventBase & { type: 'reasoning.delta'; turnId?: string; delta: string })
+  | (RuntimeEventBase & {
+      type: 'tool.call'
+      turnId?: string
+      callId: string
+      name: string
+      input?: unknown
+    })
+  | (RuntimeEventBase & {
+      type: 'tool.update'
+      turnId?: string
+      callId: string
+      name?: string
+      detail?: string
+    })
+  | (RuntimeEventBase & {
+      type: 'tool.result'
+      turnId?: string
+      callId: string
+      name?: string
+      output?: unknown
+      isError?: boolean
+    })
+  | (RuntimeEventBase & {
+      type: 'approval.requested'
+      turnId?: string
+      approvalId: string
+      title: string
+      detail?: string
+    })
+  | (RuntimeEventBase & {
+      type: 'approval.answered'
+      turnId?: string
+      approvalId: string
+      decision: 'approved' | 'denied'
+      reason?: string
+    })
+  | (RuntimeEventBase & {
+      type: 'question.requested'
+      turnId?: string
+      questionId: string
+      prompt: string
+      options?: string[]
+    })
+  | (RuntimeEventBase & {
+      type: 'question.answered'
+      turnId?: string
+      questionId: string
+      answer: string
+    })
+  | (RuntimeEventBase & {
+      type: 'plan.updated'
+      turnId?: string
+      steps: Array<{ id: string; title: string; status: 'pending' | 'active' | 'done' }>
+    })
+  | (RuntimeEventBase & {
+      type: 'usage'
+      turnId?: string
+      inputTokens?: number
+      outputTokens?: number
+      cachedTokens?: number
+      cost?: number
+    })
+  | (RuntimeEventBase & { type: 'compaction'; turnId?: string; summary?: string })
+  | (RuntimeEventBase & {
+      type: 'diagnostics'
+      turnId?: string
+      level: 'info' | 'warn' | 'error'
+      message: string
+      code?: string
+    })
+  | (RuntimeEventBase & {
+      type: 'error'
+      turnId?: string
+      message: string
+      code?: string
+      fatal?: boolean
+    })

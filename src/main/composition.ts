@@ -63,6 +63,8 @@ import {
   upgradeOpenCode
 } from './harness/opencode-probe'
 import { HarnessService } from './harness/service'
+import { harnessOrchestratorEnabled } from './harness/feature'
+import { createHarnessFoundation, type HarnessFoundation } from './harness/foundation'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 import { channelBrokerPort, defaultUpdateChannel, type AppChannel } from '../shared/channel'
 
@@ -122,6 +124,8 @@ export interface Services {
   updates: UpdateService
   /** Installed harness versions, update checks and explicit harness upgrades. */
   harnesses: HarnessService
+  /** Experimental Slice 0 harness foundation; present only when opted in. */
+  harnessOrchestrator?: HarnessFoundation
   /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
   screen: ScreenService
   workspaceFor(bot: Bot): WorkspaceProvider
@@ -359,6 +363,16 @@ function createHarnesses(supervisor: OpenCodeSupervisor, port: OpenCodePort): Ha
   })
 }
 
+/** Build the experimental harness foundation only when the opt-in flag is set. */
+function harnessOrchestratorEntry(): Pick<Services, 'harnessOrchestrator'> {
+  if (!harnessOrchestratorEnabled()) return {}
+  return {
+    harnessOrchestrator: createHarnessFoundation(
+      join(app.getPath('userData'), 'harness-orchestrator.db')
+    )
+  }
+}
+
 /** Tool storage beside the app's other data. */
 function createToolbox(): ToolboxService {
   return new ToolboxService(
@@ -377,13 +391,12 @@ export function createServices(channel: AppChannel): Services {
   const toolbox = createToolbox()
   const schedulesFile = join(app.getPath('userData'), 'schedules.json')
   const schedulesDb = join(app.getPath('userData'), 'schedules.db')
-  const sessionAgent = createSessionAgent({ registry, chats, port: adapterPort })
   const review = createScheduleReview({
     database: schedulesDb,
     registry,
     projects,
     tools: proposalTools(toolbox),
-    sessionAgent
+    sessionAgent: createSessionAgent({ registry, chats, port: adapterPort })
   })
   const bridges = createMcpBridges(
     adapterPort,
@@ -406,7 +419,6 @@ export function createServices(channel: AppChannel): Services {
     images
   })
   const supervisor = new OpenCodeSupervisor(port)
-  const harnesses = createHarnesses(supervisor, port)
   const terminal = createTerminal({
     registry,
     chats,
@@ -434,7 +446,7 @@ export function createServices(channel: AppChannel): Services {
     broker,
     decisions,
     updates,
-    harnesses,
+    harnesses: createHarnesses(supervisor, port),
     chatRunner,
     ...bridges,
     supervisor,
@@ -445,6 +457,7 @@ export function createServices(channel: AppChannel): Services {
     scheduleProposals: review.scheduleProposals,
     toolbox,
     workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
-    workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles)
+    workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
+    ...harnessOrchestratorEntry()
   }
 }
