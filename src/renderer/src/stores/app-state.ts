@@ -1,11 +1,7 @@
 import type { ContextLoad, LiveCompaction } from '../../../shared/context-types'
 import type { AppEvent } from '../../../shared/events'
 import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../shared/a2ui-channel'
-import type {
-  MessageDelivery,
-  PendingMessage,
-  PromptFile
-} from '../../../shared/prompt-types'
+import type { MessageDelivery, PendingMessage, PromptFile } from '../../../shared/prompt-types'
 import type {
   AgentIconRef,
   AgentOption,
@@ -21,6 +17,11 @@ import type { WorkspaceInfo } from '../../../shared/workspace'
 import type { ReplyHighlight, ReplyTextSize } from '../../../shared/reply-text-settings'
 import type { PresetInstallMode } from '../../../shared/preset-settings'
 import type { TerminalPalette } from '../../../shared/settings'
+import type {
+  UpdateChannel,
+  UpdatePreferenceField,
+  UpdateSettingsPatch
+} from '../../../shared/update'
 import type { A2uiChooserThreshold } from '../../../shared/a2ui-settings'
 import type {
   ScreenCheckInfo,
@@ -64,6 +65,7 @@ export interface BotUpdate {
 /** Every page reachable from the settings rail. */
 export type SettingsTab =
   | 'general'
+  | 'updates'
   | 'appearance'
   | 'toolbox'
   | 'a2ui'
@@ -144,6 +146,16 @@ export interface AppState {
   replyHighlight: ReplyHighlight
   /** Keep the app and scheduler alive in the tray when the window closes. */
   keepRunningInTray: boolean
+  /** Whether Agent_ checks for updates automatically. */
+  autoUpdateCheck: boolean
+  /** Minutes between automatic update checks. */
+  updateCheckMinutes: number
+  /** Stable or opt-in beta release channel. */
+  updateChannel: UpdateChannel
+  /** Update preference currently being saved, kept in the store so tab switches do not unlock writes. */
+  updatePreferencePending: UpdatePreferenceField | null
+  /** Last update preference whose save failed, for field-adjacent error text. */
+  updatePreferenceError: UpdatePreferenceField | null
   /** Show the Toolbox shortcut in the far-left nav; the Toolbox stays in Settings. */
   toolboxShortcut: boolean
   /** Let Jev suggest whether and which A2UI widget fits a reply. */
@@ -243,6 +255,8 @@ export interface AppState {
   setReplyTextSize(target: 'thinking' | 'tools', size: ReplyTextSize): Promise<void>
   setReplyHighlight(highlight: ReplyHighlight): Promise<void>
   setKeepRunningInTray(enabled: boolean): Promise<void>
+  /** Save one automatic update preference; returns false when locked or rejected. */
+  setUpdates(field: UpdatePreferenceField, patch: UpdateSettingsPatch): Promise<boolean>
   setToolboxShortcut(enabled: boolean): Promise<void>
   setA2uiChooser(enabled: boolean): Promise<void>
   setA2uiChooserThreshold(threshold: A2uiChooserThreshold): Promise<void>

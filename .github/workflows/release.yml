@@ -1,0 +1,110 @@
+# Installer builds and GitHub Releases for Agent_.
+#
+# Stable release:     package.json version X.Y.Z, tag vX.Y.Z
+# Prerelease release: package.json version X.Y.Z-beta.N, tag vX.Y.Z-beta.N
+#
+# Pushing a matching v* tag verifies the tree, builds the Windows NSIS installer,
+# Linux AppImage/deb and macOS dmg/zip, and publishes them with update metadata
+# (latest*.yml for stable, beta*.yml for prerelease) to the GitHub Release.
+# Manual dispatch builds the same artifacts without publishing them.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      publish: ${{ steps.meta.outputs.publish }}
+      channel: ${{ steps.meta.outputs.channel }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - id: meta
+        env:
+          # Only a tag push publishes; a manual dispatch against a tag ref builds
+          # artifacts without creating a release.
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
+        run: node scripts/checks/release-meta.mjs --github-output
+      - run: pnpm run verify
+      - run: node scripts/anti-slop/generate-component-index.mjs --check
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      # Publish platform jobs one at a time so they update the same GitHub
+      # Release without racing each other.
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            command: --win
+            artifacts: |
+              dist/*.exe
+              dist/*.blockmap
+              dist/*.yml
+          - os: ubuntu-latest
+            platform: linux
+            command: --linux AppImage deb
+            artifacts: |
+              dist/*.AppImage
+              dist/*.deb
+              dist/*.blockmap
+              dist/*.yml
+          - os: macos-latest
+            platform: mac
+            command: --mac dmg zip
+            artifacts: |
+              dist/*.dmg
+              dist/*.zip
+              dist/*.blockmap
+              dist/*.yml
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Package and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # EP_PRE_RELEASE sets GitHub releaseType=prerelease (see electron-publish).
+          EP_PRE_RELEASE: ${{ needs.verify.outputs.prerelease }}
+          # No code-signing certificate yet; build unsigned artifacts instead of
+          # failing signature discovery. Add signing secrets before public beta.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: >-
+          pnpm exec electron-builder ${{ matrix.command }}
+          --publish ${{ needs.verify.outputs.publish == 'true' && 'always' || 'never' }}
+          --config.publish.channel=${{ needs.verify.outputs.channel }}
+      - if: needs.verify.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-underscore-${{ matrix.platform }}-${{ needs.verify.outputs.version }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error

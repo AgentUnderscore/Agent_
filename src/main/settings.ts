@@ -3,6 +3,11 @@ import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../shared/a2ui-settings'
 import { resolveScreenSettings, screenSettingsSchema } from '../shared/screen-settings'
 import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
+import {
+  DEFAULT_UPDATE_SETTINGS,
+  resolveUpdateSettings,
+  type UpdateSettings
+} from '../shared/update'
 import { JsonStore } from './storage/json-store'
 
 const defaults = (): Settings => ({
@@ -25,7 +30,8 @@ const defaults = (): Settings => ({
   mcpServers: [],
   mcpDisabled: [],
   presetTeamMode: {},
-  installedPresets: []
+  installedPresets: [],
+  updates: { ...DEFAULT_UPDATE_SETTINGS }
 })
 
 /** Persist per-user settings (module overrides, visibility, avatar packs, models). */
@@ -33,6 +39,8 @@ export class SettingsService {
   private readonly store: JsonStore<Settings>
   /** Main uses this to add or remove the tray after the preference changes. */
   onKeepRunningInTray: ((enabled: boolean) => void) | undefined
+  /** Main uses this to reschedule automatic update checks after the preference changes. */
+  onUpdatesChanged: ((updates: UpdateSettings) => void) | undefined
 
   constructor(file: string) {
     this.store = new JsonStore(file, defaults)
@@ -69,7 +77,8 @@ export class SettingsService {
       mcpServers: parsed.data.mcpServers ?? [],
       mcpDisabled: parsed.data.mcpDisabled ?? [],
       presetTeamMode: parsed.data.presetTeamMode ?? {},
-      installedPresets: parsed.data.installedPresets ?? []
+      installedPresets: parsed.data.installedPresets ?? [],
+      updates: resolveUpdateSettings(parsed.data.updates)
     }
   }
 
@@ -169,6 +178,7 @@ export class SettingsService {
         | 'mcpDisabled'
         | 'presetTeamMode'
         | 'installedPresets'
+        | 'updates'
       >
     >
   ): Promise<Settings> {
@@ -176,6 +186,9 @@ export class SettingsService {
     await this.store.write(next)
     if (patch.keepRunningInTray !== undefined) {
       this.onKeepRunningInTray?.(patch.keepRunningInTray)
+    }
+    if (patch.updates !== undefined) {
+      this.onUpdatesChanged?.(patch.updates)
     }
     return next
   }

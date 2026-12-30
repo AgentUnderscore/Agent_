@@ -12,10 +12,11 @@ import { McpSettings } from './mcp-settings'
 import { ModulesSettings } from './modules-settings'
 import { ScreenSettings } from './screen-settings'
 import { SettingsNav } from './settings-nav'
+import { UpdatesSettings } from './updates-settings'
 
 /**
  * Full-width settings surface, opened from the far-left cog.
- * @surface view.settings - Settings surface with General, Look and feel, Toolbox, MCP, A2UI, Screening, Agents, and Modules.
+ * @surface view.settings - Settings surface with General, Updates, Look and feel, Toolbox, MCP, A2UI, Screening, Agents, and Modules.
  */
 export function SettingsPane(): React.JSX.Element {
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen)
@@ -48,6 +49,8 @@ export function SettingsPane(): React.JSX.Element {
             <div className="@container mx-auto w-full max-w-4xl px-6 py-6">
               {tab === 'general' ? (
                 <GeneralSettings />
+              ) : tab === 'updates' ? (
+                <UpdatesSettings />
               ) : tab === 'appearance' ? (
                 <AppearanceSettings />
               ) : tab === 'modules' ? (

@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 652 files, 1960 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 664 files, 1996 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -22,7 +22,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/tools/terminal-layout-store.ts` | `rememberLayout` | Persist a workspace's groups for a reload or crash, if storage allows. |
 | `renderer/src/stores/layout-store.ts` | `useLayoutStore` | Layout preferences that outlive a session but are not app data. |
 
-## Components (304)
+## Components (314)
 
 | File | Export | When to use |
 |---|---|---|
@@ -218,6 +218,14 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/settings/team-editor.tsx` | `TeamPatch` *(type)* | The editable fields of a team. |
 | `renderer/src/components/settings/teams-settings.tsx` | `TeamsSettings` | Team presets: browse the cards, then edit one team at a time. |
 | `renderer/src/components/settings/terminal-settings.tsx` | `TerminalSettings` | Choose the terminal palette and preview it; a failed write is visible. |
+| `renderer/src/components/settings/updates-settings-rows.tsx` | `ValueRow` | Read-only label-and-value row that stacks below 480px. |
+| `renderer/src/components/settings/updates-settings-rows.tsx` | `ErrorNote` | Inline danger alert with a localized primary message and optional technical detail. |
+| `renderer/src/components/settings/updates-settings-rows.tsx` | `StatusRow` | Update status row with mapped text, progress, target version and error detail. |
+| `renderer/src/components/settings/updates-settings-rows.tsx` | `ChannelRow` | Update-channel select row; saves immediately on change. |
+| `renderer/src/components/settings/updates-settings-rows.tsx` | `AutoCheckRow` | Automatic update check switch row. |
+| `renderer/src/components/settings/updates-settings-rows.tsx` | `IntervalRow` | Check-interval input row with a validated string draft. |
+| `renderer/src/components/settings/updates-settings-rows.tsx` | `StatusView` *(type)* | Visible update status text, live announcement and supplemental detail. |
+| `renderer/src/components/settings/updates-settings.tsx` | `UpdatesSettings` | Automatic update preferences and status, opened from Settings. |
 | `renderer/src/components/shell/agent-avatar.tsx` | `AgentAvatar` | Agent identity: a role icon on a background, or the Agent_ mascot by default. |
 | `renderer/src/components/shell/agent-avatar.tsx` | `OPEN_CODE_COLOR` | Neutral colour used for OpenCode agents. |
 | `renderer/src/components/shell/agent-identity.tsx` | `AgentIdentity` | When to use: one agent's avatar and name as a single row, inside a sidebar |
@@ -325,6 +333,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/tools/terminal-workspace-content.tsx` | `TerminalEmpty` | The empty state with its start button. |
 | `renderer/src/components/tools/terminal-workspace-content.tsx` | `TerminalWorkspaceContent` | The alert and the empty state or active pane grid under the strip. |
 | `renderer/src/components/tools/tool-panel.tsx` | `ToolPanel` | Resizable right-hand surface driven by the enabled tool panel modules. |
+| `renderer/src/components/updates/update-progress.tsx` | `UpdateProgress` | Labelled automatic-update download progress track; indeterminate when percent is null. |
+| `renderer/src/components/updates/update-toast.tsx` | `UpdateToast` | Persistent bottom-right automatic-update notification: download progress, |
 | `renderer/src/components/viewer/image-view.tsx` | `ImageView` | An image served from a workspace URL. The overlay and toolbar slots are the |
 | `renderer/src/components/viewer/media-view.tsx` | `VideoView` | A video from a workspace URL, with the same overlay seam as images. |
 | `renderer/src/components/viewer/media-view.tsx` | `AudioView` | An audio file: a quiet card with the native transport. |
@@ -429,7 +439,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (1136)
+## Types (1157)
 
 | File | Export | When to use |
 |---|---|---|
@@ -771,6 +781,10 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/tools/search.ts` | `searchTools` | Rank manifests against a query using only their metadata: exact tags and |
 | `main/tools/search.ts` | `SearchHit` *(type)* | One ranked manifest and the fields that matched. |
 | `main/tools/search.ts` | `SearchOptions` *(type)* | Filters and paging for a discovery query. |
+| `main/updates/service.ts` | `UpdateService` | When to use: automatic update checking, scheduling and the renderer-facing |
+| `main/updates/service.ts` | `UpdateHandlers` *(type)* | Events the Electron updater adapter forwards to the service. |
+| `main/updates/service.ts` | `UpdateBackend` *(type)* | The updater boundary, injected so the service can be tested without Electron. |
+| `main/updates/service.ts` | `UpdateServiceDeps` *(type)* | What the update service needs from the app around it. |
 | `main/workspaces/images.ts` | `resolveImagesFolder` | The folder an agent should save a generated image to. A project's own |
 | `main/workspaces/images.ts` | `imagesRule` | The one bullet that tells an agent where images belong, or nothing. |
 | `main/workspaces/images.ts` | `imagesFolderOf` | Bind the resolver to one settings store and folder layout. |
@@ -1211,6 +1225,9 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/stores/store-utils.ts` | `StoreGet` *(type)* | The state getter a store action module receives. |
 | `renderer/src/stores/toolbox-run-store.ts` | `useToolboxRunStore` | Run state for the Toolbox, owned outside React so a slow run keeps its guard |
 | `renderer/src/stores/toolbox-run-store.ts` | `ToolRunState` *(type)* | One tool's run panel state: the in-flight guard and the latest two results. |
+| `renderer/src/stores/update-store.ts` | `stopUpdateStore` | Drop the state push subscription; used by tests that seed the store. |
+| `renderer/src/stores/update-store.ts` | `useUpdateStore` | Live automatic-update state shared by the bottom-right toast and the Updates settings page. |
+| `renderer/src/stores/update-store.ts` | `UpdateAction` *(type)* | One renderer-initiated update action; shared so toast and settings lock together. |
 | `shared/a2ui-channel.ts` | `a2uiSurfaceFingerprint` | When to use: match a bridge-recorded surface with the inline tool call that |
 | `shared/a2ui-channel.ts` | `formatA2uiActionPrompt` | When to use: turn a surface action into the typed prompt the owning session |
 | `shared/a2ui-channel.ts` | `A2UI_MAX_ACTION_CHARS` | Largest serialized action payload a surface may submit. |
@@ -1565,12 +1582,26 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/types.ts` | `ChatTurn` *(type)* | One user, assistant or compaction turn in a session. |
 | `shared/types.ts` | `FileEntry` *(type)* | One entry in the workspace file pane. |
 | `shared/types.ts` | `Bootstrap` *(type)* | The initial payload the renderer needs to start. |
+| `shared/update.ts` | `resolveUpdateSettings` | Fill missing or invalid stored update settings from the defaults. |
+| `shared/update.ts` | `applyUpdateSettingsPatch` | Merge a partial change onto current settings and validate the result. |
+| `shared/update.ts` | `clampUpdatePercent` | Clamp a download percentage to a rounded 0-100 value, or null when it is unavailable. |
+| `shared/update.ts` | `MIN_UPDATE_INTERVAL_MINUTES` | Smallest update-check interval allowed in settings. |
+| `shared/update.ts` | `MAX_UPDATE_INTERVAL_MINUTES` | Largest update-check interval allowed in settings. |
+| `shared/update.ts` | `DEFAULT_UPDATE_SETTINGS` | Default check cadence, channel and switch: on, every 30 minutes, stable. |
+| `shared/update.ts` | `updateSettingsSchema` | Validate persisted and complete update settings. |
+| `shared/update.ts` | `updateSettingsPatchSchema` | Validate a partial settings change from the renderer. |
+| `shared/update.ts` | `UpdateChannel` *(type)* | Stable releases or opt-in beta releases. |
+| `shared/update.ts` | `UpdatePreferenceField` *(type)* | One persisted automatic-update preference, used to track in-flight saves. |
+| `shared/update.ts` | `UpdateSettings` *(type)* | Persisted automatic-update preferences. |
+| `shared/update.ts` | `UpdateSettingsPatch` *(type)* | Inferred partial input for changing automatic-update settings. |
+| `shared/update.ts` | `UpdateStatus` *(type)* | What the update service is doing right now. |
+| `shared/update.ts` | `UpdateState` *(type)* | Snapshot pushed to the renderer for the toast and settings page. |
 | `shared/workspace.ts` | `WorkspaceInfo` *(type)* | Where new workspaces are created, resolved for Settings and New session. |
 | `shared/workspace.ts` | `FileReadResult` *(type)* | One workspace file's contents as the viewer receives them. |
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (421)
+## Modules (426)
 
 | File | Export | When to use |
 |---|---|---|
@@ -1629,6 +1660,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/ipc/handlers/teams.ts` | `registerTeamHandlers` | Register team list, create, update, and delete handlers. |
 | `main/ipc/handlers/terminal.ts` | `registerTerminalHandlers` | Register the PTY surface behind the terminal panel. |
 | `main/ipc/handlers/tools.ts` | `registerToolHandlers` | Register Toolbox listing, detail, search, check, create, edit, archive/restore, run and proposals. |
+| `main/ipc/handlers/updates.ts` | `registerUpdateHandlers` | Register update state reads and the restart/dismiss/check actions. |
 | `main/ipc/handlers/workspace.ts` | `registerWorkspaceHandlers` | Register read-only workspace access plus the workspace-folder picker. |
 | `main/ipc/require-bot.ts` | `requireBot` | Resolve a bot by id, throwing when the id is unknown. |
 | `main/ipc/router.ts` | `registerIpc` | Register every IPC handler group against the main-process services. |
@@ -1721,6 +1753,9 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/tools/taxonomy.ts` | `searchTerms` | Split free text into comparable search terms: lowercase, split camelCase and |
 | `main/tools/taxonomy.ts` | `SEED_CATEGORIES` | When to use: shared tool categories and category validation for tool discovery. |
 | `main/tools/taxonomy.ts` | `isKnownCategory` | When to use: shared tool categories and category validation for tool discovery. |
+| `main/updates/backend.ts` | `createElectronUpdateBackend` | When to use: the Electron update backend wired into UpdateService. Downloads |
+| `main/updates/scheduler.ts` | `UpdateScheduler` | When to use: the single interval timer behind automatic update checks. A new |
+| `main/updates/snapshot.ts` | `UpdateSnapshot` | When to use: the in-memory update snapshot owned by UpdateService. Keeps the |
 | `main/workspace-protocol.ts` | `registerWorkspaceScheme` | Register the scheme before the app is ready so streams and fetch work. |
 | `main/workspace-protocol.ts` | `registerWorkspaceProtocol` | Wire `agent-file://<bot\|chat>/<id>/<path>` to the matching workspace. |
 | `main/workspaces/git.ts` | `initializeWorkspaceRepo` | Make a new workspace a Git worktree so OpenCode can snapshot and undo files. |
@@ -1889,6 +1924,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/tools/use-terminal-commands.ts` | `useTabLifecycle` | Closing, renaming and colouring existing tabs and groups. |
 | `renderer/src/components/tools/use-terminal-commands.ts` | `useGroupMoves` | Moving tabs between groups and reordering the strip. |
 | `renderer/src/components/tools/use-terminal-path.ts` | `useTerminalPath` | Whether one terminal's bar shows its working directory, toggled per terminal. |
+| `renderer/src/components/updates/index.ts` | `UpdateToast` | When to use: show automatic-update download progress and a restart action outside Settings. |
 | `renderer/src/components/viewer/index.ts` | `ImageView` | When to use: show a workspace image with overlay and toolbar slots for annotation tools. |
 | `renderer/src/components/viewer/index.ts` | `AudioView` | When to use: play a workspace video or audio file with optional overlay content. |
 | `renderer/src/components/viewer/index.ts` | `VideoView` | When to use: play a workspace video or audio file with optional overlay content. |

@@ -17,6 +17,11 @@ import { setPresetTeamModeSchema } from '../../../shared/preset-settings'
 import { setA2uiChooserSchema, setA2uiChooserThresholdSchema } from '../../../shared/a2ui-settings'
 import { screenSettingsPatchSchema } from '../../../shared/screen-settings'
 import {
+  DEFAULT_UPDATE_SETTINGS,
+  applyUpdateSettingsPatch,
+  updateSettingsPatchSchema
+} from '../../../shared/update'
+import {
   setAgentDefaultsSchema,
   setAvatarPackSchema,
   setDefaultAvatarBackgroundSchema,
@@ -162,4 +167,15 @@ export function registerSettingsHandlers(services: Services): void {
   registerA2uiHandlers(services)
   registerScreenHandlers(services)
   registerMcpHandlers(services)
+  ipcMain.handle('settings:setUpdates', async (_event, input: unknown) => {
+    const parsed = updateSettingsPatchSchema.parse(input)
+    const current = (await services.settings.read()).updates ?? DEFAULT_UPDATE_SETTINGS
+    const next = applyUpdateSettingsPatch(current, parsed)
+    if (next.channel !== current.channel && !services.updates.canChangeChannel()) {
+      throw new Error(
+        'Wait for the current update check or download to finish before changing channels.'
+      )
+    }
+    return services.settings.setPreference({ updates: next })
+  })
 }

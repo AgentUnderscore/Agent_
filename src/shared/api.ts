@@ -43,6 +43,7 @@ import type { PresetInstallMode } from './preset-settings'
 import type { Settings, SetAgentDefaultsInput, TerminalPalette } from './settings'
 import type { A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
+import type { UpdateSettingsPatch, UpdateState } from './update'
 import type { CreateTeamInput, UpdateTeamInput } from './team-contracts'
 import type { Team } from './team-types'
 import type {
@@ -128,6 +129,18 @@ export interface DesktopApi {
   setScreen(input: ScreenSettingsPatch): Promise<Settings>
   /** Deterministic checks available to toggle in screening settings. */
   listScreenChecks(): Promise<ScreenCheckInfo[]>
+  /** Change automatic update preferences. */
+  setUpdates(input: UpdateSettingsPatch): Promise<Settings>
+  /** Current automatic-update state for the toast and settings page. */
+  getUpdateState(): Promise<UpdateState>
+  /** Check for updates now. */
+  checkForUpdates(): Promise<UpdateState>
+  /** Quit and install a downloaded update. */
+  installUpdate(): Promise<void>
+  /** Hide the update toast for the current version this session. */
+  dismissUpdate(): Promise<UpdateState>
+  /** Pushes whenever the update state changes; returns an unsubscribe callback. */
+  onUpdateState(listener: (state: UpdateState) => void): () => void
   setMcpServerEnabled(input: { name: string; enabled: boolean }): Promise<Settings>
   /** Servers installed in OpenCode's own config, with the app's disable choice. */
   discoverMcpServers(): Promise<McpOpenCodeServer[]>

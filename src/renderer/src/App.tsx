@@ -7,8 +7,10 @@ import { SettingsPane } from '@/components/settings'
 import { ToolboxManager } from '@/components/toolbox'
 import { AppSidebar, ChatWorkspace, SidebarColumnHandle, SidebarNav } from '@/components/shell'
 import { NewSessionDialog } from '@/components/shell/new-session-dialog'
+import { UpdateToast } from '@/components/updates'
 import { useAppStore } from '@/stores/app-store'
 import { useLayoutStore } from '@/stores/layout-store'
+import { useUpdateStore } from '@/stores/update-store'
 import { DEFAULT_BROWSER_SESSION } from '../../shared/browser'
 
 /** Collapse the view sidebar while Settings is open and restore it on close. */
@@ -29,6 +31,17 @@ function useSettingsSidebar(
     }
     wasSettingsOpen.current = settingsOpen
   }, [settingsOpen, sidebarOpen, setSidebarOpen])
+}
+
+/** Load automatic-update state once for the app lifetime and mount the update toast. */
+function UpdateNotifications(): React.JSX.Element {
+  const requested = useRef(false)
+  useEffect(() => {
+    if (requested.current) return
+    requested.current = true
+    void useUpdateStore.getState().load()
+  }, [])
+  return <UpdateToast />
 }
 
 /** Reveal the Browser panel and its requesting session when the agent asks for help. */
@@ -85,7 +98,9 @@ export default function App(): React.JSX.Element {
   return (
     <TooltipProvider>
       <div
-        className={`flex h-svh w-full overflow-hidden${columnResizing ? ' column-resizing' : ''}`}
+        id="app-shell"
+        tabIndex={-1}
+        className={`flex h-svh w-full overflow-hidden outline-none${columnResizing ? ' column-resizing' : ''}`}
         data-thinking-size={thinkingTextSize}
         data-tool-size={toolTextSize}
         data-reply-highlight={replyHighlight}
@@ -121,6 +136,7 @@ export default function App(): React.JSX.Element {
         {settingsOpen ? null : <SidebarColumnHandle />}
       </div>
       <NewSessionDialog />
+      <UpdateNotifications />
     </TooltipProvider>
   )
 }

@@ -357,6 +357,47 @@ describe('SettingsService screen', () => {
   })
 })
 
+describe('SettingsService updates', () => {
+  it('defaults automatic stable checks to every 30 minutes', async () => {
+    const service = new SettingsService(await tempFile())
+    expect((await service.read()).updates).toEqual({
+      autoCheck: true,
+      intervalMinutes: 30,
+      channel: 'stable'
+    })
+  })
+
+  it('persists update settings and notifies the updater reschedule hook', async () => {
+    const service = new SettingsService(await tempFile())
+    const changed = vi.fn()
+    service.onUpdatesChanged = changed
+    const next = { autoCheck: false, intervalMinutes: 60, channel: 'prerelease' as const }
+
+    const saved = await service.setPreference({ updates: next })
+
+    expect(saved.updates).toEqual(next)
+    expect((await service.read()).updates).toEqual(next)
+    expect(changed).toHaveBeenCalledWith(next)
+  })
+
+  it('falls back only the updates block when stored update settings are invalid', async () => {
+    const file = await tempFile()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        modules: {},
+        terminalPalette: 'vivid',
+        updates: { autoCheck: false, intervalMinutes: 1, channel: 'nightly' }
+      }),
+      'utf8'
+    )
+    const read = await new SettingsService(file).read()
+    expect(read.terminalPalette).toBe('vivid')
+    expect(read.updates).toEqual({ autoCheck: true, intervalMinutes: 30, channel: 'stable' })
+  })
+})
+
 describe('SettingsService images folder', () => {
   it('sets a trimmed folder and clears it again', async () => {
     const service = new SettingsService(await tempFile())

@@ -55,6 +55,9 @@ import type { A2uiService } from './a2ui/service'
 import type { BrowserBridge } from './browser/bridge'
 import type { BrowserService } from './browser/service'
 import { createMcpBridges } from './bridges'
+import { createElectronUpdateBackend } from './updates/backend'
+import { UpdateService } from './updates/service'
+import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
@@ -107,6 +110,8 @@ export interface Services {
   browserBridge: BrowserBridge
   /** The universal typed decision model client any main-process feature can call. */
   decisions: DecisionService
+  /** Automatic update checks, state pushes and restart/dismiss actions. */
+  updates: UpdateService
   /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
   screen: ScreenService
   workspaceFor(bot: Bot): WorkspaceProvider
@@ -363,12 +368,34 @@ function startBroker(broker: McpBrokerService, config: McpMaterializer): void {
     .catch((error) => console.error('[mcp] broker failed to start', error))
 }
 
+/** Route broker proxy names and reconcile configs once the broker is listening. */
+function wireBroker(broker: McpBrokerService, config: McpMaterializer): void {
+  // Configs must point at the port the broker actually bound, so reconcile runs
+  // once it is listening; before that, `urlFor` answers null and a server would
+  // be written with its upstream instead of the proxy.
+  config.useBroker((name) => broker.routeFor(name))
+  startBroker(broker, config)
+}
+
+/** Create automatic updates and keep them configured from saved settings. */
+function createUpdates(settings: SettingsService): UpdateService {
+  const updates = new UpdateService({
+    currentVersion: app.getVersion(),
+    supported: app.isPackaged,
+    readSettings: async () => (await settings.read()).updates ?? DEFAULT_UPDATE_SETTINGS,
+    backend: createElectronUpdateBackend()
+  })
+  settings.onUpdatesChanged = (next) => updates.configure(next)
+  return updates
+}
+
 /** Construct the main-process services once at app startup. */
 export function createServices(): Services {
   const root = join(app.getPath('userData'), 'bots')
   const core = createCore(root)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
   const { credentials, adapterPort, broker, decisions } = createMcpWiring(settings)
+  const updates = createUpdates(settings)
   const toolbox = new ToolboxService(
     join(app.getPath('userData'), 'tools'),
     join(app.getPath('userData'), 'tools.db')
@@ -392,7 +419,17 @@ export function createServices(): Services {
     join(app.getPath('userData'), 'a2ui.json')
   )
   const port = bridges.port
-  const chatRunner = createChatRunner({ registry, chats, roles, settings, port, locations, projects, teams, images })
+  const chatRunner = createChatRunner({
+    registry,
+    chats,
+    roles,
+    settings,
+    port,
+    locations,
+    projects,
+    teams,
+    images
+  })
   const supervisor = new OpenCodeSupervisor(port)
   const terminal = createTerminal({
     registry,
@@ -412,17 +449,14 @@ export function createServices(): Services {
     images
   })
   review.bind(scheduling.scheduler)
-  // Configs must point at the port the broker actually bound, so reconcile runs
-  // once it is listening; before that, `urlFor` answers null and a server would
-  // be written with its upstream instead of the proxy.
-  core.mcpConfig.useBroker((name) => broker.routeFor(name))
-  startBroker(broker, core.mcpConfig)
+  wireBroker(broker, core.mcpConfig)
   return {
     ...core,
     ...createSessionForks(port),
     credentials,
     broker,
     decisions,
+    updates,
     chatRunner,
     ...bridges,
     supervisor,

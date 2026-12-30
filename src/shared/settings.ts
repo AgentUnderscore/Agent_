@@ -13,6 +13,7 @@ import type { McpServerConfig } from './mcp'
 import { presetInstallModeSchema, type PresetInstallMode } from './preset-settings'
 import { a2uiChooserThresholdSchema, type A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenSettings } from './screen-settings'
+import type { UpdateSettings } from './update'
 
 /** The terminal ANSI palette: the muted default or the vivid alternative. */
 export type TerminalPalette = 'pastel' | 'vivid'
@@ -60,6 +61,8 @@ export interface Settings {
   presetTeamMode?: Record<string, PresetInstallMode>
   /** Shipped presets installed at least once, so a deleted team is not recreated at boot. */
   installedPresets?: string[]
+  /** Automatic update checks: enabled switch and cadence in minutes. */
+  updates?: UpdateSettings
 }
 
 /** Validate persisted user settings read from disk. */
@@ -92,7 +95,10 @@ export const settingsSchema = z.object({
   mcpServers: z.array(mcpServerConfigSchema).optional(),
   mcpDisabled: z.array(z.string().min(1)).optional(),
   presetTeamMode: z.record(z.string(), presetInstallModeSchema).optional(),
-  installedPresets: z.array(z.string().min(1)).optional()
+  installedPresets: z.array(z.string().min(1)).optional(),
+  // Validated separately so one bad updates field falls back without dropping
+  // every unrelated preference.
+  updates: z.unknown().optional()
 })
 
 /** Validate a module enablement change. */

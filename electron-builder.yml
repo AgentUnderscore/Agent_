@@ -19,6 +19,9 @@ nsis:
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
+  target:
+    - dmg
+    - zip
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
@@ -39,5 +42,10 @@ appImage:
   artifactName: AgentUnderscore-${version}.${ext}
 npmRebuild: false
 publish:
-  provider: generic
-  url: https://example.com/auto-updates
+  provider: github
+  owner: AgentUnderscore
+  repo: Agent_
+  # Stable releases publish latest*.yml; the release workflow overrides this to
+  # beta for X.Y.Z-beta.N tags (see docs/RELEASING.md).
+  channel: latest
+  releaseType: release

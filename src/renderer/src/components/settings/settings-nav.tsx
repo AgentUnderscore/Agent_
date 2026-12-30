@@ -1,7 +1,7 @@
 import { ChevronDownIcon } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from 'cn'
-import { label } from '../../../../shared/labels'
+import { label, type LabelKey } from '../../../../shared/labels'
 import type { SettingsTab } from '@/stores/app-state'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { AgentSection } from './agent-settings'
@@ -45,6 +45,36 @@ function NavItem({
   )
 }
 
+const TOP_LEVEL: ReadonlyArray<{ tab: SettingsTab; labelKey: LabelKey }> = [
+  { tab: 'general', labelKey: 'settings.tabs.general' },
+  { tab: 'updates', labelKey: 'settings.tabs.updates' },
+  { tab: 'appearance', labelKey: 'settings.tabs.appearance' },
+  { tab: 'toolbox', labelKey: 'settings.tabs.toolbox' },
+  { tab: 'mcp', labelKey: 'settings.tabs.mcp' },
+  { tab: 'a2ui', labelKey: 'settings.tabs.a2ui' },
+  { tab: 'screen', labelKey: 'settings.tabs.screening' }
+]
+
+function SimpleNavItem({
+  tab,
+  current,
+  labelKey,
+  onSelect
+}: {
+  tab: SettingsTab
+  current: SettingsTab
+  labelKey: LabelKey
+  onSelect: (tab: SettingsTab) => void
+}): React.JSX.Element {
+  return (
+    <li>
+      <NavItem active={current === tab} onClick={() => onSelect(tab)}>
+        {label(labelKey)}
+      </NavItem>
+    </li>
+  )
+}
+
 /** Settings rail: top-level pages with the agent sections in an accordion. */
 export function SettingsNav({
   tab,
@@ -64,39 +94,18 @@ export function SettingsNav({
   return (
     <nav
       aria-label={label('settings.title')}
-      className="w-52 shrink-0 border-r border-border/60 p-3"
+      className="min-h-0 w-52 shrink-0 overflow-y-auto border-r border-border/60 p-3"
     >
       <ul className="flex flex-col gap-1">
-        <li>
-          <NavItem active={tab === 'general'} onClick={() => onSelect('general')}>
-            {label('settings.tabs.general')}
-          </NavItem>
-        </li>
-        <li>
-          <NavItem active={tab === 'appearance'} onClick={() => onSelect('appearance')}>
-            {label('settings.tabs.appearance')}
-          </NavItem>
-        </li>
-        <li>
-          <NavItem active={tab === 'toolbox'} onClick={() => onSelect('toolbox')}>
-            {label('settings.tabs.toolbox')}
-          </NavItem>
-        </li>
-        <li>
-          <NavItem active={tab === 'mcp'} onClick={() => onSelect('mcp')}>
-            {label('settings.tabs.mcp')}
-          </NavItem>
-        </li>
-        <li>
-          <NavItem active={tab === 'a2ui'} onClick={() => onSelect('a2ui')}>
-            {label('settings.tabs.a2ui')}
-          </NavItem>
-        </li>
-        <li>
-          <NavItem active={tab === 'screen'} onClick={() => onSelect('screen')}>
-            {label('settings.tabs.screening')}
-          </NavItem>
-        </li>
+        {TOP_LEVEL.map((item) => (
+          <SimpleNavItem
+            key={item.tab}
+            tab={item.tab}
+            current={tab}
+            labelKey={item.labelKey}
+            onSelect={onSelect}
+          />
+        ))}
         <li>
           <Collapsible open={agentsOpen} onOpenChange={changeAgentsOpen}>
             <CollapsibleTrigger className={navClass(agentsActive)}>
@@ -121,11 +130,12 @@ export function SettingsNav({
             </CollapsibleContent>
           </Collapsible>
         </li>
-        <li>
-          <NavItem active={tab === 'modules'} onClick={() => onSelect('modules')}>
-            {label('settings.tabs.modules')}
-          </NavItem>
-        </li>
+        <SimpleNavItem
+          tab="modules"
+          current={tab}
+          labelKey="settings.tabs.modules"
+          onSelect={onSelect}
+        />
       </ul>
     </nav>
   )

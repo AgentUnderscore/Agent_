@@ -145,6 +145,14 @@ async function refreshWorkspaceGuidance(services: Services): Promise<void> {
   )
 }
 
+/** Push update-state changes to the renderer toast and settings page. */
+function installUpdateAlerts(services: Services): void {
+  services.updates.onState((state) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    mainWindow.webContents.send('updates:stateChanged', state)
+  })
+}
+
 /** Route browser state to the renderer and alert the desktop for human requests. */
 function installBrowserHumanAlerts(services: Services): void {
   const pendingHumans = new Map<string, string>()
@@ -191,6 +199,7 @@ app.whenReady().then(() => {
   })
 
   services.a2ui.setNotifier(broadcast)
+  installUpdateAlerts(services)
   installBrowserHumanAlerts(services)
   services.supervisor.onEvent((event) => services.a2ui.observe(event))
   services.supervisor.onEvent(broadcast)
@@ -224,6 +233,7 @@ app.whenReady().then(() => {
   registerIpc(services)
   registerWorkspaceProtocol(services)
   createWindow()
+  void services.updates.start()
 
   // A second launch decided the folder was taken and exited; bring this window
   // forward so the click that started it does something visible.
@@ -255,6 +265,7 @@ app.on('before-quit', () => {
   services.scheduler.ticker.stop()
   services.terminal.tabs.disposeAll()
   services.browser.destroy()
+  services.updates.stop()
   void services.toolboxBridge.close()
   void services.scheduleBridge.close()
   void services.mcpBridge.close()

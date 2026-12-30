@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DesktopApi } from '../shared/api'
 import type { BrowserHumanRequestEvent, BrowserStateUpdate } from '../shared/browser'
+import type { UpdateState } from '../shared/update'
 import type { AppEvent } from '../shared/events'
 import type {
   TerminalAttachInput,
@@ -34,6 +35,18 @@ const api: DesktopApi = {
   setA2uiChooserThreshold: (input) => ipcRenderer.invoke('settings:setA2uiChooserThreshold', input),
   setScreen: (input) => ipcRenderer.invoke('settings:setScreen', input),
   listScreenChecks: () => ipcRenderer.invoke('screen:catalog'),
+  setUpdates: (input) => ipcRenderer.invoke('settings:setUpdates', input),
+  getUpdateState: () => ipcRenderer.invoke('updates:getState'),
+  checkForUpdates: () => ipcRenderer.invoke('updates:check'),
+  installUpdate: () => ipcRenderer.invoke('updates:install'),
+  dismissUpdate: () => ipcRenderer.invoke('updates:dismiss'),
+  onUpdateState: (listener) => {
+    const handler = (_event: unknown, state: UpdateState): void => listener(state)
+    ipcRenderer.on('updates:stateChanged', handler)
+    return () => {
+      ipcRenderer.removeListener('updates:stateChanged', handler)
+    }
+  },
   setMcpServerEnabled: (input) => ipcRenderer.invoke('settings:setMcpEnabled', input),
   discoverMcpServers: () => ipcRenderer.invoke('mcp:discover'),
   authorizeMcpBroker: (input) => ipcRenderer.invoke('mcp:brokerAuthorize', input),

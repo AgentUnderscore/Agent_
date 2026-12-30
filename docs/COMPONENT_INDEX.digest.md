@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-652 modules, 1960 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+664 modules, 1996 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -79,6 +79,7 @@
 | `main/ipc/handlers/teams.ts` | 1: registerTeamHandlers |
 | `main/ipc/handlers/terminal.ts` | 1: registerTerminalHandlers |
 | `main/ipc/handlers/tools.ts` | 1: registerToolHandlers |
+| `main/ipc/handlers/updates.ts` | 1: registerUpdateHandlers |
 | `main/ipc/handlers/workspace.ts` | 1: registerWorkspaceHandlers |
 | `main/ipc/require-bot.ts` | 1: requireBot |
 | `main/ipc/router.ts` | 1: registerIpc |
@@ -125,10 +126,9 @@
 | `main/opencode/normalize/session.ts` | 5: toSessionSummary, toModelOption, toAgentOption, toApprovalPart, toChatTurns |
 | `main/opencode/normalize/tokens.ts` | 2: toTokenCounts, toModelRef |
 | `main/opencode/normalize/types.ts` | 9: RawEvent, RawSessionInfo, RawToolState, RawAssistantContent, RawTokenUsage, RawUserMessage, RawAssistantMessage, RawCompactionMessage, … (9) |
-| `main/opencode/port.ts` | 5: CompactionState, ClientMcpHandle, CreateSessionRequest, SessionInfo, OpenCodePort |
 
-… and 528 more module(s) — grep the full index.
+… and 540 more module(s) — grep the full index.
 
 > Capped at 120 modules so it can be loaded into every session; the full index is the source of truth.
 
-> 33 user-facing surface(s) (+41 primitive(s)) are catalogued in [SURFACES.md](SURFACES.md) — one surface per capability; find one before adding one (`check-surfaces.mjs --find "<job>"`).
+> 33 user-facing surface(s) (+42 primitive(s)) are catalogued in [SURFACES.md](SURFACES.md) — one surface per capability; find one before adding one (`check-surfaces.mjs --find "<job>"`).

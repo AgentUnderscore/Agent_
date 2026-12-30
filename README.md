@@ -185,14 +185,19 @@ matters when one fails — a kit gate is upgraded, not patched here.
 
 ### App
 
-| Script           | Purpose                                 |
-| ---------------- | --------------------------------------- |
-| `pnpm dev`       | Electron + Vite dev with HMR            |
-| `pnpm build`     | Typecheck + production build            |
-| `pnpm build:win` | Windows installer                       |
-| `pnpm test`      | Vitest, after the IPC and surface gates |
-| `pnpm typecheck` | Main and renderer types                 |
-| `pnpm lint`      | ESLint                                  |
+| Script               | Purpose                                        |
+| -------------------- | ---------------------------------------------- |
+| `pnpm dev`           | Electron + Vite dev with HMR                   |
+| `pnpm build`         | Typecheck + production build                   |
+| `pnpm build:win`     | Windows installer                              |
+| `pnpm test`          | Vitest, after the IPC and surface gates        |
+| `pnpm test:coverage` | Vitest with the coverage ratchet               |
+| `pnpm verify`        | Typecheck, lint and every gate including tests |
+| `pnpm typecheck`     | Main and renderer types                        |
+| `pnpm lint`          | ESLint                                         |
+
+Installer builds and automatic updates (GitHub Releases, stable and pre-release
+channels) are documented in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Gates from the anti-slop kit
 

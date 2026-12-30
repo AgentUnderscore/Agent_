@@ -1,12 +1,11 @@
 import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../../../shared/a2ui-settings'
 import { resolveScreenSettings } from '../../../shared/screen-settings'
+import { DEFAULT_UPDATE_SETTINGS, type UpdatePreferenceField } from '../../../shared/update'
 import type { AppState } from './app-state'
-import { messageOf } from './store-utils'
-
-type SetState = (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void
+import { messageOf, type StoreGet, type StoreSet } from './store-utils'
 
 /** Load the deterministic check catalog independently so a failure never drops other settings. */
-async function loadScreenChecksInto(set: SetState): Promise<void> {
+async function loadScreenChecksInto(set: StoreSet): Promise<void> {
   try {
     const screenChecks = await window.api.listScreenChecks()
     set({ screenChecks, screenChecksLoaded: true, screenChecksError: null })
@@ -17,7 +16,8 @@ async function loadScreenChecksInto(set: SetState): Promise<void> {
 
 /** Settings reads and writes shared by the app store. */
 export function createSettingsActions(
-  set: SetState
+  set: StoreSet,
+  get: StoreGet
 ): Pick<
   AppState,
   | 'loadSettings'
@@ -28,6 +28,7 @@ export function createSettingsActions(
   | 'setReplyTextSize'
   | 'setReplyHighlight'
   | 'setKeepRunningInTray'
+  | 'setUpdates'
   | 'setToolboxShortcut'
   | 'setA2uiChooser'
   | 'setA2uiChooserThreshold'
@@ -60,10 +61,12 @@ export function createSettingsActions(
           toolTextSize: settings.toolTextSize ?? 'small',
           replyHighlight: settings.replyHighlight ?? 'grey',
           keepRunningInTray: settings.keepRunningInTray ?? false,
+          autoUpdateCheck: (settings.updates ?? DEFAULT_UPDATE_SETTINGS).autoCheck,
+          updateCheckMinutes: (settings.updates ?? DEFAULT_UPDATE_SETTINGS).intervalMinutes,
+          updateChannel: (settings.updates ?? DEFAULT_UPDATE_SETTINGS).channel,
           toolboxShortcut: settings.toolboxShortcut ?? false,
           a2uiChooser: settings.a2uiChooser ?? true,
-          a2uiChooserThreshold:
-            settings.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
+          a2uiChooserThreshold: settings.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
           screenLoaded: true,
           screen: resolveScreenSettings(settings.screen),
           mcpServers: settings.mcpServers,
@@ -139,6 +142,29 @@ export function createSettingsActions(
         set({ keepRunningInTray: settings.keepRunningInTray ?? false })
       } catch (error) {
         set({ error: messageOf(error) })
+      }
+    },
+
+    async setUpdates(field: UpdatePreferenceField, patch) {
+      if (get().updatePreferencePending !== null) return false
+      set({ updatePreferencePending: field, updatePreferenceError: null })
+      try {
+        const settings = await window.api.setUpdates(patch)
+        const updates = settings.updates ?? DEFAULT_UPDATE_SETTINGS
+        set({
+          autoUpdateCheck: updates.autoCheck,
+          updateCheckMinutes: updates.intervalMinutes,
+          updateChannel: updates.channel,
+          updatePreferencePending: null
+        })
+        return true
+      } catch (error) {
+        set({
+          error: messageOf(error),
+          updatePreferencePending: null,
+          updatePreferenceError: field
+        })
+        return false
       }
     },
 
