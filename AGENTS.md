@@ -29,6 +29,21 @@ identical and the conversation is sent again for it. The pre-commit hook already
 runs modularity, docs, surfaces, imports, reuse-scope and duplicates on staged
 files, so a manual run exists only to catch problems before you write the commit.
 
+## Releases
+
+Never push a release tag while a code review is pending or has unresolved
+must-fix findings:
+
+1. Run `pnpm run verify` on a settled tree.
+2. Run `node scripts/anti-slop/review-scope.mjs --base <base>` over the release
+   change set; when it says `[review] needed`, launch `code-reviewer` and wait
+   for its verdict.
+3. Apply every MUST FIX finding (and resolve or explicitly report CONSIDER
+   findings), commit, and re-run `pnpm run verify`.
+4. Only then create and push the release tag. Never tag first and review the
+   release afterwards; a published tag triggers the release workflow
+   immediately.
+
 ## Tests
 
 Read `docs/TESTING.md` before changing behaviour. The short version:

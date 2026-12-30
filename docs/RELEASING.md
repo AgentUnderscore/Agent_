@@ -38,28 +38,40 @@ default update channel:
 
 On first stable launch, if `agent-underscore` is missing and the legacy
 `bot-factory` folder exists, the legacy folder is moved to `agent-underscore` so
-existing bots, chats, teams, settings and sessions load unchanged. The stable
-default workspace folder stays `Documents/Agent_`; dev and beta use their own
-default workspace folders (`Documents/Agent_ DEV` and `Documents/Agent_ BETA`). A
-beta installer is built as `Agent_ Beta` with its own app ID and executable name,
-so it can be installed beside a stable install instead of replacing it. Closing
-one channel's window or quitting it does not affect the other channels.
+existing bots, chats, teams, settings and sessions load unchanged. Close any
+running legacy `bot-factory` build before that first launch so the move/copy sees
+complete data. If migration fails, that launch falls back to `bot-factory` and
+retries on the next start; an empty `agent-underscore` folder left by a failed
+start is retried rather than treated as migrated. The stable default workspace folder stays `Documents/Agent_`;
+dev and beta use their own default workspace folders (`Documents/Agent_ DEV` and
+`Documents/Agent_ BETA`). A beta installer is built as `Agent_ Beta` with its
+own app ID, package name (`agent-underscore-beta`) and executable names, so it
+can be installed beside a stable install instead of replacing it. Each channel
+also uses its own MCP broker proxy port (stable 19879, dev 19880, beta 19881).
+Closing one channel's window or quitting it does not affect the other channels.
 
 ## Publishing a release
 
+0. **Review first.** Run `pnpm run verify` on a settled tree, run
+   `node scripts/anti-slop/review-scope.mjs --base <base>` over the release
+   change set, wait for the `code-reviewer` verdict if review is required, and
+   apply/resolve every MUST FIX finding before tagging. Never tag while a review
+   is pending; pushing the tag publishes immediately.
 1. Bump `version` in `package.json` and commit it.
 2. Tag and push: `git tag v0.2.0-beta.1 && git push origin v0.2.0-beta.1` (or
    `v0.2.0` for stable).
 3. The `release` workflow in `.github/workflows/release.yml`:
    - validates the tag against `package.json` (`scripts/checks/release-meta.mjs`);
    - runs `pnpm run verify` and the component-index check;
-   - pre-creates the GitHub Release (or prerelease) before any upload, so
-     electron-builder's parallel asset uploads reuse one release instead of
-     racing to create duplicates;
+   - pre-creates a **draft** GitHub Release (or prerelease) before any upload,
+     so electron-builder's parallel asset uploads reuse one release instead of
+     racing to create duplicates, and clients never see a partial release;
    - builds the Windows NSIS installer, Linux AppImage + deb and macOS dmg +
-     zip on their native runners (one at a time), using the beta app ID and
-     `Agent_ Beta` product name when the version is a beta;
-   - publishes the artifacts and update metadata to the GitHub Release.
+     zip on their native runners (one at a time), using the beta app ID,
+     `Agent_ Beta` product name, `agent-underscore-beta` package name and
+     executable names when the version is a beta so it installs beside stable;
+   - publishes the draft Release only after all platform builds succeed, with
+     the artifacts and update metadata attached.
 
 Running the workflow manually (`workflow_dispatch`) builds the same three
 platform artifacts and uploads them to the workflow run without creating a

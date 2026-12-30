@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 677 files, 2035 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 677 files, 2037 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -445,7 +445,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (1182)
+## Types (1186)
 
 | File | Export | When to use |
 |---|---|---|
@@ -529,6 +529,9 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/browser/wiring.ts` | `createBrowserWiring` | When to use: constructing the embedded browser, the screen service and the |
 | `main/browser/wiring.ts` | `withBrowserSessionTeardown` | When to use: wrapping the OpenCode port so every session-removal path |
 | `main/browser/wiring.ts` | `BrowserWiring` *(type)* | When to use: the browser service, screen service and browser bridge wired together for main composition. |
+| `main/channel-data.ts` | `migrateLegacyDataFolder` | When to use: stable startup before the single-instance lock. Moves the old |
+| `main/channel-data.ts` | `LEGACY_DATA_FOLDER` | Legacy data folder name used before the Agent_ rename. |
+| `main/channel-data.ts` | `MigrationResult` *(type)* | Outcome of attempting to move the legacy bot-factory data folder. |
 | `main/chats/adopt.ts` | `adoptIntoEmptyProject` | When to use: move a session into a project that has no agent of its own. The |
 | `main/chats/adopt.ts` | `AdoptDeps` *(type)* | What adopting a session needs; passed in so this stays a plain function. |
 | `main/chats/agent-names.ts` | `sessionAgentNames` | Friendly names for one session's workspace agents, keyed by agent id: |
@@ -628,7 +631,6 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/mcp/broker/service.ts` | `ensureTray` | When to use: after a brokered server is authorised, keep the app running in the |
 | `main/mcp/broker/service.ts` | `GOOGLE_PRESET_ID` | The preset whose servers the broker fronts. |
 | `main/mcp/broker/service.ts` | `GOOGLE_CREDENTIAL_ID` | The stored credential holding this preset's client id and, if given, secret. |
-| `main/mcp/broker/service.ts` | `BROKER_PROXY_PORT` | The proxy port written into every workspace config. It must be stable across |
 | `main/mcp/broker/service.ts` | `McpBrokerService` | When to use: run the token broker inside the app, so a Google sign-in happens |
 | `main/mcp/broker/service.ts` | `BrokerStatus` *(type)* | Whether a server is authorised, and when its access token stops working. |
 | `main/mcp/broker/service.ts` | `BrokerServiceDeps` *(type)* | Everything the broker needs, injected so it runs without Electron in a test. |
@@ -1321,6 +1323,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/channel.ts` | `channelDataFolder` | Per-channel data folder under appData. |
 | `shared/channel.ts` | `channelAppId` | AppUserModelId and installer appId, distinct per channel for side-by-side installs. |
 | `shared/channel.ts` | `defaultUpdateChannel` | Default automatic-update channel for a build. |
+| `shared/channel.ts` | `channelBrokerPort` | MCP broker proxy port for one channel; stable keeps the documented port. |
+| `shared/channel.ts` | `BROKER_PROXY_PORT` | Stable MCP broker proxy port; dev and beta use neighboring ports to coexist. |
 | `shared/channel.ts` | `AppChannel` *(type)* | Which build channel this process is running as. |
 | `shared/channel.ts` | `ChannelLabelKey` *(type)* | Label keys for the visible channel badge, or null for stable builds. |
 | `shared/chat-contracts.ts` | `chatParticipantSchema` | One invited participant, shared by chat and project contracts. |
@@ -1632,7 +1636,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (434)
+## Modules (432)
 
 | File | Export | When to use |
 |---|---|---|
@@ -1661,8 +1665,6 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/browser/tiers.ts` | `TIER_PREFIX` | When to use: the description prefix for each Hypagon browser tool tier. |
 | `main/browser/tool-names.ts` | `browserToolPath` | When to use: generated guidance — the Code Mode path for one embedded-browser tool. |
 | `main/browser/tool-names.ts` | `BROWSER_TOOLSET` | When to use: BrowserBridge and generated guidance — the client-MCP server name |
-| `main/channel-data.ts` | `migrateLegacyDataFolder` | When to use: stable startup before the single-instance lock. Moves the old |
-| `main/channel-data.ts` | `LEGACY_DATA_FOLDER` | Legacy data folder name used before the Agent_ rename. |
 | `main/chats/participants.ts` | `resolveParticipants` | Turn a requested roster into participants plus the files each one needs. |
 | `main/chats/project-session.ts` | `projectTeams` | All teams attached to a project, skipping ones that no longer exist. |
 | `main/chats/project-session.ts` | `resolveProjectPool` | Resolve the shared agent pool; legacy projects use their single roster. |

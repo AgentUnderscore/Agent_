@@ -17,7 +17,7 @@ import { OpenCodeSupervisor } from './opencode/supervisor'
 import { ProjectRegistry } from './projects/registry'
 import { RoleRegistry } from './roles/registry'
 import { McpRegistry } from './mcp/registry'
-import { McpBrokerService, BROKER_PROXY_PORT } from './mcp/broker/service'
+import { McpBrokerService } from './mcp/broker/service'
 import { McpMaterializer } from './mcp/materializer'
 import { McpDiscovery } from './mcp/discovery-service'
 import type { McpBridge } from './mcp/bridge'
@@ -64,7 +64,7 @@ import {
 } from './harness/opencode-probe'
 import { HarnessService } from './harness/service'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
-import { defaultUpdateChannel, type AppChannel } from '../shared/channel'
+import { channelBrokerPort, defaultUpdateChannel, type AppChannel } from '../shared/channel'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
@@ -278,7 +278,10 @@ function proposalTools(toolbox: ToolboxService): ProposalTools {
  * it, and the broker. They are built together because each later one needs the
  * secret path the first provides.
  */
-function createMcpWiring(settings: SettingsService): {
+function createMcpWiring(
+  settings: SettingsService,
+  channel: AppChannel
+): {
   credentials: CredentialStore
   adapterPort: OpenCodePort
   broker: McpBrokerService
@@ -301,7 +304,7 @@ function createMcpWiring(settings: SettingsService): {
     refreshFile: join(app.getPath('userData'), 'mcp-refresh.json'),
     keyFile: join(app.getPath('userData'), 'mcp-proxy-key'),
     open: async (url) => shell.openExternal(url),
-    port: BROKER_PROXY_PORT
+    port: channelBrokerPort(channel)
   })
   return { credentials, adapterPort, broker, decisions }
 }
@@ -369,7 +372,7 @@ export function createServices(channel: AppChannel): Services {
   const root = join(app.getPath('userData'), 'bots')
   const core = createCore(root, channel)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
-  const { credentials, adapterPort, broker, decisions } = createMcpWiring(settings)
+  const { credentials, adapterPort, broker, decisions } = createMcpWiring(settings, channel)
   const updates = createUpdates(settings, channel)
   const toolbox = createToolbox()
   const schedulesFile = join(app.getPath('userData'), 'schedules.json')

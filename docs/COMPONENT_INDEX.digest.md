@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-677 modules, 2035 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+677 modules, 2037 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -37,7 +37,7 @@
 | `main/browser/tool-names.ts` | 2: browserToolPath, BROWSER_TOOLSET |
 | `main/browser/tool-results.ts` | 8: trimText, observePayload, findPayload, markRows, marksText, snapshotPayload, evalPayload, BrowserMarkRow |
 | `main/browser/wiring.ts` | 3: createBrowserWiring, withBrowserSessionTeardown, BrowserWiring |
-| `main/channel-data.ts` | 2: migrateLegacyDataFolder, LEGACY_DATA_FOLDER |
+| `main/channel-data.ts` | 3: migrateLegacyDataFolder, LEGACY_DATA_FOLDER, MigrationResult |
 | `main/chats/adopt.ts` | 2: adoptIntoEmptyProject, AdoptDeps |
 | `main/chats/agent-names.ts` | 3: sessionAgentNames, applyAgentNames, AgentNameSources |
 | `main/chats/convert.ts` | 2: convertSession, ConvertDeps |
@@ -95,7 +95,7 @@
 | `main/mcp/broker/proxy-key.ts` | 1: loadProxyKey |
 | `main/mcp/broker/proxy.ts` | 4: PROXY_KEY_HEADER, BrokerProxy, ProxyRoute, ProxyDeps |
 | `main/mcp/broker/refresh-store.ts` | 2: RefreshTokenStore, RefreshCipher |
-| `main/mcp/broker/service.ts` | 9: brokerRoutes, secretForClient, ensureTray, GOOGLE_PRESET_ID, GOOGLE_CREDENTIAL_ID, BROKER_PROXY_PORT, McpBrokerService, BrokerStatus, … (9) |
+| `main/mcp/broker/service.ts` | 8: brokerRoutes, secretForClient, ensureTray, GOOGLE_PRESET_ID, GOOGLE_CREDENTIAL_ID, McpBrokerService, BrokerStatus, BrokerServiceDeps |
 | `main/mcp/broker/token-cache.ts` | 1: TokenCache |
 | `main/mcp/discovery-service.ts` | 1: McpDiscovery |
 | `main/mcp/discovery.ts` | 2: parseOpenCodeServers, discoverOpenCodeServers |

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Notification, screen, shell } from 'electron'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -18,7 +19,7 @@ import type { Bot } from '../shared/types'
 import { upsertA2uiGuidance } from './a2ui/guidance'
 import { BackgroundService } from './background'
 import { upsertBrowserGuidance } from './browser/guidance'
-import { migrateLegacyDataFolder } from './channel-data'
+import { LEGACY_DATA_FOLDER, migrateLegacyDataFolder } from './channel-data'
 import { PaidFallback } from './chats/paid-fallback'
 import { createServices, type Services } from './composition'
 import { installContextMenu } from './context-menu'
@@ -36,8 +37,15 @@ const channelIcon = channel === 'dev' ? iconDev : channel === 'beta' ? iconBeta 
 // without sharing stores or the single-instance lock. Stable moves the old
 // bot-factory folder to agent-underscore once so existing data keeps loading.
 const appData = app.getPath('appData')
-const userData = join(appData, channelDataFolder(channel))
-if (channel === 'stable') migrateLegacyDataFolder(appData, userData)
+let userData = join(appData, channelDataFolder(channel))
+if (channel === 'stable') {
+  const migration = migrateLegacyDataFolder(appData, userData)
+  if (migration === 'failed') {
+    console.warn('[channel] legacy data migration failed; using bot-factory for this launch.')
+    userData = join(appData, LEGACY_DATA_FOLDER)
+  }
+}
+mkdirSync(userData, { recursive: true })
 app.setName(appTitle)
 app.setPath('userData', userData)
 

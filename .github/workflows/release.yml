@@ -45,9 +45,10 @@ jobs:
         run: node scripts/checks/release-meta.mjs --github-output
       - run: pnpm run verify
       - run: node scripts/anti-slop/generate-component-index.mjs --check
-      # Pre-create the release so electron-builder's parallel artifact uploads
-      # find one existing release instead of racing to create duplicates.
-      - name: Pre-create GitHub Release
+      # Pre-create a draft release so electron-builder's parallel artifact uploads
+      # find one existing release instead of racing to create duplicates. The
+      # publish job marks it public only after every platform build succeeds.
+      - name: Pre-create draft GitHub Release
         if: steps.meta.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,10 +56,12 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)
+          if [ -z "$existing" ]; then
             prerelease=()
             if [ "$PRERELEASE" = "true" ]; then prerelease+=(--prerelease); fi
-            gh release create "$TAG" --title "$VERSION" --notes "Agent_ $VERSION" "${prerelease[@]}"
+            gh release create "$TAG" --draft --title "$VERSION" --notes "Agent_ $VERSION" "${prerelease[@]}"
           fi
 
   build:
@@ -111,6 +114,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # EP_PRE_RELEASE sets GitHub releaseType=prerelease (see electron-publish).
           EP_PRE_RELEASE: ${{ needs.verify.outputs.prerelease }}
+          EP_GH_IGNORE_TIME: 'true'
           # No code-signing certificate yet; build unsigned artifacts instead of
           # failing signature discovery. Add signing secrets before public beta.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -123,6 +127,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EP_PRE_RELEASE: ${{ needs.verify.outputs.prerelease }}
+          EP_GH_IGNORE_TIME: 'true'
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: >-
           pnpm exec electron-builder ${{ matrix.command }}
@@ -132,9 +137,26 @@ jobs:
           '--config.productName=Agent_ Beta'
           --config.win.executableName=agent-underscore-beta
           --config.linux.executableName=agent-underscore-beta
+          --config.deb.packageName=agent-underscore-beta
+          --config.extraMetadata.name=agent-underscore-beta
       - if: needs.verify.outputs.publish != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: agent-underscore-${{ matrix.platform }}-${{ needs.verify.outputs.version }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
+
+  publish:
+    needs: [verify, build]
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n 1)
+          test -n "$id"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false

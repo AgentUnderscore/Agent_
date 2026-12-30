@@ -37,3 +37,13 @@ export function channelAppId(channel: AppChannel): string {
 export function defaultUpdateChannel(channel: AppChannel): UpdateChannel {
   return channel === 'beta' ? 'prerelease' : 'stable'
 }
+
+/** Stable MCP broker proxy port; dev and beta use neighboring ports to coexist. */
+export const BROKER_PROXY_PORT = 19879
+
+/** MCP broker proxy port for one channel; stable keeps the documented port. */
+export function channelBrokerPort(channel: AppChannel): number {
+  if (channel === 'dev') return BROKER_PROXY_PORT + 1
+  if (channel === 'beta') return BROKER_PROXY_PORT + 2
+  return BROKER_PROXY_PORT
+}

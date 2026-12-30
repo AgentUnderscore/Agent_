@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BROKER_PROXY_PORT,
   channelAppId,
+  channelBrokerPort,
   channelDataFolder,
   channelLabelKey,
   defaultUpdateChannel,
@@ -41,4 +43,13 @@ describe('channel metadata', () => {
       expect(defaultUpdateChannel(channel)).toBe(updateChannel)
     }
   )
+})
+
+describe('channel broker ports', () => {
+  it('exposes the stable broker port and neighboring channel ports', () => {
+    expect(BROKER_PROXY_PORT).toBe(19879)
+    expect(channelBrokerPort('stable')).toBe(19879)
+    expect(channelBrokerPort('dev')).toBe(19880)
+    expect(channelBrokerPort('beta')).toBe(19881)
+  })
 })
