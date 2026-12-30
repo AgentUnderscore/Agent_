@@ -83,6 +83,7 @@ dialog should stay one step.
 | --- | --- | --- |
 | `project-create-dialog` | agents and teams together | single step; the choice is not conditional |
 | `new-session-dialog` | agent, then a team that needs members | check whether the team choice genuinely depends on the agent |
+| `room-create-dialog` | profile, then folder and participants | single step; folder and participants do not depend on the profile |
 | `schedule-dialog` | agent, then tools and cost | cost depends on the model, not on a missing record |
 | `toolbox-dialog` | runtime, then paths | undecided |
 
@@ -157,6 +158,7 @@ false-positive-prone until a second repo tunes it.
 | `project.create` | `settings/project-create-dialog.tsx` | `form` |
 | `project.delete` | `projects/project-delete-dialog.tsx` | `confirm` |
 | `role.create` | `settings/role-create-dialog.tsx` | `form` |
+| `room.create` | `rooms/room-create-dialog.tsx` | `form` |
 | `schedule.log` | `schedules/schedule-log-dialog.tsx` | `detail` |
 | `session.context` | `chat/context-drawer.tsx` | `detail` — right-side Sheet |
 | `session.delete` | `shell/session-delete-dialog.tsx` | `confirm` |

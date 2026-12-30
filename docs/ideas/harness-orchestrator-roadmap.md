@@ -1,6 +1,6 @@
 # Agent_ Multi-Harness Orchestrator — Experimental Roadmap
 
-Status: draft plan, 2026-12-25 (updated 2026-12-28: Claude native adapter added).
+Status: draft plan, 2026-12-25 (updated 2026-12-30: Slice 0 + Slice 1 implementation notes).
 Target branch: `experimental/harness-orchestrator`.
 Scope: experimental branch first; production paths stay untouched until a slice proves itself.
 
@@ -275,6 +275,54 @@ Acceptance:
 - Existing OpenCode chats/rosters/teams/schedules unchanged (regression tests).
 - Gates green.
 
+#### Slice 1 implementation notes (experimental branch)
+
+- **Shared contracts:** `src/shared/harness/room-policy.ts` (generic profile,
+  workspace/approval/budget/tool-grant policy), `room.ts` (Room, participants,
+  transcript events, snapshots, delegate request/result), `profiles.ts` (built-in
+  code/content presets as data, not core room types), `room-contracts.ts` (IPC
+  validation). Profiles are snapshotted at room creation and custom profiles are
+  accepted by the registry; the core never branches on a room type.
+- **Persistence:** `RoomStore` shares the `harness-orchestrator.db` SQLite
+  connection with `HarnessStore` rather than growing the latter past its method
+  budget. Rooms, room transcript events and messages persist across reopen; a
+  room-changed listener drives live renderer refresh.
+- **Workspace binding:** `RoomRegistry` + `workspace-binding.ts` bind
+  `WorkspaceRef` for shared/isolated/worktree/none (plus project-local shared).
+  Slice 1 creates/reserves app-managed folders under `harness-workspaces/` and
+  never deletes or writes canonical project files. Git worktree materialisation,
+  seeding, setup/teardown and cleanup remain Slice 7 work behind the same shape.
+- **OpenCode adapter:** `OpenCodeRuntimeAdapter` wraps the existing
+  `OpenCodePort` (create/reattach, prompt queue/steer, interrupt/clear inbox,
+  permission replies, event normalization to turn/tool/approval/usage events).
+  Legacy `ChatRunner`, chats, rosters, teams, schedules and project-folder chat
+  behaviour are untouched.
+- **Peer-room orchestrator:** `RuntimePool` owns live participant sessions and
+  capability-gated busy steer/queue; `RoomTaskService` + support/queue/turn
+  modules own handle routing, task graph/artifacts, room-scoped inbox wakeups,
+  approval responses, cancel cascades, wait/timeout and transcript events;
+  `postMessage` returns accepted tasks plus failed handles so retries target
+  only undelivered work. Inbox entries stay unread until their runtime accepts
+  them, only the head task prompt is dispatched per participant (queued tasks
+  advance after completion/cancellation), cancelling a child wakes an open
+  delegating parent, runtime turns bind to the input that opened them so extra
+  queued wakeups cannot settle later tasks, and the room owner handle is
+  reserved from participants.
+  `DelegateBridge` exposes
+  the `delegate` host tool over the existing client-MCP directory bridge; it is
+  only created when the flag is on and late-binds to the orchestrator.
+- **IPC + UI:** `rooms:*` handlers validate with zod (built-in profile presets
+  plus room/participant metadata and message parts; custom profiles stay
+  registry-level) and refuse when disabled;
+  `Bootstrap.harnessOrchestrator` gates a minimal `rooms` module/view (built-in
+  labels, policy summary, participant/task/transcript view, create dialog,
+  composer, live refresh). Legacy chats remain native; the module is hidden and
+  no room calls run while the flag is off.
+- **Tests:** room store/registry/workspace policy, OpenCode adapter with mocked
+  port, delegate tool/bridge, and orchestrator flows (human mention -> A
+  delegates B -> artifact/message result, busy steer/queue capability gating,
+  cancel cascade, validation) plus the existing legacy suite as regression.
+
 ### Slice 2 — Codex native adapter (next harness)
 
 Spike first (1–2 days): choose `@openai/codex-sdk` (0.180.0) vs thin `codex app-server`
@@ -495,7 +543,8 @@ Acceptance:
    signing and integrity checks prove clean).
 4. Claude auth for distributed builds: user-authenticated installed Claude Code vs API
    key / supported cloud provider; no in-app Claude.ai login either way.
-5. Whether Slice 1 includes minimal renderer room UI or stays IPC/test-only until Slice 2.
+5. Resolved: Slice 1 includes a minimal flag-gated renderer room view (module hidden when
+   the orchestrator flag is off); richer room controls and approvals UI follow later.
 6. Whether A2A server exposure (Slice 6) ships in this branch or is deferred to a follow-up;
    remote A2A client (Slice 5) is higher priority.
 7. Whether container sandbox is in-branch (Slice 7) or the branch stops after remote A2A.

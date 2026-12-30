@@ -194,4 +194,6 @@ export interface Bootstrap {
   bots: Bot[]
   models: ModelOption[]
   agents: AgentOption[]
+  /** Whether the experimental peer-room orchestrator is enabled on this launch. */
+  harnessOrchestrator: boolean
 }

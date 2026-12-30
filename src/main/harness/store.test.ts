@@ -126,9 +126,14 @@ describe('HarnessStore', () => {
     ])
     expect(store.listTasks({ parentTaskId: 'task-1' }).map((task) => task.id)).toEqual(['task-3'])
     expect(store.listTasks()).toHaveLength(3)
-    expect(store.inbox.markRead('agent', NOW + 5)).toBe(2)
+    expect(store.inbox.markRead('agent', NOW + 4, 'inbox-1')).toBe(1)
+    expect(store.inbox.list('agent', { unreadOnly: true }).map((entry) => entry.id)).toEqual([
+      'inbox-2'
+    ])
+    expect(store.inbox.markRead('agent', NOW + 5)).toBe(1)
     expect(store.inbox.list('agent', { unreadOnly: true })).toEqual([])
-    expect(store.inbox.list('agent').every((entry) => entry.readAt === NOW + 5)).toBe(true)
+    expect(store.inbox.list('agent').find((entry) => entry.id === 'inbox-1')?.readAt).toBe(NOW + 4)
+    expect(store.inbox.list('agent').find((entry) => entry.id === 'inbox-2')?.readAt).toBe(NOW + 5)
     store.close()
   })
 })

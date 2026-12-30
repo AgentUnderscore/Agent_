@@ -19,6 +19,8 @@ export interface ModuleDefinition {
   detailKey?: LabelKey
   required?: boolean
   defaultEnabled: boolean
+  /** Hidden from navigation and settings unless the peer-room orchestrator flag is on. */
+  requiresHarnessOrchestrator?: boolean
   contributes?: ModuleContributions
 }
 

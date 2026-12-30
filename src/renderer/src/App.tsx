@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AgentManager } from '@/components/agents'
+import { RoomsManager } from '@/components/rooms'
 import { SchedulesManager } from '@/components/schedules'
 import { SettingsPane } from '@/components/settings'
 import { ToolboxManager } from '@/components/toolbox'
@@ -80,6 +81,19 @@ function useAppTitle(): void {
   }, [appTitle])
 }
 
+/** Pick the main column surface for Settings and the active sidebar view. */
+function AppMain(): React.JSX.Element {
+  const settingsOpen = useAppStore((state) => state.settingsOpen)
+  const sidebarView = useAppStore((state) => state.sidebarView)
+  const harnessOrchestrator = useAppStore((state) => state.harnessOrchestrator)
+  if (settingsOpen) return <SettingsPane />
+  if (sidebarView === 'agents') return <AgentManager />
+  if (sidebarView === 'schedules') return <SchedulesManager />
+  if (sidebarView === 'rooms' && harnessOrchestrator) return <RoomsManager />
+  if (sidebarView === 'toolbox') return <ToolboxManager />
+  return <ChatWorkspace />
+}
+
 /** Render the application shell. */
 export default function App(): React.JSX.Element {
   const init = useAppStore((state) => state.init)
@@ -141,17 +155,7 @@ export default function App(): React.JSX.Element {
         >
           <AppSidebar />
           <SidebarInset className="h-svh overflow-hidden">
-            {settingsOpen ? (
-              <SettingsPane />
-            ) : sidebarView === 'agents' ? (
-              <AgentManager />
-            ) : sidebarView === 'schedules' ? (
-              <SchedulesManager />
-            ) : sidebarView === 'toolbox' ? (
-              <ToolboxManager />
-            ) : (
-              <ChatWorkspace />
-            )}
+            <AppMain />
           </SidebarInset>
         </SidebarProvider>
         {settingsOpen ? null : <SidebarColumnHandle />}

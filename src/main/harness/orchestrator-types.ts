@@ -22,7 +22,12 @@ export interface TaskFilter {
 }
 
 /** Why an inbox message was delivered to a participant. */
-export type InboxKind = 'message' | 'task-result' | 'task-failed' | 'task-canceled'
+export type InboxKind =
+  | 'message'
+  | 'task-assigned'
+  | 'task-result'
+  | 'task-failed'
+  | 'task-canceled'
 
 /** One message waiting in a participant's inbox. */
 export interface InboxMessage {

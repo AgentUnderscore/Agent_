@@ -22,6 +22,7 @@ One row per user-facing entry point. A capability owns exactly one surface.
 | `project.create` | `ProjectCreateDialog` | Choose a folder and name for a new project. |
 | `project.delete` | `ProjectDeleteDialog` | Delete a project and choose what happens to its sessions and schedules. |
 | `role.create` | `RoleCreateDialog` | Name a new role before editing it. |
+| `room.create` | `RoomCreateDialog` | Create a peer room with a profile and participants. |
 | `schedule.log` | `ScheduleLogDialog` | Read a schedule's finished-run log and open its session. |
 | `schedules.proposals` | `ScheduleProposalsDialog` | Review and decide an agent's proposed schedule. |
 | `session.configure` | `SessionConfigPanel` | Configure the active session's participants and models. |
@@ -35,6 +36,7 @@ One row per user-facing entry point. A capability owns exactly one surface.
 | `toolbox.proposals` | `ToolboxProposalsDialog` | Review and decide an agent's tool proposal. |
 | `view.agents` | `AgentsView` | Roster of app agents and OpenCode agents. |
 | `view.projects` | `ProjectsView` | Project folders, their sessions and management actions. |
+| `view.rooms` | `RoomsView` | Browse and select peer rooms. |
 | `view.schedules` | `SchedulesView` | Manage recurring agent prompts or tool runs and their run status. |
 | `view.sessions` | `SessionsView` | Sessions with project subtitles, sorting, and filters. |
 | `view.settings` | `SettingsPane` | Settings surface with General, Updates, Look and feel, Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules. |

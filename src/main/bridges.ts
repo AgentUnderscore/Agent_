@@ -13,6 +13,8 @@ import type { BrowserBridge } from './browser/bridge'
 import type { BrowserService } from './browser/service'
 import { createBrowserWiring, withBrowserSessionTeardown } from './browser/wiring'
 import type { DecisionService } from './decisions/service'
+import { DelegateBridge } from './harness/delegate-bridge'
+import type { DelegateSessionPort } from './harness/delegate-tools'
 import { McpBridge } from './mcp/bridge'
 import { withMcpBridges } from './opencode/adapter/directory-bridge'
 import type { OpenCodePort } from './opencode/port'
@@ -22,6 +24,11 @@ import type { ScheduleProposalService } from './schedules/proposals'
 import type { SettingsService } from './settings'
 import { ToolboxBridge } from './tools/bridge'
 import type { ToolboxService } from './tools/service'
+
+/** Optional experimental bridges wired only when the harness orchestrator is enabled. */
+export interface McpBridgeOptions {
+  delegate?: DelegateSessionPort
+}
 
 /** When to use: the client-MCP bridges and port produced by main composition. */
 export interface McpBridgeSet {
@@ -34,6 +41,8 @@ export interface McpBridgeSet {
   browserBridge: BrowserBridge
   screen: ScreenService
   port: OpenCodePort
+  /** Present only when the experimental peer-room delegate tool is opted in. */
+  delegateBridge?: DelegateBridge
 }
 
 /**
@@ -46,7 +55,8 @@ export function createMcpBridges(
   scheduleProposals: ScheduleProposalService,
   settings: SettingsService,
   decisions: DecisionService,
-  a2uiFile: string
+  a2uiFile: string,
+  options: McpBridgeOptions = {}
 ): McpBridgeSet {
   const toolboxBridge = new ToolboxBridge(toolbox, adapterPort)
   const scheduleBridge = new ScheduleBridge(scheduleProposals, adapterPort)
@@ -56,15 +66,20 @@ export function createMcpBridges(
   }
   const a2uiBridge = new A2uiBridge(adapterPort, sink, createA2uiChooser(decisions, settings))
   const { browser, browserBridge, screen } = createBrowserWiring(adapterPort, decisions, settings)
-  // The action sender talks through the wrapped port so the a2ui bridge is
-  // registered for the directory before an action prompt reaches OpenCode.
-  const bridgedPort = withMcpBridges(adapterPort, [
+  const delegateBridge = options.delegate
+    ? new DelegateBridge(adapterPort, options.delegate)
+    : undefined
+  const bridges = [
     toolboxBridge,
     scheduleBridge,
     mcpBridge,
     a2uiBridge,
-    browserBridge
-  ])
+    browserBridge,
+    ...(delegateBridge ? [delegateBridge] : [])
+  ]
+  // The action sender talks through the wrapped port so the a2ui bridge is
+  // registered for the directory before an action prompt reaches OpenCode.
+  const bridgedPort = withMcpBridges(adapterPort, bridges)
   const port = withBrowserSessionTeardown(bridgedPort, browser)
   const a2ui = new A2uiService(a2uiFile, (sessionID, text, options) =>
     port.prompt(sessionID, text, options)
@@ -78,6 +93,7 @@ export function createMcpBridges(
     browser,
     browserBridge,
     screen,
-    port
+    port,
+    ...(delegateBridge ? { delegateBridge } : {})
   }
 }

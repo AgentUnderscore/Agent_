@@ -5,7 +5,7 @@ import type { Bot } from '../shared/types'
 import { BotRegistry } from './bots/registry'
 import { ChatRegistry } from './chats/registry'
 import { ChatRunner } from './chats/runner'
-import { createChatRunner } from './chats/runner-setup'
+import { createChatStack } from './chat-stack'
 import { createCore } from './core'
 import { WorkspaceProvider } from './computer/workspace-provider'
 import type { OsFileApi } from './computer/provider'
@@ -54,7 +54,6 @@ import type { A2uiBridge } from './a2ui/bridge'
 import type { A2uiService } from './a2ui/service'
 import type { BrowserBridge } from './browser/bridge'
 import type { BrowserService } from './browser/service'
-import { createMcpBridges } from './bridges'
 import { createElectronUpdateBackend } from './updates/backend'
 import { UpdateService } from './updates/service'
 import {
@@ -65,6 +64,8 @@ import {
 import { HarnessService } from './harness/service'
 import { harnessOrchestratorEnabled } from './harness/feature'
 import { createHarnessFoundation, type HarnessFoundation } from './harness/foundation'
+import type { DelegateBridge } from './harness/delegate-bridge'
+import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 import { channelBrokerPort, defaultUpdateChannel, type AppChannel } from '../shared/channel'
 
@@ -124,8 +125,10 @@ export interface Services {
   updates: UpdateService
   /** Installed harness versions, update checks and explicit harness upgrades. */
   harnesses: HarnessService
-  /** Experimental Slice 0 harness foundation; present only when opted in. */
+  /** Experimental Slice 1 harness foundation; present only when opted in. */
   harnessOrchestrator?: HarnessFoundation
+  /** Registers the peer-room delegate tool with OpenCode; present only when opted in. */
+  delegateBridge?: DelegateBridge
   /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
   screen: ScreenService
   workspaceFor(bot: Bot): WorkspaceProvider
@@ -364,11 +367,15 @@ function createHarnesses(supervisor: OpenCodeSupervisor, port: OpenCodePort): Ha
 }
 
 /** Build the experimental harness foundation only when the opt-in flag is set. */
-function harnessOrchestratorEntry(): Pick<Services, 'harnessOrchestrator'> {
+function harnessOrchestratorEntry(port: OpenCodePort): Pick<Services, 'harnessOrchestrator'> {
   if (!harnessOrchestratorEnabled()) return {}
   return {
     harnessOrchestrator: createHarnessFoundation(
-      join(app.getPath('userData'), 'harness-orchestrator.db')
+      join(app.getPath('userData'), 'harness-orchestrator.db'),
+      {
+        port,
+        workspaceRoot: join(app.getPath('userData'), 'harness-workspaces')
+      }
     )
   }
 }
@@ -398,27 +405,22 @@ export function createServices(channel: AppChannel): Services {
     tools: proposalTools(toolbox),
     sessionAgent: createSessionAgent({ registry, chats, port: adapterPort })
   })
-  const bridges = createMcpBridges(
+  let peerOrchestrator: PeerRoomOrchestrator | null = null
+  const { bridges, port, chatRunner, supervisor } = createChatStack({
     adapterPort,
     toolbox,
-    review.scheduleProposals,
+    scheduleProposals: review.scheduleProposals,
     settings,
     decisions,
-    join(app.getPath('userData'), 'a2ui.json')
-  )
-  const port = bridges.port
-  const chatRunner = createChatRunner({
     registry,
     chats,
     roles,
-    settings,
-    port,
     locations,
     projects,
     teams,
-    images
+    images,
+    getOrchestrator: () => peerOrchestrator
   })
-  const supervisor = new OpenCodeSupervisor(port)
   const terminal = createTerminal({
     registry,
     chats,
@@ -438,6 +440,8 @@ export function createServices(channel: AppChannel): Services {
   })
   review.bind(scheduling.scheduler)
   wireBroker(broker, core.mcpConfig)
+  const harnessEntry = harnessOrchestratorEntry(port)
+  peerOrchestrator = harnessEntry.harnessOrchestrator?.orchestrator ?? null
   return {
     channel,
     ...core,
@@ -458,6 +462,6 @@ export function createServices(channel: AppChannel): Services {
     toolbox,
     workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
     workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
-    ...harnessOrchestratorEntry()
+    ...harnessEntry
   }
 }

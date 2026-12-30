@@ -60,6 +60,6 @@ export interface Task {
 /** A filesystem location a runtime session may work in. */
 export interface WorkspaceRef {
   path: string
-  kind?: 'shared' | 'worktree' | 'clone' | 'remote'
+  kind?: 'shared' | 'isolated' | 'worktree' | 'clone' | 'remote'
   branch?: string
 }

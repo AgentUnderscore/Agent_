@@ -10,8 +10,9 @@ async function bootstrap(services: Services): Promise<Bootstrap> {
   const bots = await services.registry.ensureDefault()
   const status = services.supervisor.status()
   const channel = services.channel
+  const harnessOrchestrator = Boolean(services.harnessOrchestrator)
   if (status.status !== 'connected') {
-    return { status, version, channel, bots, models: [], agents: [] }
+    return { status, version, channel, bots, models: [], agents: [], harnessOrchestrator }
   }
   const bot = bots[0]
   const [models, agents] = await Promise.allSettled([
@@ -24,7 +25,8 @@ async function bootstrap(services: Services): Promise<Bootstrap> {
     channel,
     bots,
     models: models.status === 'fulfilled' ? models.value : [],
-    agents: agents.status === 'fulfilled' ? agents.value : []
+    agents: agents.status === 'fulfilled' ? agents.value : [],
+    harnessOrchestrator
   }
 }
 

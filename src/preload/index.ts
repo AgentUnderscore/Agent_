@@ -3,6 +3,7 @@ import type { DesktopApi } from '../shared/api'
 import type { BrowserHumanRequestEvent, BrowserStateUpdate } from '../shared/browser'
 import type { UpdateState } from '../shared/update'
 import type { HarnessSnapshot } from '../shared/harness'
+import type { RoomChangedEvent } from '../shared/harness/room'
 import type { AppEvent } from '../shared/events'
 import type {
   TerminalAttachInput,
@@ -56,6 +57,18 @@ const api: DesktopApi = {
     ipcRenderer.on('harness:stateChanged', handler)
     return () => {
       ipcRenderer.removeListener('harness:stateChanged', handler)
+    }
+  },
+  listRooms: () => ipcRenderer.invoke('rooms:list'),
+  getRoomSnapshot: (roomId) => ipcRenderer.invoke('rooms:snapshot', { roomId }),
+  createRoom: (input) => ipcRenderer.invoke('rooms:create', input),
+  postRoomMessage: (input) => ipcRenderer.invoke('rooms:postMessage', input),
+  cancelRoomTask: (input) => ipcRenderer.invoke('rooms:cancelTask', input),
+  onRoomChanged: (listener) => {
+    const handler = (_event: unknown, change: RoomChangedEvent): void => listener(change)
+    ipcRenderer.on('rooms:changed', handler)
+    return () => {
+      ipcRenderer.removeListener('rooms:changed', handler)
     }
   },
   setMcpServerEnabled: (input) => ipcRenderer.invoke('settings:setMcpEnabled', input),

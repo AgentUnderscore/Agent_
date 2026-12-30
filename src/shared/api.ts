@@ -45,6 +45,15 @@ import type { A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
 import type { UpdateSettingsPatch, UpdateState } from './update'
 import type { HarnessSnapshot } from './harness'
+import type { Task } from './harness/domain'
+import type {
+  CreateRoomInput,
+  PostRoomMessageInput,
+  PostRoomMessageResult,
+  Room,
+  RoomChangedEvent,
+  RoomSnapshot
+} from './harness/room'
 import type { CreateTeamInput, UpdateTeamInput } from './team-contracts'
 import type { Team } from './team-types'
 import type {
@@ -150,6 +159,13 @@ export interface DesktopApi {
   upgradeHarness(): Promise<HarnessSnapshot>
   /** Pushes whenever harness status changes; returns an unsubscribe callback. */
   onHarnessState(listener: (snapshot: HarnessSnapshot) => void): () => void
+  /** Experimental peer rooms; all refuse when the orchestrator flag is off. */
+  listRooms(): Promise<Room[]>
+  getRoomSnapshot(roomId: string): Promise<RoomSnapshot | null>
+  createRoom(input: CreateRoomInput): Promise<Room>
+  postRoomMessage(input: PostRoomMessageInput): Promise<PostRoomMessageResult>
+  cancelRoomTask(input: { roomId: string; taskId: string }): Promise<Task[]>
+  onRoomChanged(listener: (change: RoomChangedEvent) => void): () => void
   setMcpServerEnabled(input: { name: string; enabled: boolean }): Promise<Settings>
   /** Servers installed in OpenCode's own config, with the app's disable choice. */
   discoverMcpServers(): Promise<McpOpenCodeServer[]>

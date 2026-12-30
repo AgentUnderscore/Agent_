@@ -1,0 +1,206 @@
+import type { Artifact, MessagePart, Task, TaskState } from '../../shared/harness/domain'
+import type { ParticipantStatus, Room, RoomParticipant } from '../../shared/harness/room'
+import type { DelegationGraph } from './delegation'
+import type { RoomRegistry } from './room-registry'
+import type { RoomStore } from './room-store'
+import type { RuntimePool } from './runtime-pool'
+import type { HarnessStore } from './store'
+
+/** Dependencies for the task, inbox, and transcript side of a peer room. */
+export interface RoomTaskDeps {
+  rooms: RoomRegistry
+  roomStore: RoomStore
+  sessions: HarnessStore
+  graph: DelegationGraph
+  runtime: RuntimePool
+  now: () => number
+  idFactory: () => string
+}
+
+/** Mutable task state shared by the task service, support helpers and turn handling. */
+export interface TaskStateMaps {
+  active: Map<string, string[]>
+  waiters: Map<string, Array<(task: Task) => void>>
+  statuses: Map<string, ParticipantStatus>
+  turnText: Map<string, string>
+  lastError: Map<string, string>
+  /** Maps room:handle to the task bound to its current turn, or null for a wakeup turn. */
+  turnTask?: Map<string, string | null>
+}
+
+/** Environment passed through task support and turn helpers. */
+export interface RoomTaskEnv {
+  deps: RoomTaskDeps
+  state: TaskStateMaps
+  now: () => number
+  idFactory: () => string
+}
+
+/** Terminal task states that no longer accept transitions. */
+export const TERMINAL_TASK_STATES: ReadonlySet<TaskState> = new Set([
+  'completed',
+  'failed',
+  'canceled',
+  'rejected'
+])
+
+/** Room-scoped key for one participant's task state. */
+export function keyOf(roomId: string, handle: string): string {
+  return `${roomId}:${handle}`
+}
+
+/** Load a room or throw a clear not-found error. */
+export function requireRoom(env: RoomTaskEnv, roomId: string): Room {
+  const room = env.deps.rooms.get(roomId)
+  if (!room) throw new Error(`Room not found: ${roomId}`)
+  return room
+}
+
+/** Find a participant in a room or throw a clear not-found error. */
+export function requireParticipant(room: Room, handle: string): RoomParticipant {
+  const participant = room.participants.find((item) => item.handle === handle)
+  if (!participant) throw new Error(`Participant not found: ${handle}`)
+  return participant
+}
+
+/** Flatten message parts into prompt text for inbox delivery. */
+export function partsText(parts: MessagePart[]): string {
+  return parts
+    .map((part) => {
+      if (part.kind === 'text') return part.text
+      if (part.kind === 'file') return `[file: ${part.uri}]`
+      return JSON.stringify(part.data)
+    })
+    .join('\n')
+    .trim()
+}
+
+/** Append a task state event to the room transcript. */
+export function appendTaskEvent(
+  env: RoomTaskEnv,
+  roomId: string,
+  task: Task,
+  message?: string
+): void {
+  env.deps.roomStore.appendEvent(roomId, {
+    type: 'task',
+    at: env.now(),
+    roomId,
+    taskId: task.id,
+    state: task.status.state,
+    from: task.from,
+    to: task.to,
+    parentTaskId: task.parentTaskId,
+    ...((message ?? task.status.message) ? { message: message ?? task.status.message } : {})
+  })
+}
+
+/** Update and record a participant's orchestration status when it changes. */
+export function setStatus(
+  env: RoomTaskEnv,
+  roomId: string,
+  handle: string,
+  status: ParticipantStatus,
+  detail?: string
+): void {
+  const key = keyOf(roomId, handle)
+  if (env.state.statuses.get(key) === status) return
+  env.state.statuses.set(key, status)
+  env.deps.roomStore.appendEvent(roomId, {
+    type: 'participant',
+    at: env.now(),
+    roomId,
+    handle,
+    status,
+    ...(detail ? { detail } : {})
+  })
+}
+
+/** Resolve every waiter on a task once it reaches a terminal state. */
+export function resolveWaiters(state: TaskStateMaps, taskId: string, task: Task): void {
+  const waiters = state.waiters.get(taskId)
+  if (!waiters) return
+  state.waiters.delete(taskId)
+  for (const resolve of waiters) resolve(task)
+}
+
+/** Whether a task still has non-terminal child tasks. */
+export function hasOpenChildren(env: RoomTaskEnv, taskId: string): boolean {
+  return env.deps.sessions
+    .listTasks({ parentTaskId: taskId })
+    .some((child) => !TERMINAL_TASK_STATES.has(child.status.state))
+}
+
+/** Read the summary text from a task's result artifact. */
+export function extractSummary(task: Task): string | undefined {
+  const result = task.artifacts.find((artifact) => artifact.name === 'result') ?? task.artifacts[0]
+  if (!result) return undefined
+  return partsText(result.parts) || undefined
+}
+
+/** Wait for a task's terminal state or a timeout when the task stays open. */
+export function waitForOutcome(
+  state: TaskStateMaps,
+  taskId: string,
+  timeoutMs: number
+): Promise<{ task: Task | null; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      const waiters = state.waiters.get(taskId) ?? []
+      state.waiters.set(
+        taskId,
+        waiters.filter((waiter) => waiter !== finish)
+      )
+      resolve({ task: null, timedOut: true })
+    }, timeoutMs)
+    const finish = (task: Task): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ task, timedOut: false })
+    }
+    const waiters = state.waiters.get(taskId) ?? []
+    waiters.push(finish)
+    state.waiters.set(taskId, waiters)
+  })
+}
+
+/** Remove one task id from a participant's active/queued task list. */
+export function removeTask(
+  state: TaskStateMaps,
+  roomId: string,
+  handle: string,
+  taskId: string
+): void {
+  const key = keyOf(roomId, handle)
+  const queue = state.active.get(key)
+  if (!queue) return
+  const next = queue.filter((id) => id !== taskId)
+  if (next.length > 0) state.active.set(key, next)
+  else state.active.delete(key)
+}
+
+/** Append a result message from a task's target back to its delegator. */
+export function resultMessage(
+  env: RoomTaskEnv,
+  roomId: string,
+  task: Task,
+  text: string,
+  artifacts: Artifact[]
+): void {
+  env.deps.roomStore.appendMessage(roomId, {
+    id: env.idFactory(),
+    contextId: roomId,
+    taskId: task.id,
+    from: task.to,
+    to: task.from,
+    parts: [{ kind: 'text', text }],
+    createdAt: env.now(),
+    ...(artifacts.length > 0
+      ? { metadata: { artifacts: artifacts.map((artifact) => artifact.artifactId) } }
+      : {})
+  })
+}

@@ -4,6 +4,7 @@ import {
   FolderIcon,
   FolderTreeIcon,
   GlobeIcon,
+  MessagesSquareIcon,
   MessageSquareIcon,
   PlugIcon,
   SparklesIcon,
@@ -14,6 +15,7 @@ import {
 import { ActivityList } from '@/components/activity'
 import { ExplorerView } from '@/components/explorer'
 import { ProjectsView } from '@/components/projects'
+import { RoomsView } from '@/components/rooms'
 import { SchedulesView } from '@/components/schedules'
 import { AgentsView } from '@/components/shell/agents-view'
 import { SessionsView } from '@/components/shell/sessions-view'
@@ -47,6 +49,18 @@ export const corePlugin: PluginDefinition = {
       required: true,
       defaultEnabled: true,
       contributes: { views: [{ id: 'projects', order: 15, component: ProjectsView }] }
+    },
+    {
+      id: 'rooms',
+      version: '0.1.0',
+      icon: MessagesSquareIcon,
+      nameKey: 'module.rooms.name',
+      summaryKey: 'module.rooms.summary',
+      detailKey: 'module.rooms.detail',
+      required: true,
+      defaultEnabled: true,
+      requiresHarnessOrchestrator: true,
+      contributes: { views: [{ id: 'rooms', order: 17, component: RoomsView }] }
     },
     {
       id: 'schedules',

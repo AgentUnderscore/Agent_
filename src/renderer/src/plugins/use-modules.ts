@@ -28,11 +28,13 @@ export interface ResolvedAgentPreset extends AgentPreset {
   module: ModuleDefinition
 }
 
-/** Every module in the build, enabled or not. */
+/** Every module in the build that this launch may expose, before enablement. */
 export function useModules(): ResolvedModule[] {
   const overrides = useAppStore((state) => state.moduleOverrides)
+  const orchestrator = useAppStore((state) => state.harnessOrchestrator)
   return moduleRegistry
     .all()
+    .filter((module) => !module.requiresHarnessOrchestrator || orchestrator)
     .map((module) => ({ module, enabled: isModuleEnabled(module, overrides) }))
 }
 

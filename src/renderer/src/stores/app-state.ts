@@ -189,6 +189,8 @@ export interface AppState {
   appVersion: string
   /** Build channel reported by main: dev, beta, or stable. */
   appChannel: AppChannel
+  /** Whether the experimental peer-room orchestrator is enabled on this launch. */
+  harnessOrchestrator: boolean
   error: string | null
   /** One transient line the whole app shares; it clears itself or by the user. */
   notice: string | null

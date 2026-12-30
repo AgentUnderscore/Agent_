@@ -193,6 +193,15 @@ function installHarnessAlerts(services: Services): void {
   })
 }
 
+/** Push room changes to the renderer so the room view refreshes live. */
+function installRoomAlerts(services: Services): void {
+  services.harnessOrchestrator?.roomStore.setListener((roomId) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('rooms:changed', { roomId })
+    }
+  })
+}
+
 /** Route browser state to the renderer and alert the desktop for human requests. */
 function installBrowserHumanAlerts(services: Services): void {
   const pendingHumans = new Map<string, string>()
@@ -279,6 +288,7 @@ app.whenReady().then(() => {
 
   registerIpc(services)
   registerWorkspaceProtocol(services)
+  installRoomAlerts(services)
   createWindow()
   void services.updates.start()
   void services.harnesses.start()
@@ -319,6 +329,13 @@ app.on('before-quit', () => {
   void services.mcpBridge.close()
   void services.a2uiBridge.close()
   void services.browserBridge.close()
+  void services.delegateBridge?.close()
+  if (services.harnessOrchestrator) {
+    const foundation = services.harnessOrchestrator
+    void foundation.orchestrator
+      .close()
+      .finally(() => foundation.store.close())
+  }
   void services.supervisor.stop()
 })
 

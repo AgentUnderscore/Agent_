@@ -8,57 +8,7 @@ import type {
   InboxMessage,
   TaskFilter
 } from './orchestrator-types'
-import { openDatabase } from '../storage/sqlite'
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS harness_sessions (
-  id TEXT PRIMARY KEY,
-  adapter_id TEXT NOT NULL,
-  native_ref TEXT,
-  workspace TEXT,
-  state TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  metadata TEXT
-);
-CREATE TABLE IF NOT EXISTS harness_events (
-  seq INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id TEXT NOT NULL,
-  turn_id TEXT,
-  type TEXT NOT NULL,
-  at INTEGER NOT NULL,
-  payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS harness_events_by_session
-  ON harness_events(session_id, seq);
-CREATE TABLE IF NOT EXISTS harness_tasks (
-  id TEXT PRIMARY KEY,
-  context_id TEXT NOT NULL,
-  parent_task_id TEXT,
-  from_agent TEXT NOT NULL,
-  to_agent TEXT NOT NULL,
-  state TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  task_json TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS harness_tasks_by_context
-  ON harness_tasks(context_id, created_at);
-CREATE INDEX IF NOT EXISTS harness_tasks_by_parent
-  ON harness_tasks(parent_task_id);
-CREATE TABLE IF NOT EXISTS harness_inbox (
-  id TEXT PRIMARY KEY,
-  recipient TEXT NOT NULL,
-  sender TEXT NOT NULL,
-  task_id TEXT,
-  kind TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  read_at INTEGER,
-  message_json TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS harness_inbox_by_recipient
-  ON harness_inbox(recipient, created_at);
-`
+import { openHarnessDatabase } from './database'
 
 interface SessionRow {
   id: string
@@ -175,14 +125,21 @@ export class HarnessInbox {
     return rows.map(toInboxMessage)
   }
 
-  /** Mark every unread message for one recipient as read; returns the count. */
-  markRead(recipient: string, readAt: number): number {
-    const result = this.db
-      .prepare(
-        `UPDATE harness_inbox SET read_at = ?
-         WHERE recipient = ? AND read_at IS NULL`
-      )
-      .run(readAt, recipient)
+  /** Mark unread messages for one recipient as read, optionally only one id; returns the count. */
+  markRead(recipient: string, readAt: number, id?: string): number {
+    const result = id
+      ? this.db
+          .prepare(
+            `UPDATE harness_inbox SET read_at = ?
+             WHERE recipient = ? AND id = ? AND read_at IS NULL`
+          )
+          .run(readAt, recipient, id)
+      : this.db
+          .prepare(
+            `UPDATE harness_inbox SET read_at = ?
+             WHERE recipient = ? AND read_at IS NULL`
+          )
+          .run(readAt, recipient)
     return Number(result.changes)
   }
 }
@@ -196,8 +153,8 @@ export class HarnessStore {
   private readonly db: DatabaseSync
   readonly inbox: HarnessInbox
 
-  constructor(file: string) {
-    this.db = openDatabase(file, SCHEMA)
+  constructor(source: string | DatabaseSync) {
+    this.db = typeof source === 'string' ? openHarnessDatabase(source) : source
     this.inbox = new HarnessInbox(this.db)
   }
 
