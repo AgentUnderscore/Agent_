@@ -55,6 +55,11 @@ Add a hand-rolled, minimal multi-harness layer to Agent_ so that:
 | Interop | Minimal ACP + A2A; A2A data model internally, A2A wire only at boundary |
 | Approach | Hand-rolled minimal core, not an Alook fork; reuse official SDKs |
 | Persistence | Own event log + native session refs; no Workflow World |
+| Room model | Generic Room + declarative RoomProfile/policy; code, marketing, research and system management are profiles, not core room types |
+| Project storage | Project folder is durable physical storage/organisation; workspace holds in-progress work; approved outputs promote back as artifacts |
+| Workspace defaults | Profile-driven matrix: per-participant worktree for code; shared room workspace for content/marketing/system; none/remote for A2A |
+| System management | ExecutionTarget + host action broker separate from WorkspaceRef; scoped grants, approvals bound to target + plan hash, locks and receipts |
+| Code worktrees | Paradev-inspired minimum: worktree + branch from resolved base, outside primary checkout, adoption/collision reuse and rollback; defer sparse checkout, setup/teardown and archive retention |
 
 ## 3. Architecture
 
@@ -126,10 +131,13 @@ Boundary:
 - **Persistence**: session store (session ↔ chat, participant, harness, native ref, workspace,
   sandbox, state), event log/transcript, tasks, inbox, artifacts, remote endpoint config.
   Resume native sessions on reload where capability allows.
-- **Workspaces/sandbox**: each session gets a `WorkspaceRef`; policy shared workspace vs
-  per-participant worktree/clone (default TBD in Slice 1; recommendation: per-participant
-  worktree for peer coding rooms, artifacts for handoff). Host tools and credentials stay
-  host-side where possible; sandbox handles the filesystem/process surface.
+- **Workspaces/sandbox**: each session gets an optional `WorkspaceRef`; policy is
+  profile-driven (see *Room profiles and policy* and *Project folder, workspace and
+  execution target boundaries* below). The project folder stays canonical storage;
+  workspaces hold in-progress work. Defaults: per-participant worktree for code, shared
+  room workspace for content/marketing/system, none/remote for remote A2A. Host tools and
+  credentials stay host-side; execution targets/action brokers handle side effects and
+  sandbox handles the filesystem/process surface.
 - **Remote**:
   - Native remote OpenCode server: same adapter with a `baseUrl`/auth config (HTTP+SSE).
   - `remote-a2a`: card discovery at `/.well-known/agent-card.json`, JSON-RPC binding,
@@ -142,6 +150,82 @@ Boundary:
     remote sessions (`/eve/v1/session`) are out of scope unless fine-grained streaming needed.
   - OpenCode has no native A2A (open feature request anomalyco/opencode#62903); optional
     A2A facade for external callers later, not needed internally.
+
+### Room profiles and policy (domain-agnostic core)
+
+Agent_ is not code-only. Code, marketing, research, content, system management and
+other uses are **room profiles/templates**, not core room types. The orchestrator
+never branches on `code` or `marketing`; it enforces the policy a room profile
+declares.
+
+A Room is always the same generic shape: participants, brief/instructions, task
+graph, inboxes, messages/artifacts, event log, workspace bindings, tool/connector
+grants, approval policy and budgets. A **RoomProfile** is declarative config:
+- instructions/brief template and optional role presets;
+- `workspace` policy (provider, shared vs per-participant, seed/source, location);
+- tool/connector grants and optional execution-target grants;
+- approval policy, budgets and risk limits;
+- optional artifact kinds/metadata.
+
+A room snapshots its profile at creation so later profile edits do not silently
+change permissions. A task or participant may narrow the room's workspace policy
+but not widen its grants. Profiles only grant subsets of host/global/account
+permissions. Built-in profiles (initially a code-oriented default) are presets,
+not special cases in core.
+
+Core extension seams stay generic:
+
+| Seam | Responsibility |
+|---|---|
+| `RuntimeAdapter` | Agent harness (OpenCode, Codex, Claude, ACP, A2A, fake) |
+| `WorkspaceProvider` | Where working files live (shared, isolated, worktree, none, container, remote) |
+| Tool/connector | How actions happen (browser, terminal, git, ad/CMS/analytics, host maintenance) |
+| `ExecutionTarget` | Where side effects land (local machine, remote host, container, cloud account/service) |
+| Artifact | What gets handed off (text, file ref, data/JSON/CSV, diff, report, media) |
+
+Tools/connectors declare capability scopes and risk classes (`read`, `draft`,
+`mutate`, `spend`, `destructive`) independent of domain. Approval policy maps risk
+classes to requirements; host/global policy is the upper bound.
+
+### Project folder, workspace and execution target boundaries
+
+**Project folder = durable physical storage and user-facing organisation.** It
+remains normal files on disk (repo, briefs, brand assets, source data, scripts,
+exports) usable outside Agent_; rooms, tasks, approvals and artifact references
+live in the app database. Do not create a competing content store.
+
+**Workspace = in-progress working set derived from the project or a template.**
+Agents work in workspaces; approved outputs are promoted to the project folder and
+recorded as artifacts (path + hash). Deleting or archiving a workspace must never
+delete canonical project files. No-project/legacy sessions keep app-managed
+workspace folders.
+
+**ExecutionTarget = where side effects land** (local machine, remote host,
+container, cloud account/service), separate from `WorkspaceRef`. System-management
+rooms keep plans/scripts/inventory/receipts in a shared workspace and target the
+machine through a host action broker; marketing rooms act on external campaign/CMS
+accounts through connectors. Targets and connectors need scoped grants, approvals
+bound to target + plan hash, resource locks/idempotency, limits
+(bytes/spend/count/time), audit receipts, protected paths/resources and
+read-only/dry-run defaults. Cancellation stops pending steps; irreversible actions
+need explicit approval and compensation where possible.
+
+Default workspace policy matrix (overridable per room/task within profile grants):
+
+| Work | Project folder holds | Default workspace | Side-effect target |
+|---|---|---|---|
+| Code repo | Primary git checkout | Per-participant git worktree + branch | Workspace files; host tools for terminal/git |
+| Marketing/content | Brief, brand, source assets, final exports | Shared room workspace with per-task subfolders; isolated when scripts/edits need separation | Ad/CMS/social connectors via host tools |
+| Research | Sources, notes, final reports | Shared notes or isolated scratch | Optional browser/connectors |
+| System management | Runbooks, scripts, plans, receipts | Shared room workspace for plan/audit | Local/remote/container target via action broker |
+| Remote/A2A | Referenced inputs/outputs | None/remote | Remote participant/connector |
+
+**Paradev-inspired code worktree model (minimum to borrow):** one workspace/task =
+own worktree + branch from a resolved base/default ref; worktree paths outside the
+primary checkout under a project/app worktrees root with path-traversal guards;
+reuse/adopt an existing worktree or workspace on branch collision; record the base
+ref; roll back failed creation. Defer sparse checkout, setup/teardown scripts and
+archive retention until needed.
 
 ## 4. Slices
 
@@ -170,6 +254,12 @@ Acceptance:
 Deliverables:
 - Room/participant/inbox model persisted; participant kinds include existing OpenCode agent
   adapter (wrap `OpenCodePort`; no changes to legacy chats).
+- Generic Room/Profile/Policy snapshot persisted from day one (workspace policy,
+  tool/connector grants, approval policy, budgets); code/marketing/system are profiles,
+  not core room types.
+- Minimal workspace binding for peer participants: record `WorkspaceRef` and policy
+  (`shared`, `isolated`, `worktree`, `none`) while keeping the project folder canonical;
+  full provider/worktree lifecycle can land in Slice 7 without changing Room shape.
 - `delegate` host tool implemented over the existing client-MCP bridge for OpenCode
   participants (toolbox/schedule bridge patterns).
 - Orchestrator: routing by handle, busy-input steer/queue per capability, task states,
@@ -180,6 +270,8 @@ Deliverables:
 Acceptance:
 - Two fake harnesses plus one OpenCode participant can collaborate in a local peer room:
   human @mentions, A delegates to B, result returns as artifact/message.
+- Room model stores a generic profile/policy snapshot and does not encode code or
+  marketing as core room types; legacy chats remain in the project folder.
 - Existing OpenCode chats/rosters/teams/schedules unchanged (regression tests).
 - Gates green.
 
@@ -319,8 +411,15 @@ Acceptance:
 ### Slice 7 — Sandbox and workspace providers (expansion)
 
 Deliverables (incremental; not all in one go):
-- `WorkspaceRef`/sandbox seam finalised; local workspace policy explicit (path confinement;
-  shared vs per-participant worktree).
+- `WorkspaceRef`/sandbox seam finalised; profile-driven `WorkspacePolicy` and
+  `WorkspaceProvider` backends (shared, isolated, git-worktree, none, container). The
+  project folder stays canonical and approved outputs promote back as artifacts.
+- Paradev-inspired minimum worktree lifecycle: worktree + branch from resolved base ref,
+  outside the primary checkout, path guards, branch-collision reuse/adoption and rollback
+  on failed creation; defer sparse checkout, setup/teardown scripts and archive retention.
+- `ExecutionTarget` + host action broker seam for sanctioned local/remote system
+  management: scoped capability grants, read-only/dry-run defaults, plan-hash approvals,
+  resource locks/idempotency, limits and audit receipts, separate from `WorkspaceProvider`.
 - Container provider (Docker/Podman): run ACP agents via `docker exec -i` stdio, mount/copy
   workspace, env/credential injection; native local CLI harnesses can optionally run in a
   container runner later.
@@ -332,6 +431,9 @@ Acceptance:
 - An ACP agent in a container completes a task against a mounted workspace with approvals
   mediated by the host; local runs unaffected; packaging/build verified on Windows, macOS
   and Linux.
+- A non-code room profile (e.g. marketing or system maintenance) configures
+  workspace/tool/approval policy without orchestrator special-casing; project files remain
+  canonical and workspace cleanup never deletes them.
 
 ### Slice 8 — Later harness breadth (as needed)
 
@@ -384,22 +486,24 @@ Acceptance:
 
 ## 7. Open decisions before coding
 
-1. Default peer-room workspace policy: shared worktree for all participants vs per-participant
-   worktree/clone with artifacts (recommend per-participant for mixed/remote; allow shared for
-   local-only rooms).
-2. `delegate` default: async task + inbox notification (recommended) vs blocking tool call;
+1. `delegate` default: async task + inbox notification (recommended) vs blocking tool call;
    likely support `wait` option for short calls.
-3. Codex implementation after spike: `@openai/codex-sdk` vs raw `codex app-server` JSON-RPC.
-4. Claude binary strategy after the Slice 3 spike: preinstalled detection + manual path only
+2. Codex implementation after spike: `@openai/codex-sdk` vs raw `codex app-server` JSON-RPC.
+3. Claude binary strategy after the Slice 3 spike: preinstalled detection + manual path only
    first vs an explicit app-managed install/update action across Windows, macOS and Linux
    (recommend preinstalled + manual path first; add managed install only if per-OS packaging,
    signing and integrity checks prove clean).
-5. Claude auth for distributed builds: user-authenticated installed Claude Code vs API
+4. Claude auth for distributed builds: user-authenticated installed Claude Code vs API
    key / supported cloud provider; no in-app Claude.ai login either way.
-6. Whether Slice 1 includes minimal renderer room UI or stays IPC/test-only until Slice 2.
-7. Whether A2A server exposure (Slice 6) ships in this branch or is deferred to a follow-up;
+5. Whether Slice 1 includes minimal renderer room UI or stays IPC/test-only until Slice 2.
+6. Whether A2A server exposure (Slice 6) ships in this branch or is deferred to a follow-up;
    remote A2A client (Slice 5) is higher priority.
-8. Whether container sandbox is in-branch (Slice 7) or the branch stops after remote A2A.
+7. Whether container sandbox is in-branch (Slice 7) or the branch stops after remote A2A.
+8. Default non-code workspace location: app-managed folder vs project-local subfolder
+   (recommend app-managed first with project-local opt-in; the project folder remains
+   canonical either way).
+9. Whether the `ExecutionTarget`/host action broker for system management lands in Slice 7 or
+   a separate follow-up slice after remote A2A.
 
 ## 8. Definition of done for the experiment
 
@@ -413,4 +517,7 @@ Acceptance:
   clear actionable state on every OS rather than a broken build.
 - Connect remote participants over native remote OpenCode and A2A (eve channel-compatible);
   expose an Agent_ agent over A2A (if Slice 6 in scope).
+- A non-code room profile (e.g. marketing or system management) works without core
+  orchestrator changes; project folders remain durable storage and workspace cleanup never
+  deletes canonical files.
 - Gates and tests green; documented capability matrix and limitations.
