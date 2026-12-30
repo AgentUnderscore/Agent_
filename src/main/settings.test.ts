@@ -401,7 +401,7 @@ describe('SettingsService updates', () => {
 describe('SettingsService images folder', () => {
   it('sets a trimmed folder and clears it again', async () => {
     const service = new SettingsService(await tempFile())
-    const folder = join('D:', 'Pictures', 'Agent images')
+    const folder = join(tmpdir(), 'Pictures', 'Agent images')
 
     expect((await service.setImagesRoot(`  ${folder}  `)).imagesRoot).toBe(folder)
     expect((await service.read()).imagesRoot).toBe(folder)

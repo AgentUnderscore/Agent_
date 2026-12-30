@@ -29,7 +29,7 @@ function fakeSettings(workspaceRoot?: string, imagesRoot?: string): SettingsServ
   return { read: async () => settings } as unknown as SettingsService
 }
 
-const documents = join('C:', 'Users', 'mike', 'Documents')
+const documents = join(tmpdir(), 'Documents')
 
 describe('workspace folders', () => {
   it('keeps a readable folder name and strips path characters', () => {
@@ -51,7 +51,7 @@ describe('workspace folders', () => {
   })
 
   it('uses a configured absolute root', async () => {
-    const configured = join('D:', 'Projects', 'Agent_')
+    const configured = join(tmpdir(), 'Projects', 'Agent_')
     const info = await new WorkspaceLocations(documents, fakeSettings(configured)).info()
     expect(info.root).toBe(configured)
     expect(info.configuredRoot).toBe(configured)
@@ -59,7 +59,7 @@ describe('workspace folders', () => {
   })
 
   it('reports the saved images folder and keeps the default beside the root', async () => {
-    const configured = join('D:', 'Pictures', 'Agent images')
+    const configured = join(tmpdir(), 'Pictures', 'Agent images')
     const info = await new WorkspaceLocations(documents, fakeSettings(undefined, configured)).info()
     expect(info.configuredImages).toBe(configured)
     expect(info.images).toBe(join(documents, 'Agent_', 'images'))
@@ -67,7 +67,7 @@ describe('workspace folders', () => {
 
   it('accepts an absolute chat parent and rejects a relative one', async () => {
     const locations = new WorkspaceLocations(documents, fakeSettings())
-    const override = join('D:', 'Projects', 'Marketing')
+    const override = join(tmpdir(), 'Projects', 'Marketing')
     expect(await locations.chatParent(override)).toBe(override)
     await expect(locations.chatParent('relative/folder')).rejects.toThrow('absolute path')
     expect(await locations.chatParent()).toBe(join(documents, 'Agent_', 'chats'))
