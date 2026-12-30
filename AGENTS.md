@@ -20,12 +20,35 @@ the gates are the only failing check.
 Run `pnpm run gates` **once per change set, immediately before committing** — not
 after each edit. It refreshes the component index and runs every blocking gate in
 a single shell call, so six checks cost one turn instead of six. A check costs a
-full context send; its output being small does not make it cheap.
+full context send; its output being small does not make it cheap. `gates` now
+includes the `test-discipline` and `tests` repo gates, so the full Vitest suite
+runs in the same pass; `pnpm run verify` adds `typecheck` and `lint`.
 
 Do not re-run a gate when nothing has changed since the last run. The result is
 identical and the conversation is sent again for it. The pre-commit hook already
 runs modularity, docs, surfaces, imports, reuse-scope and duplicates on staged
 files, so a manual run exists only to catch problems before you write the commit.
+
+## Tests
+
+Read `docs/TESTING.md` before changing behaviour. The short version:
+
+- **Bug fix -> regression test first.** Write a test that fails against the
+  current code, watch it fail for the reported reason, then fix it. If a test
+  at the unit/DOM/fake seam is impossible, say why in the commit or report and
+  test the closest seam.
+- **Feature or behaviour change -> tests.** Cover the new behaviour, state
+  transitions, error/timeout paths and security/refusal boundaries. Reuse
+  existing test factories and `setup()` helpers instead of copying them.
+- **Run targeted tests while developing** (`pnpm exec vitest run <paths>`), then
+  let `pnpm run gates` run the full suite before the commit. Use
+  `pnpm run test:coverage` when touching tested logic; thresholds are a ratchet
+  in `vitest.config.mts` — never lower them without an explicit owner decision.
+- **Never weaken an assertion** or leave `.only`. A skipped test needs
+  `// allow-skip: <reason>` on its line. The `test-discipline` gate checks both
+  and fails on test files vitest would not run.
+- Hand mechanical test-writing to the `tester` subagent when delegating fits;
+  UI `.tsx`/`.css` edits still go through `ui-builder`.
 
 ## UI work
 

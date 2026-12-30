@@ -18,7 +18,7 @@ export interface ScanView {
 }
 
 const INVISIBLE =
-  /[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu
+  /[\u034F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu
 const SPACED_LETTERS = /\b(?:[A-Za-z][\s.\-_*|/\\]{1,3}){3,}[A-Za-z]\b/g
 const SEPARATORS = /[\s.\-_*|/\\]+/g
 const LEET_WORD = /\b(?=\w*[A-Za-z])(?=\w*[013457@$])[\w@$]{3,}\b/g

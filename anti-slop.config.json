@@ -88,7 +88,9 @@
       { "name": "class-families", "script": "scripts/checks/check-class-families.mjs" },
       { "name": "doc-hygiene", "script": "scripts/checks/check-doc-hygiene.mjs" },
       { "name": "surfaces-sync", "script": "scripts/anti-slop/check-surfaces.mjs", "args": ["--check"] },
-      { "name": "affordances-sync", "script": "scripts/anti-slop/check-affordances.mjs", "args": ["--check"] }
+      { "name": "affordances-sync", "script": "scripts/anti-slop/check-affordances.mjs", "args": ["--check"] },
+      { "name": "test-discipline", "script": "scripts/checks/check-tests.mjs" },
+      { "name": "tests", "script": "scripts/checks/run-tests.mjs", "hook": false }
     ]
   }
 }

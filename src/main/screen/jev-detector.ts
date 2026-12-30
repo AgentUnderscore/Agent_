@@ -257,7 +257,7 @@ function buildFindings(
   policy: ScreenPolicy
 ): ScreenFinding[] {
   const findings: ScreenFinding[] = []
-  const excerptOf = (item: JevChunkResult | undefined) =>
+  const excerptOf = (item: JevChunkResult | undefined): string | undefined =>
     item ? (chunks[item.index] ?? '').slice(0, 120).replace(/\s+/g, ' ').trim() : undefined
   const combined = scores.combinedRisk ?? 0
   const injection = scores.injection ?? 0

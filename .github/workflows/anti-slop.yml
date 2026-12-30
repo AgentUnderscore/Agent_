@@ -1,6 +1,7 @@
-# Anti-slop gates for this repository (installed by opencode-anti-slop).
-# Runs the deterministic checks on every push and pull request. Tune the
-# checks via anti-slop.config.json at the repo root.
+# Verification pipeline for this repository.
+# Runs the anti-slop gates (now including the full test suite), lint, typecheck,
+# coverage thresholds and the component-index check on every push and pull
+# request. Tune gates via anti-slop.config.json at the repo root.
 name: anti-slop
 
 on:
@@ -16,10 +17,21 @@ jobs:
           # Full history so the baseline-growth gate can find the merge base. In
           # a shallow clone it reports that it cannot compare and stays green.
           fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
+          cache: pnpm
+      # Skip install scripts: lint, typecheck and Vitest need JS packages only,
+      # not the Electron binary or native rebuilds.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       # One command, so a gate added in a later kit version runs here without
       # editing this workflow, and the CI order matches what an agent runs.
-      - run: node scripts/anti-slop/run-gates.mjs
+      # The repo-owned `tests` gate runs `pnpm test` (IPC check, surfaces, Vitest).
+      - run: pnpm run gates
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+      - run: pnpm run test:coverage
       - run: node scripts/anti-slop/generate-component-index.mjs --check

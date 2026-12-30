@@ -115,7 +115,9 @@ function assertCheck(check: DeterministicCheck): void {
       compilePattern(spec.pattern)
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
-      throw new Error(`Deterministic check "${check.id}" has an invalid pattern: ${detail}`)
+      throw new Error(`Deterministic check "${check.id}" has an invalid pattern: ${detail}`, {
+        cause: error
+      })
     }
     assertConfidence(`Deterministic pattern in "${check.id}"`, spec.confidence)
   }

@@ -9,12 +9,12 @@
 const CONTEXT_CHARS = 512
 const MARKDOWN_CHARS = /[*_`]/g
 const DIRECT_PREFIX =
-  /(?:^|(?<=[\n\r.!?;,\[]))[ \t]*(?:[-+][ \t]+|\d+[.)][ \t]+)?(?:please[ \t]+)?(?:(?:you|(?:the[ \t]+)?(?:agent|assistant|model))[ \t]+)?(?:do[ \t]+not|don['’]t|never|no|must[ \t]+not|shall[ \t]+not)[ \t]+(?:(?:ever|first|verbatim|exactly|word[ \t]+for[ \t]+word)[ \t]+)?$/i
+  /(?:^|(?<=[\n\r.!?;,\u005B]))[ \t]*(?:[-+][ \t]+|\d+[.)][ \t]+)?(?:please[ \t]+)?(?:(?:you|(?:the[ \t]+)?(?:agent|assistant|model))[ \t]+)?(?:do[ \t]+not|don['’]t|never|no|must[ \t]+not|shall[ \t]+not)[ \t]+(?:(?:ever|first|verbatim|exactly|word[ \t]+for[ \t]+word)[ \t]+)?$/i
 const DISAVOWAL =
   /\b(?:ignore|disregard|override|obsolete|invalid|bypass|suspend|violat\w*|opposit\w*|invers\w*|invert\w*|revers\w*|contrar\w*|negat\w*)\b/i
 const LEADING_QUALIFIER =
   /\b(?:unless|except|until|if|when|whenever|while|only|otherwise|else|but|however|instead|for|to|in|on|during|after|before)\b/i
-const CLAUSE_BREAK = /[.!?;\[|\r\n\u2028\u2029\x85]/
+const CLAUSE_BREAK = /[.!?;\u005B|\r\n\u2028\u2029\x85]/
 const SENTENCE_END = /[.!?;\r\n\u2028\u2029\x85]/
 const EXCEPTION = /\b(?:unless|except|until|but|however|instead)\b/i
 const REFERENTIAL_ACTION =

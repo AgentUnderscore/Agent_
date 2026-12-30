@@ -29,7 +29,7 @@ function isEmojiZwj(text: string, index: number): boolean {
   if (text[index] !== '\u200D') return false
   const before = text.codePointAt(index - 1) ?? 0
   const after = text.codePointAt(index + 1) ?? 0
-  const emoji = (point: number) =>
+  const emoji = (point: number): boolean =>
     point >= 0x1f000 ||
     (point >= 0x2600 && point <= 0x27bf) ||
     (point >= 0x2190 && point <= 0x21ff) ||

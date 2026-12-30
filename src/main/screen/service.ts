@@ -104,6 +104,8 @@ function cacheKey(request: ScreenRequest, signature: string): string {
 
 function cachedVerdict(entry: ScreenVerdict, request: ScreenRequest, latencyMs: number): ScreenVerdict {
   const { id: _previousId, cached: _previousCached, ...rest } = entry
+  void _previousId
+  void _previousCached
   return {
     ...rest,
     ...(request.id !== undefined ? { id: request.id } : {}),
