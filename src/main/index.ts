@@ -153,6 +153,20 @@ function installUpdateAlerts(services: Services): void {
   })
 }
 
+/** Push harness status changes and re-probe when a connected service reports a new version. */
+function installHarnessAlerts(services: Services): void {
+  let serverVersion: string | undefined
+  services.harnesses.onState((snapshot) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    mainWindow.webContents.send('harness:stateChanged', snapshot)
+  })
+  services.supervisor.onStatus((status) => {
+    if (!status.version || status.version === serverVersion) return
+    serverVersion = status.version
+    void services.harnesses.refresh()
+  })
+}
+
 /** Route browser state to the renderer and alert the desktop for human requests. */
 function installBrowserHumanAlerts(services: Services): void {
   const pendingHumans = new Map<string, string>()
@@ -200,6 +214,7 @@ app.whenReady().then(() => {
 
   services.a2ui.setNotifier(broadcast)
   installUpdateAlerts(services)
+  installHarnessAlerts(services)
   installBrowserHumanAlerts(services)
   services.supervisor.onEvent((event) => services.a2ui.observe(event))
   services.supervisor.onEvent(broadcast)
@@ -234,6 +249,7 @@ app.whenReady().then(() => {
   registerWorkspaceProtocol(services)
   createWindow()
   void services.updates.start()
+  void services.harnesses.start()
 
   // A second launch decided the folder was taken and exited; bring this window
   // forward so the click that started it does something visible.

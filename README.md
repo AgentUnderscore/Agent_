@@ -35,10 +35,17 @@ the gates and the tests are deliberate — but not yet something to depend on.
 - Labels, modules, and module toggles: `app.config.json` holds every user-facing
   string; **Settings → Modules** turns optional panels on and off and persists
   the choice to `userData/settings.json`.
-- Settings pane in the main column: a rail with General, Agents, and Modules;
-  Agents expands in place to Roles, Avatars, Teams, and Projects. The cog sits at
-  the bottom of the view nav. Opening Settings collapses the view sidebar so the
-  pane gets the full width; closing Settings restores the sidebar.
+- Settings pane in the main column: a rail with General, Updates, Look and feel,
+  Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules. Harnesses expands
+  in place to OpenCode; Agents expands in place to Roles, Avatars, Teams, and
+  Projects. The cog sits at the bottom of the view nav. Opening Settings
+  collapses the view sidebar so the pane gets the full width; closing Settings
+  restores the sidebar.
+- Harnesses → OpenCode shows the live connection details, installed/minimum/latest
+  OpenCode versions, missing-install guidance, and update state. Agent_ checks the
+  published `@opencode/cli` release, warns app-wide when OpenCode is missing,
+  older than the minimum supported version, or has an update available, and runs
+  `opencode upgrade` only through the explicit **Update OpenCode** action.
 - Roles are reusable defaults: name, icon role, standing instructions, and
   default tool permissions. Roles are starting points, not caps — agents can
   combine roles and add tools. The Roles page is a card grid with a **New role**
@@ -170,7 +177,8 @@ the gates and the tests are deliberate — but not yet something to depend on.
 
 ## Quick start
 
-Requires Node 22+, pnpm 11, and an OpenCode installation with a configured provider.
+Requires Node 22+, pnpm 11, and an OpenCode installation (2.3.0 or newer) with a
+configured provider.
 
 ```sh
 pnpm install

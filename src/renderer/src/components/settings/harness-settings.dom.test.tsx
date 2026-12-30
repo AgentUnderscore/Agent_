@@ -1,0 +1,727 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  OPENCODE_INSTALL_COMMAND,
+  OPENCODE_INSTALL_URL,
+  OPENCODE_MIN_VERSION,
+  type HarnessSnapshot,
+  type HarnessStatus
+} from '../../../../shared/harness'
+import { label } from '../../../../shared/labels'
+import { useAppStore } from '@/stores/app-store'
+import { stopHarnessStore, useHarnessStore, type HarnessErrorSource } from '@/stores/harness-store'
+import { GeneralSettings } from './general-settings'
+import { HarnessSettings } from './harness-settings'
+import { SettingsNav } from './settings-nav'
+import { SettingsPane } from './settings-pane'
+
+const initialAppState = useAppStore.getState()
+
+const BASE_STATUS: HarnessStatus = {
+  id: 'opencode',
+  health: 'ok',
+  installed: true,
+  version: '2.6.0',
+  minimumVersion: '2.3.0',
+  latestVersion: '2.6.0',
+  updating: false,
+  checkedAt: 100
+}
+
+function snapshot(patch: Partial<HarnessStatus> = {}): HarnessSnapshot {
+  return { opencode: { ...BASE_STATUS, ...patch } }
+}
+
+function installApi(): {
+  onHarnessState: ReturnType<typeof vi.fn>
+  getHarnessState: ReturnType<typeof vi.fn>
+  refreshHarness: ReturnType<typeof vi.fn>
+  upgradeHarness: ReturnType<typeof vi.fn>
+  openExternal: ReturnType<typeof vi.fn>
+} {
+  const api = {
+    onHarnessState: vi.fn(() => () => {}),
+    getHarnessState: vi.fn(async () => snapshot()),
+    refreshHarness: vi.fn(async () => snapshot({ checkedAt: 200 })),
+    upgradeHarness: vi.fn(async () => snapshot({ version: '2.6.0', health: 'ok', checkedAt: 300 })),
+    openExternal: vi.fn(async () => undefined)
+  }
+  Object.defineProperty(window, 'api', { value: api, configurable: true })
+  return api
+}
+
+let api: ReturnType<typeof installApi>
+
+function resetHarnessStore(): void {
+  stopHarnessStore()
+  useHarnessStore.setState({
+    snapshot: null,
+    error: null,
+    errorSource: null,
+    action: null,
+    started: false,
+    loading: false
+  })
+}
+
+beforeEach(() => {
+  resetHarnessStore()
+  useAppStore.setState({
+    status: { status: 'starting' },
+    settingsSection: 'general',
+    settingsOpen: false,
+    error: null
+  })
+  api = installApi()
+})
+
+afterEach(() => {
+  cleanup()
+  resetHarnessStore()
+  useAppStore.setState(initialAppState, true)
+  vi.restoreAllMocks()
+})
+
+function expectSingleAlert(primary: string, detail: string): void {
+  const alert = screen.getByRole('alert')
+  const primaryNode = within(alert).getByText(primary)
+  const detailNode = within(alert).getByText(detail)
+  expect(primaryNode).not.toBe(detailNode)
+  expect(alert.textContent).toContain(primary)
+  expect(alert.textContent).toContain(detail)
+}
+
+function retryButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: label('settings.updates.retry') }) as HTMLButtonElement
+}
+
+describe('HarnessSettings', () => {
+  it('shows checking status while loading without a snapshot', () => {
+    useHarnessStore.setState({ snapshot: null, loading: true, error: null, errorSource: null })
+    render(<HarnessSettings />)
+
+    expect(screen.getByRole('heading', { name: label('harnesses.opencode.title') })).toBeTruthy()
+    expect(screen.getByText(label('harnesses.opencode.hint'))).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain(label('harnesses.opencode.checking'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(
+      screen.getByText(label('harnesses.opencode.versionNote', { minimum: OPENCODE_MIN_VERSION }))
+    ).toBeTruthy()
+  })
+
+  it('exposes the pane heading as a programmatic focus target', () => {
+    useHarnessStore.setState({ snapshot: snapshot() })
+    render(<HarnessSettings />)
+
+    const heading = screen.getByRole('heading', { name: label('harnesses.opencode.title') })
+    expect(heading.id).toBe('harness-settings-heading')
+    expect(heading.tabIndex).toBe(-1)
+  })
+
+  it('shows a load failure and retries without a duplicate subscription', async () => {
+    api.getHarnessState.mockRejectedValueOnce(new Error('bridge unavailable'))
+    await useHarnessStore.getState().load()
+    expect(useHarnessStore.getState().errorSource).toBe('load')
+
+    render(<HarnessSettings />)
+    expectSingleAlert(label('harnesses.opencode.actionError'), 'bridge unavailable')
+
+    api.getHarnessState.mockResolvedValueOnce(
+      snapshot({
+        health: 'update-available',
+        version: '2.4.0',
+        minimumVersion: '2.3.0',
+        latestVersion: '2.6.0'
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: label('settings.updates.retry') }))
+
+    await waitFor(() => expect(useHarnessStore.getState().snapshot).not.toBeNull())
+    expect(api.getHarnessState).toHaveBeenCalledTimes(2)
+    expect(api.onHarnessState).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(
+      screen.getByText(
+        label('harnesses.opencode.updateAvailable', { version: '2.4.0', latest: '2.6.0' })
+      )
+    ).toBeTruthy()
+  })
+
+  it('moves focus to the status container after Try again and keeps it there on success', async () => {
+    api.getHarnessState.mockRejectedValueOnce(new Error('bridge unavailable'))
+    await useHarnessStore.getState().load()
+    let finish!: (value: HarnessSnapshot) => void
+    api.getHarnessState.mockImplementationOnce(
+      () =>
+        new Promise<HarnessSnapshot>((resolve) => {
+          finish = resolve
+        })
+    )
+    render(<HarnessSettings />)
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.click(retryButton())
+    await waitFor(() => expect(api.getHarnessState).toHaveBeenCalledTimes(2))
+    const status = screen.getByRole('status').parentElement as HTMLElement
+    expect(status.tabIndex).toBe(-1)
+    expect(status.getAttribute('aria-label')).toBe(label('harnesses.opencode.versionSection'))
+    await waitFor(() => expect(document.activeElement).toBe(status))
+
+    await act(async () => {
+      finish(
+        snapshot({
+          health: 'update-available',
+          version: '2.4.0',
+          latestVersion: '2.6.0',
+          checkedAt: 200
+        })
+      )
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          label('harnesses.opencode.updateAvailable', { version: '2.4.0', latest: '2.6.0' })
+        )
+      ).toBeTruthy()
+    )
+    expect(document.activeElement).toBe(status)
+  })
+
+  it('returns focus to Try again when the retry load fails again', async () => {
+    api.getHarnessState.mockRejectedValueOnce(new Error('bridge unavailable'))
+    await useHarnessStore.getState().load()
+    let reject!: (reason?: unknown) => void
+    api.getHarnessState.mockImplementationOnce(
+      () =>
+        new Promise<HarnessSnapshot>((resolve, fail) => {
+          void resolve
+          reject = fail
+        })
+    )
+    render(<HarnessSettings />)
+
+    fireEvent.click(retryButton())
+    await waitFor(() => expect(api.getHarnessState).toHaveBeenCalledTimes(2))
+    const status = screen.getByRole('status').parentElement as HTMLElement
+    await waitFor(() => expect(document.activeElement).toBe(status))
+
+    await act(async () => {
+      reject(new Error('still offline'))
+    })
+    await waitFor(() => expect(retryButton()).toBeTruthy())
+    const retryAgain = retryButton()
+    expect(document.activeElement).toBe(retryAgain)
+    expectSingleAlert(label('harnesses.opencode.actionError'), 'still offline')
+  })
+
+  const SNAPSHOT_CASES: Array<[string, HarnessSnapshot, string]> = [
+    [
+      'checking',
+      snapshot({ health: 'checking', installed: true, version: '2.4.0' }),
+      label('harnesses.opencode.checking')
+    ],
+    [
+      'ok',
+      snapshot({ health: 'ok', version: '2.6.0', latestVersion: '2.6.0' }),
+      label('harnesses.opencode.upToDate')
+    ],
+    [
+      'update-required',
+      snapshot({
+        health: 'update-required',
+        version: '2.2.0',
+        minimumVersion: '2.3.0',
+        latestVersion: '2.6.0'
+      }),
+      label('harnesses.opencode.updateRequired', { version: '2.2.0', minimum: '2.3.0' })
+    ],
+    [
+      'update-available',
+      snapshot({
+        health: 'update-available',
+        version: '2.4.0',
+        minimumVersion: '2.3.0',
+        latestVersion: '2.6.0'
+      }),
+      label('harnesses.opencode.updateAvailable', { version: '2.4.0', latest: '2.6.0' })
+    ],
+    [
+      'missing',
+      snapshot({
+        health: 'missing',
+        installed: false,
+        version: undefined,
+        latestVersion: undefined
+      }),
+      label('harnesses.opencode.missing')
+    ]
+  ]
+
+  it.each(SNAPSHOT_CASES)('maps the %s snapshot health', (_name, snap, expected) => {
+    useHarnessStore.setState({ snapshot: snap })
+    render(<HarnessSettings />)
+
+    expect(screen.getByText(expected)).toBeTruthy()
+    expect(
+      screen.getByText(
+        label('harnesses.opencode.versionNote', { minimum: snap.opencode.minimumVersion })
+      )
+    ).toBeTruthy()
+  })
+
+  it('shows pending version placeholders for the initial checking snapshot', () => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'checking',
+        installed: false,
+        version: undefined,
+        latestVersion: undefined
+      })
+    })
+    render(<HarnessSettings />)
+
+    expect(screen.getAllByText(label('harnesses.opencode.versionPending'))).toHaveLength(2)
+    expect(screen.queryByText(label('harnesses.opencode.notInstalled'))).toBeNull()
+    expect(screen.queryByText(label('harnesses.opencode.latestUnavailable'))).toBeNull()
+    expect(screen.getByText('2.3.0')).toBeTruthy()
+  })
+
+  it('shows a probe error with unknown versions and only Check again', () => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'error',
+        installed: false,
+        version: undefined,
+        latestVersion: undefined,
+        probeError: 'permission denied'
+      })
+    })
+    render(<HarnessSettings />)
+
+    expect(screen.getByText(label('harnesses.opencode.versionUnknown'))).toBeTruthy()
+    expect(screen.getByText(label('harnesses.opencode.latestUnavailable'))).toBeTruthy()
+    expect(screen.queryByText(label('harnesses.opencode.notInstalled'))).toBeNull()
+    expect(screen.queryByText(label('harnesses.opencode.missing'))).toBeNull()
+    expect(screen.queryByText(label('harnesses.opencode.checking'))).toBeNull()
+    expect(screen.queryByText(label('harnesses.opencode.upToDate'))).toBeNull()
+
+    expectSingleAlert(label('harnesses.opencode.probeError'), 'permission denied')
+    expect(screen.getAllByText(label('harnesses.opencode.probeError'))).toHaveLength(1)
+    expect(screen.getAllByText('permission denied')).toHaveLength(1)
+
+    expect(
+      screen.getByRole('button', { name: label('harnesses.opencode.checkAgain') })
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: label('harnesses.opencode.update') })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: label('harnesses.opencode.openInstall') })
+    ).toBeNull()
+    expect(screen.queryByText(OPENCODE_INSTALL_COMMAND)).toBeNull()
+  })
+
+  it('shows installed, minimum and latest version rows', () => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'update-required',
+        version: '2.2.0',
+        minimumVersion: '2.3.0',
+        latestVersion: '2.6.0'
+      })
+    })
+    render(<HarnessSettings />)
+
+    expect(screen.getByText(label('harnesses.opencode.installedVersion'))).toBeTruthy()
+    expect(screen.getByText('2.2.0')).toBeTruthy()
+    expect(screen.getByText(label('harnesses.opencode.minimumVersion'))).toBeTruthy()
+    expect(screen.getByText('2.3.0')).toBeTruthy()
+    expect(screen.getByText(label('harnesses.opencode.latestVersion'))).toBeTruthy()
+    expect(screen.getByText('2.6.0')).toBeTruthy()
+  })
+
+  it('shows missing guidance, install command and opens the install page', async () => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'missing',
+        installed: false,
+        version: undefined,
+        latestVersion: undefined
+      })
+    })
+    render(<HarnessSettings />)
+
+    expect(screen.getByText(label('harnesses.opencode.missing'))).toBeTruthy()
+    expect(screen.getByText(label('harnesses.opencode.missingDetail'))).toBeTruthy()
+    expect(screen.getByText(label('harnesses.opencode.notInstalled'))).toBeTruthy()
+    expect(screen.getByText(label('harnesses.opencode.latestUnavailable'))).toBeTruthy()
+    const command = screen.getByText(OPENCODE_INSTALL_COMMAND)
+    expect(command.tagName).toBe('PRE')
+    expect(command.getAttribute('aria-label')).toBe(label('harnesses.opencode.installCommand'))
+    expect(screen.queryByRole('button', { name: label('harnesses.opencode.update') })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: label('harnesses.opencode.checkAgain') })
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: label('harnesses.opencode.openInstall') }))
+    await waitFor(() => expect(api.openExternal).toHaveBeenCalledWith(OPENCODE_INSTALL_URL))
+  })
+
+  it.each([
+    [
+      'update-required',
+      snapshot({
+        health: 'update-required',
+        version: '2.2.0',
+        minimumVersion: '2.3.0',
+        latestVersion: '2.6.0'
+      })
+    ],
+    [
+      'update-available',
+      snapshot({
+        health: 'update-available',
+        version: '2.4.0',
+        minimumVersion: '2.3.0',
+        latestVersion: '2.6.0'
+      })
+    ]
+  ] as const)('offers Update OpenCode and Check again for %s', (_name, snap) => {
+    useHarnessStore.setState({ snapshot: snap })
+    render(<HarnessSettings />)
+
+    expect(screen.getByRole('button', { name: label('harnesses.opencode.update') })).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: label('harnesses.opencode.checkAgain') })
+    ).toBeTruthy()
+  })
+
+  it('runs upgrade with a pending label and disabled lock', async () => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'update-available',
+        version: '2.4.0',
+        latestVersion: '2.6.0'
+      })
+    })
+    let finish!: (value: HarnessSnapshot) => void
+    api.upgradeHarness.mockImplementationOnce(
+      () =>
+        new Promise<HarnessSnapshot>((resolve) => {
+          finish = resolve
+        })
+    )
+    render(<HarnessSettings />)
+
+    fireEvent.click(screen.getByRole('button', { name: label('harnesses.opencode.update') }))
+    await waitFor(() => expect(api.upgradeHarness).toHaveBeenCalledTimes(1))
+    const pending = screen.getByRole('button', {
+      name: label('harnesses.opencode.updating')
+    }) as HTMLButtonElement
+    expect(pending.disabled).toBe(true)
+    expect(pending.getAttribute('aria-busy')).toBe('true')
+    expect(
+      (
+        screen.getByRole('button', {
+          name: label('harnesses.opencode.checkAgain')
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+
+    await act(async () => {
+      finish(snapshot({ version: '2.6.0', health: 'ok', checkedAt: 500 }))
+    })
+    await waitFor(() => expect(useHarnessStore.getState().action).toBeNull())
+    await waitFor(() => expect(screen.getByText(label('harnesses.opencode.upToDate'))).toBeTruthy())
+  })
+
+  it('runs refresh with a pending label and disabled lock', async () => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'update-available',
+        version: '2.4.0',
+        latestVersion: '2.6.0'
+      })
+    })
+    let finish!: (value: HarnessSnapshot) => void
+    api.refreshHarness.mockImplementationOnce(
+      () =>
+        new Promise<HarnessSnapshot>((resolve) => {
+          finish = resolve
+        })
+    )
+    render(<HarnessSettings />)
+
+    fireEvent.click(screen.getByRole('button', { name: label('harnesses.opencode.checkAgain') }))
+    await waitFor(() => expect(api.refreshHarness).toHaveBeenCalledTimes(1))
+    const pending = screen.getByRole('button', {
+      name: label('harnesses.opencode.checkingAction')
+    }) as HTMLButtonElement
+    expect(pending.disabled).toBe(true)
+    expect(pending.getAttribute('aria-busy')).toBe('true')
+    expect(
+      (
+        screen.getByRole('button', {
+          name: label('harnesses.opencode.update')
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+
+    await act(async () => {
+      finish(
+        snapshot({
+          health: 'update-available',
+          version: '2.4.0',
+          latestVersion: '2.6.0',
+          checkedAt: 600
+        })
+      )
+    })
+    await waitFor(() => expect(useHarnessStore.getState().action).toBeNull())
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole('button', {
+            name: label('harnesses.opencode.update')
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(false)
+    )
+  })
+
+  it('locks actions while the snapshot reports updating', () => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'update-available',
+        version: '2.4.0',
+        latestVersion: '2.6.0',
+        updating: true
+      })
+    })
+    render(<HarnessSettings />)
+
+    const update = screen.getByRole('button', {
+      name: label('harnesses.opencode.updating')
+    }) as HTMLButtonElement
+    expect(update.disabled).toBe(true)
+    expect(update.getAttribute('aria-busy')).toBe('true')
+    expect(
+      (
+        screen.getByRole('button', {
+          name: label('harnesses.opencode.checkAgain')
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+  })
+
+  const ERROR_CASES: Array<{
+    name: string
+    snapshotPatch?: Partial<HarnessStatus>
+    error: string | null
+    errorSource: HarnessErrorSource | null
+    primary: string
+    detail: string
+  }> = [
+    {
+      name: 'refresh store error',
+      error: 'network down',
+      errorSource: 'refresh',
+      primary: label('harnesses.opencode.actionError'),
+      detail: 'network down'
+    },
+    {
+      name: 'upgrade store error',
+      error: 'upgrade crashed',
+      errorSource: 'upgrade',
+      primary: label('harnesses.opencode.upgradeError'),
+      detail: 'upgrade crashed'
+    },
+    {
+      name: 'snapshot latest error',
+      snapshotPatch: { latestError: 'registry 503' },
+      error: null,
+      errorSource: null,
+      primary: label('harnesses.opencode.latestError'),
+      detail: 'registry 503'
+    },
+    {
+      name: 'snapshot upgrade error',
+      snapshotPatch: { upgradeError: 'npm failed' },
+      error: null,
+      errorSource: null,
+      primary: label('harnesses.opencode.upgradeError'),
+      detail: 'npm failed'
+    }
+  ]
+
+  it.each(ERROR_CASES)('shows $name with its details while keeping update actions', (item) => {
+    useHarnessStore.setState({
+      snapshot: snapshot({
+        health: 'update-available',
+        version: '2.4.0',
+        latestVersion: '2.6.0',
+        ...item.snapshotPatch
+      }),
+      error: item.error,
+      errorSource: item.errorSource
+    })
+    render(<HarnessSettings />)
+
+    expectSingleAlert(item.primary, item.detail)
+    expect(
+      screen.getByText(
+        label('harnesses.opencode.updateAvailable', { version: '2.4.0', latest: '2.6.0' })
+      )
+    ).toBeTruthy()
+    expect(
+      (
+        screen.getByRole('button', {
+          name: label('harnesses.opencode.update')
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(false)
+  })
+
+  it('shows the connection section with optional server fields', () => {
+    useHarnessStore.setState({ snapshot: snapshot() })
+    useAppStore.setState({
+      status: {
+        status: 'connected',
+        url: 'http://127.0.0.1:4096',
+        version: '0.2.0',
+        error: 'stale connection'
+      }
+    })
+    render(<HarnessSettings />)
+
+    const connection = screen.getByRole('region', {
+      name: label('settings.general.connection')
+    })
+    expect(within(connection).getByText(label('settings.general.status'))).toBeTruthy()
+    expect(within(connection).getByText('connected')).toBeTruthy()
+    expect(within(connection).getByText(label('settings.general.url'))).toBeTruthy()
+    expect(within(connection).getByText('http://127.0.0.1:4096')).toBeTruthy()
+    expect(within(connection).getByText(label('settings.general.serverVersion'))).toBeTruthy()
+    expect(within(connection).getByText('0.2.0')).toBeTruthy()
+    expect(within(connection).getByText(label('settings.general.error'))).toBeTruthy()
+    expect(within(connection).getByText('stale connection')).toBeTruthy()
+  })
+
+  it('omits missing connection fields in the connection section', () => {
+    useHarnessStore.setState({ snapshot: snapshot() })
+    useAppStore.setState({ status: { status: 'starting' } })
+    render(<HarnessSettings />)
+
+    const connection = screen.getByRole('region', {
+      name: label('settings.general.connection')
+    })
+    expect(within(connection).getByText('starting')).toBeTruthy()
+    expect(within(connection).queryByText(label('settings.general.url'))).toBeNull()
+    expect(within(connection).queryByText(label('settings.general.serverVersion'))).toBeNull()
+    expect(within(connection).queryByText(label('settings.general.error'))).toBeNull()
+  })
+
+  it('no longer renders the connection section in GeneralSettings', () => {
+    useAppStore.setState({ status: { status: 'starting' } })
+    render(<GeneralSettings />)
+
+    expect(screen.queryByRole('region', { name: label('settings.general.connection') })).toBeNull()
+  })
+
+  it('uses container query stacking classes for the pane and info rows', () => {
+    useHarnessStore.setState({ snapshot: snapshot() })
+    const { container } = render(<HarnessSettings />)
+
+    const root = container.querySelector('[class*="@container/harness"]')
+    expect(root).toBeTruthy()
+    expect(root?.querySelector('[class*="harness:grid-cols"]')).toBeTruthy()
+  })
+})
+
+describe('SettingsNav harness group', () => {
+  it('places the Harnesses group with OpenCode immediately before Agents', () => {
+    render(<SettingsNav tab="general" onSelect={vi.fn()} />)
+    const buttons = screen.getAllByRole('button')
+    const harnessIndex = buttons.findIndex(
+      (button) => button.textContent === label('settings.tabs.harnesses')
+    )
+    const opencodeIndex = buttons.findIndex(
+      (button) => button.textContent === label('settings.tabs.opencode')
+    )
+    const agentsIndex = buttons.findIndex(
+      (button) => button.textContent === label('settings.tabs.agents')
+    )
+    expect(harnessIndex).toBeGreaterThan(-1)
+    expect(opencodeIndex).toBe(harnessIndex + 1)
+    expect(agentsIndex).toBe(opencodeIndex + 1)
+  })
+
+  it('selects opencode when the OpenCode child is clicked', () => {
+    const select = vi.fn()
+    render(<SettingsNav tab="general" onSelect={select} />)
+    fireEvent.click(screen.getByRole('button', { name: label('settings.tabs.opencode') }))
+    expect(select).toHaveBeenCalledWith('opencode')
+  })
+
+  it('selects opencode when Harnesses is expanded from another tab', () => {
+    const select = vi.fn()
+    render(<SettingsNav tab="general" onSelect={select} />)
+    const trigger = screen.getByRole('button', { name: label('settings.tabs.harnesses') })
+
+    fireEvent.click(trigger)
+    expect(select).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: label('settings.tabs.opencode') })).toBeNull()
+
+    fireEvent.click(trigger)
+    expect(select).toHaveBeenCalledWith('opencode')
+    expect(screen.getByRole('button', { name: label('settings.tabs.opencode') })).toBeTruthy()
+  })
+
+  it('keeps the OpenCode child current and expanded on the opencode tab', () => {
+    const select = vi.fn()
+    render(<SettingsNav tab="opencode" onSelect={select} />)
+    const child = screen.getByRole('button', { name: label('settings.tabs.opencode') })
+    expect(child.getAttribute('aria-current')).toBe('page')
+
+    const trigger = screen.getByRole('button', { name: label('settings.tabs.harnesses') })
+    fireEvent.click(trigger)
+    expect(select).not.toHaveBeenCalled()
+    expect(
+      screen
+        .getByRole('button', { name: label('settings.tabs.opencode') })
+        .getAttribute('aria-current')
+    ).toBe('page')
+  })
+
+  it('keeps the Agents group independent from Harnesses', () => {
+    const select = vi.fn()
+    render(<SettingsNav tab="general" onSelect={select} />)
+    const agentsTrigger = screen.getByRole('button', { name: label('settings.tabs.agents') })
+    const harnessTrigger = screen.getByRole('button', {
+      name: label('settings.tabs.harnesses')
+    })
+
+    fireEvent.click(agentsTrigger)
+    expect(screen.queryByRole('button', { name: label('settings.agents.roles') })).toBeNull()
+    expect(screen.getByRole('button', { name: label('settings.tabs.opencode') })).toBeTruthy()
+
+    fireEvent.click(harnessTrigger)
+    expect(select).not.toHaveBeenCalled()
+    fireEvent.click(agentsTrigger)
+    expect(select).toHaveBeenCalledWith('roles')
+    expect(screen.getByRole('button', { name: label('settings.agents.roles') })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: label('settings.tabs.opencode') })).toBeNull()
+  })
+})
+
+describe('SettingsPane harness tab', () => {
+  it('renders HarnessSettings for the opencode tab', () => {
+    useAppStore.setState({ settingsSection: 'opencode' })
+    useHarnessStore.setState({ snapshot: snapshot() })
+    render(<SettingsPane />)
+
+    expect(screen.getByRole('heading', { name: label('harnesses.opencode.title') })).toBeTruthy()
+    expect(
+      screen.getByRole('region', { name: label('harnesses.opencode.versionSection') })
+    ).toBeTruthy()
+  })
+})

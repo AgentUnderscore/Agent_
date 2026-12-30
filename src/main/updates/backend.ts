@@ -56,8 +56,10 @@ export function createElectronUpdateBackend(): UpdateBackend {
         forward(checkGeneration, () => handlers.checking())
       })
       autoUpdater.on('update-available', (info) => {
-        downloadGeneration = checkGeneration
-        forward(downloadGeneration, () => handlers.available(String(info.version)))
+        forward(checkGeneration, () => {
+          downloadGeneration = checkGeneration
+          handlers.available(String(info.version))
+        })
       })
       autoUpdater.on('download-progress', (progress) => {
         forward(downloadGeneration, () => handlers.progress(progress.percent))

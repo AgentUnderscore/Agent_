@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 664 files, 1996 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 674 files, 2024 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -22,7 +22,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/tools/terminal-layout-store.ts` | `rememberLayout` | Persist a workspace's groups for a reload or crash, if storage allows. |
 | `renderer/src/stores/layout-store.ts` | `useLayoutStore` | Layout preferences that outlive a session but are not app data. |
 
-## Components (314)
+## Components (320)
 
 | File | Export | When to use |
 |---|---|---|
@@ -122,6 +122,9 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/explorer/tree-rows.tsx` | `TreeRows` | Render the loaded part of the tree: rows, inline loading and inline errors. |
 | `renderer/src/components/explorer/tree-rows.tsx` | `TreeDirs` *(type)* | The children loaded for one workspace folder. |
 | `renderer/src/components/explorer/viewer-header.tsx` | `ViewerHeader` | The viewer's header: the path, one-click file work, and the view switch. |
+| `renderer/src/components/harnesses/harness-notice.tsx` | `HarnessNotice` | App-wide non-modal notice for OpenCode harness health and updates. |
+| `renderer/src/components/notifications/notification-stack.tsx` | `NotificationStack` | Fixed bottom-right stack for app-wide notices; the wrapper ignores pointer |
+| `renderer/src/components/notifications/notification-stack.tsx` | `NoticeShell` | Non-modal notice surface that returns focus to the app shell when it unmounts |
 | `renderer/src/components/projects/project-delete-dialog.tsx` | `ProjectDeleteDialog` | Delete a project and choose, in one place, what happens to its sessions and |
 | `renderer/src/components/projects/project-delete-dialog.tsx` | `ProjectDeleteChoice` *(type)* | What to do with a project's sessions and schedules when it is deleted. |
 | `renderer/src/components/projects/project-group.tsx` | `ProjectGroup` | A project folder with its root sessions underneath and management actions. |
@@ -153,8 +156,11 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/settings/avatar-packs-settings.tsx` | `AvatarPacksSettings` | Enable or disable avatar styles, and choose the default style and background. |
 | `renderer/src/components/settings/confirm-dialog.tsx` | `ConfirmDialog` | Confirm a destructive or discard action without leaving the current panel.  * @primitive Shared yes/no confirmation dialog. |
 | `renderer/src/components/settings/detail-section.tsx` | `SettingsDetailSection` | Shared list/detail chrome for settings editors with discard and delete dialogs. |
-| `renderer/src/components/settings/general-settings.tsx` | `GeneralSettings` | Read-only app and connection details. |
+| `renderer/src/components/settings/general-settings.tsx` | `GeneralSettings` | Read-only app and workspace settings. |
 | `renderer/src/components/settings/google-workspace-mcp-dialog.tsx` | `GoogleWorkspaceMcpDialog` | The Google Workspace setup: credentials, products, and one gated apply. |
+| `renderer/src/components/settings/harness-focus.tsx` | `focusHarnessPane` | Move focus to the OpenCode pane heading once Settings has rendered it. |
+| `renderer/src/components/settings/harness-focus.tsx` | `HARNESS_SETTINGS_HEADING_ID` | Programmatic focus target for the OpenCode pane heading. |
+| `renderer/src/components/settings/harness-settings.tsx` | `HarnessSettings` | OpenCode harness connection, version and update pane under Settings. |
 | `renderer/src/components/settings/mcp-create-dialog.tsx` | `McpCreateDialog` | Name one MCP server, pick its transport, and give it the command or URL it |
 | `renderer/src/components/settings/mcp-presets-section.tsx` | `McpPresets` | The shipped presets as switches, plus the last outcome. |
 | `renderer/src/components/settings/mcp-server-rows.tsx` | `McpServerList` | When to use: list the app-owned servers with their live status, their write |
@@ -209,7 +215,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/settings/settings-cards.tsx` | `CardGrid` | Responsive grid for settings cards. |
 | `renderer/src/components/settings/settings-cards.tsx` | `SettingsCard` | A settings card: a button that opens an item's detail panel, or a static |
 | `renderer/src/components/settings/settings-cards.tsx` | `AddCard` | Dashed grid card that creates a new item. |
-| `renderer/src/components/settings/settings-nav.tsx` | `SettingsNav` | Settings rail: top-level pages with the agent sections in an accordion. |
+| `renderer/src/components/settings/settings-nav.tsx` | `SettingsNav` | Settings rail: top-level pages with the Harnesses and Agents sections in accordions. |
 | `renderer/src/components/settings/settings-pane.tsx` | `SettingsPane` | Full-width settings surface, opened from the far-left cog. |
 | `renderer/src/components/settings/settings-row.tsx` | `SettingsRow` | One settings preference: a label and detail on the left, its control on the |
 | `renderer/src/components/settings/settings-section.tsx` | `SettingsSection` | Bordered section card shared by the settings pages: a title above a short |
@@ -439,7 +445,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (1157)
+## Types (1173)
 
 | File | Export | When to use |
 |---|---|---|
@@ -585,6 +591,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/decisions/types.ts` | `DecisionPrecheck` *(type)* | When to use: stopping on a sensitive boundary before paying for a model call. |
 | `main/decisions/types.ts` | `GuardedDecision` *(type)* | When to use: reading a guarded decision; accepted is true only when the validator agreed. |
 | `main/decisions/types.ts` | `GuardedDecisionRequest` *(type)* | When to use: running a guarded decision with a caller validator and retry budget. |
+| `main/harness/service.ts` | `HarnessService` | When to use: Settings > Harnesses and the app-wide OpenCode notice. Probes the |
+| `main/harness/service.ts` | `HarnessServiceDeps` *(type)* | Boundaries the harness service uses to probe and update OpenCode. |
 | `main/mcp/bridge.ts` | `enabledMcpRows` | When to use: an agent asks which MCP servers it can reach. Only enabled |
 | `main/mcp/bridge.ts` | `McpBridge` | Exposes a read-only MCP lookup to OpenCode beside the Toolbox and schedule |
 | `main/mcp/bridge.ts` | `McpLookupRow` *(type)* | One MCP server as the lookup tool reports it. |
@@ -1205,6 +1213,10 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/stores/event-reducer.ts` | `RunState` *(type)* | The run lifecycle shown for a session. |
 | `renderer/src/stores/event-reducer.ts` | `ReducerState` *(type)* | The slice of state the event reducer owns. |
 | `renderer/src/stores/event-reducer.ts` | `ReducerContext` *(type)* | The active agent for the session that produced the event. |
+| `renderer/src/stores/harness-store.ts` | `stopHarnessStore` | Drop the state push subscription; used by tests that seed the store. |
+| `renderer/src/stores/harness-store.ts` | `useHarnessStore` | Live harness version and update state shared by settings and the app notice. |
+| `renderer/src/stores/harness-store.ts` | `HarnessAction` *(type)* | One renderer-initiated harness probe or upgrade action. |
+| `renderer/src/stores/harness-store.ts` | `HarnessErrorSource` *(type)* | Which harness operation produced the current store error. |
 | `renderer/src/stores/link-store.ts` | `useLinkStore` | Session links, keyed by the session you are chatting in. |
 | `renderer/src/stores/link-store.ts` | `LinkDelivery` *(type)* | How a relayed message reaches a working session. |
 | `renderer/src/stores/link-store.ts` | `SessionLink` *(type)* | One session linked to the chat you are working in. |
@@ -1367,6 +1379,16 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/git.ts` | `TurnFileDiff` *(type)* | One file's change between two OpenCode snapshots, as a reply made it. |
 | `shared/handoff-contracts.ts` | `handoffBriefSchema` | Validate a handoff brief before it is written into a project. |
 | `shared/handoff-contracts.ts` | `HandoffBriefInput` *(type)* | Inferred input for writing a handoff brief. |
+| `shared/harness.ts` | `compareHarnessVersions` | Compare two semantic version strings; malformed values compare equal. |
+| `shared/harness.ts` | `classifyHarnessHealth` | Classify a probed harness version against the minimum and latest versions. |
+| `shared/harness.ts` | `OPENCODE_MIN_VERSION` | Minimum OpenCode version this build of Agent_ supports. |
+| `shared/harness.ts` | `OPENCODE_INSTALL_COMMAND` | Install command shown when OpenCode is missing. |
+| `shared/harness.ts` | `OPENCODE_INSTALL_URL` | Documentation page linked when OpenCode is missing. |
+| `shared/harness.ts` | `HarnessId` *(type)* | Harness identifiers known to settings. |
+| `shared/harness.ts` | `HarnessHealth` *(type)* | Health of an installed harness relative to Agent_'s bounds. |
+| `shared/harness.ts` | `OpenCodeProbeResult` *(type)* | Result of probing the installed OpenCode CLI. |
+| `shared/harness.ts` | `HarnessStatus` *(type)* | Version and update status for one agent harness. |
+| `shared/harness.ts` | `HarnessSnapshot` *(type)* | All harness statuses shown under Settings > Harnesses. |
 | `shared/labels.ts` | `label` | Resolve a label, interpolating `{name}` placeholders. |
 | `shared/labels.ts` | `LabelKey` *(type)* | Every user-facing string this build can render. |
 | `shared/mcp-settings.ts` | `mcpServerConfigSchema` | Validate one app-owned MCP server definition, including OAuth references. |
@@ -1601,7 +1623,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (426)
+## Modules (432)
 
 | File | Export | When to use |
 |---|---|---|
@@ -1644,12 +1666,17 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/credentials/safe-storage.ts` | `SafeStorageCipher` | When to use: production wiring of the credential store. This is the only |
 | `main/decisions/errors.ts` | `DecisionCallError` | When to use: a request or transport failure that carries a typed decision |
 | `main/git/status.ts` | `parseChanges` | Turn `git status --porcelain=v1` output into the change list the tree shows. |
+| `main/harness/opencode-probe.ts` | `parseOpenCodeVersion` | Extract the first semantic version from OpenCode CLI version output. |
+| `main/harness/opencode-probe.ts` | `probeOpenCodeVersion` | Probe the installed OpenCode CLI, distinguishing missing from probe failures. |
+| `main/harness/opencode-probe.ts` | `fetchLatestOpenCodeVersion` | Read the latest published OpenCode version from the npm registry. |
+| `main/harness/opencode-probe.ts` | `upgradeOpenCode` | Run the explicit `opencode upgrade` action on the user's machine. |
 | `main/ipc/handlers/a2ui.ts` | `registerA2uiHandlers` | A2UI surface feed reads plus the structured action channel. |
 | `main/ipc/handlers/app.ts` | `registerAppHandlers` | Register bootstrap and bot-creation handlers. |
 | `main/ipc/handlers/browser.ts` | `registerBrowserHandlers` | Register the embedded browser's per-session state reads, navigation, commands, bounds, takeover and HIL replies. |
 | `main/ipc/handlers/chats.ts` | `registerChatHandlers` | Register chat handlers. |
 | `main/ipc/handlers/credentials.ts` | `registerCredentialHandlers` | Register OAuth credential reads, saves and removals. |
 | `main/ipc/handlers/git.ts` | `registerGitHandlers` | Register the read-only git surface behind the Changes panel. |
+| `main/ipc/handlers/harness.ts` | `registerHarnessHandlers` | Register harness status reads and the explicit refresh/upgrade actions. |
 | `main/ipc/handlers/mcp.ts` | `registerMcpHandlers` | Register the read-only MCP server listing behind the MCP tool panel. |
 | `main/ipc/handlers/permissions.ts` | `registerPermissionHandlers` | Register permission listing and approval handlers. |
 | `main/ipc/handlers/projects.ts` | `registerProjectHandlers` | Register project list, create, update, and remove handlers. |
@@ -1873,6 +1900,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/schedules/schedule-time.ts` | `useNow` | When to use: format relative timestamps and keep them ticking in schedule views. |
 | `renderer/src/components/settings/index.ts` | `SettingsPane` | When to use: open the settings surface for general, appearance, tools, agents and modules. |
 | `renderer/src/components/settings/mcp-attempt-start.ts` | `startAttempt` | When to use: begin one sign-in attempt, bounded. A start that arrives after the |
+| `renderer/src/components/settings/retry-focus.tsx` | `useRetryFocus` | Focus handoff for a Retry button that disappears while its load is pending. |
 | `renderer/src/components/settings/role-icon.ts` | `roleIcon` | Resolve a role's icon role to the default pack asset and colour. |
 | `renderer/src/components/settings/use-panel-flow.ts` | `usePanelFlow` | Track which item in a collection is open in a detail panel, and hand focus |
 | `renderer/src/components/shell/index.ts` | `AppSidebar` | When to use: host the active view heading and its side panel. |

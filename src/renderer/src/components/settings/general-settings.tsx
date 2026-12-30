@@ -128,9 +128,8 @@ function BackgroundSettings(): React.JSX.Element {
   )
 }
 
-/** Read-only app and connection details. */
+/** Read-only app and workspace settings. */
 export function GeneralSettings(): React.JSX.Element {
-  const status = useAppStore((state) => state.status)
   const appVersion = useAppStore((state) => state.appVersion)
   const showOpenCodeAgents = useAppStore((state) => state.showOpenCodeAgents)
   const setShowOpenCodeAgents = useAppStore((state) => state.setShowOpenCodeAgents)
@@ -191,16 +190,6 @@ export function GeneralSettings(): React.JSX.Element {
         </div>
       </SettingsSection>
       <BackgroundSettings />
-      <SettingsSection title={label('settings.general.connection')}>
-        <Field name={label('settings.general.status')} value={status.status} />
-        {status.url ? <Field name={label('settings.general.url')} value={status.url} /> : null}
-        {status.version ? (
-          <Field name={label('settings.general.serverVersion')} value={status.version} />
-        ) : null}
-        {status.error ? (
-          <Field name={label('settings.general.error')} value={status.error} />
-        ) : null}
-      </SettingsSection>
     </div>
   )
 }

@@ -1,0 +1,105 @@
+/** Minimum OpenCode version this build of Agent_ supports. */
+export const OPENCODE_MIN_VERSION = '2.3.0'
+/** Install command shown when OpenCode is missing. */
+export const OPENCODE_INSTALL_COMMAND = 'npm i -g @opencode/cli@latest'
+/** Documentation page linked when OpenCode is missing. */
+export const OPENCODE_INSTALL_URL = 'https://github.com/anomalyco/opencode#installation'
+
+/** Harness identifiers known to settings. */
+export type HarnessId = 'opencode'
+
+/** Health of an installed harness relative to Agent_'s bounds. */
+export type HarnessHealth =
+  'checking' | 'ok' | 'update-available' | 'update-required' | 'missing' | 'error'
+
+/** Result of probing the installed OpenCode CLI. */
+export type OpenCodeProbeResult =
+  | { status: 'found'; version: string }
+  | { status: 'missing' }
+  | { status: 'error'; message: string }
+
+/** Version and update status for one agent harness. */
+export interface HarnessStatus {
+  id: HarnessId
+  health: HarnessHealth
+  installed: boolean
+  version?: string
+  minimumVersion: string
+  latestVersion?: string
+  latestError?: string
+  probeError?: string
+  updating: boolean
+  upgradeError?: string
+  checkedAt?: number
+}
+
+/** All harness statuses shown under Settings > Harnesses. */
+export interface HarnessSnapshot {
+  opencode: HarnessStatus
+}
+
+interface ParsedVersion {
+  core: number[]
+  pre: string[]
+}
+
+function parseVersion(value: string): ParsedVersion | null {
+  const cleaned = value.trim().replace(/^v/i, '').split('+')[0] ?? ''
+  const dash = cleaned.indexOf('-')
+  const corePart = dash >= 0 ? cleaned.slice(0, dash) : cleaned
+  const prePart = dash >= 0 ? cleaned.slice(dash + 1) : ''
+  const parts = corePart.split('.')
+  if (parts.length < 3 || parts.some((part) => !/^\d+$/.test(part))) return null
+  return {
+    core: parts.slice(0, 3).map(Number),
+    pre: prePart ? prePart.split('.').filter(Boolean) : []
+  }
+}
+
+function comparePrerelease(left: string[], right: string[]): number {
+  if (left.length === 0 && right.length === 0) return 0
+  if (left.length === 0) return 1
+  if (right.length === 0) return -1
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const a = left[index]
+    const b = right[index]
+    if (a === undefined) return -1
+    if (b === undefined) return 1
+    if (a === b) continue
+    const aNumber = /^\d+$/.test(a)
+    const bNumber = /^\d+$/.test(b)
+    if (aNumber && bNumber) return Number(a) - Number(b)
+    if (aNumber !== bNumber) return aNumber ? -1 : 1
+    return a < b ? -1 : 1
+  }
+  return 0
+}
+
+/** Compare two semantic version strings; malformed values compare equal. */
+export function compareHarnessVersions(left: string, right: string): number {
+  const a = parseVersion(left)
+  const b = parseVersion(right)
+  if (!a || !b) return 0
+  for (let index = 0; index < 3; index += 1) {
+    const diff = a.core[index]! - b.core[index]!
+    if (diff !== 0) return diff
+  }
+  return comparePrerelease(a.pre, b.pre)
+}
+
+/** Classify a probed harness version against the minimum and latest versions. */
+export function classifyHarnessHealth(input: {
+  installed: boolean
+  version?: string
+  minimumVersion: string
+  latestVersion?: string
+  error?: string
+}): HarnessHealth {
+  if (input.error && (!input.installed || !input.version)) return 'error'
+  if (!input.installed || !input.version) return 'missing'
+  if (compareHarnessVersions(input.version, input.minimumVersion) < 0) return 'update-required'
+  if (input.latestVersion && compareHarnessVersions(input.version, input.latestVersion) < 0) {
+    return 'update-available'
+  }
+  return 'ok'
+}

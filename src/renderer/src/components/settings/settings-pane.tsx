@@ -8,6 +8,7 @@ import { AgentSettings } from './agent-settings'
 import { A2uiSettings } from './a2ui-settings'
 import { AppearanceSettings } from './appearance-settings'
 import { GeneralSettings } from './general-settings'
+import { HarnessSettings } from './harness-settings'
 import { McpSettings } from './mcp-settings'
 import { ModulesSettings } from './modules-settings'
 import { ScreenSettings } from './screen-settings'
@@ -16,7 +17,7 @@ import { UpdatesSettings } from './updates-settings'
 
 /**
  * Full-width settings surface, opened from the far-left cog.
- * @surface view.settings - Settings surface with General, Updates, Look and feel, Toolbox, MCP, A2UI, Screening, Agents, and Modules.
+ * @surface view.settings - Settings surface with General, Updates, Look and feel, Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules.
  */
 export function SettingsPane(): React.JSX.Element {
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen)
@@ -61,6 +62,8 @@ export function SettingsPane(): React.JSX.Element {
                 <A2uiSettings />
               ) : tab === 'screen' ? (
                 <ScreenSettings />
+              ) : tab === 'opencode' ? (
+                <HarnessSettings />
               ) : (
                 <AgentSettings section={tab} />
               )}

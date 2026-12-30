@@ -44,6 +44,7 @@ import type { Settings, SetAgentDefaultsInput, TerminalPalette } from './setting
 import type { A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
 import type { UpdateSettingsPatch, UpdateState } from './update'
+import type { HarnessSnapshot } from './harness'
 import type { CreateTeamInput, UpdateTeamInput } from './team-contracts'
 import type { Team } from './team-types'
 import type {
@@ -141,6 +142,14 @@ export interface DesktopApi {
   dismissUpdate(): Promise<UpdateState>
   /** Pushes whenever the update state changes; returns an unsubscribe callback. */
   onUpdateState(listener: (state: UpdateState) => void): () => void
+  /** Current harness versions and update status. */
+  getHarnessState(): Promise<HarnessSnapshot>
+  /** Re-probe OpenCode and refresh the latest published version. */
+  refreshHarness(): Promise<HarnessSnapshot>
+  /** Run the explicit OpenCode upgrade action and return the new status. */
+  upgradeHarness(): Promise<HarnessSnapshot>
+  /** Pushes whenever harness status changes; returns an unsubscribe callback. */
+  onHarnessState(listener: (snapshot: HarnessSnapshot) => void): () => void
   setMcpServerEnabled(input: { name: string; enabled: boolean }): Promise<Settings>
   /** Servers installed in OpenCode's own config, with the app's disable choice. */
   discoverMcpServers(): Promise<McpOpenCodeServer[]>

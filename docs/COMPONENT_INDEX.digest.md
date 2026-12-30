@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-664 modules, 1996 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+674 modules, 2024 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -63,12 +63,15 @@
 | `main/decisions/service.ts` | 3: DEFAULT_DECISION_MODELS, DecisionService, DecisionServiceDeps |
 | `main/decisions/types.ts` | 16: DecisionFailureCode, DecisionChoiceQuestion, DecisionPredicateQuestion, DecisionScoreQuestion, DecisionQuestion, DecisionQuestions, DecisionInput, DecisionError, … (16) |
 | `main/git/status.ts` | 1: parseChanges |
+| `main/harness/opencode-probe.ts` | 4: parseOpenCodeVersion, probeOpenCodeVersion, fetchLatestOpenCodeVersion, upgradeOpenCode |
+| `main/harness/service.ts` | 2: HarnessService, HarnessServiceDeps |
 | `main/ipc/handlers/a2ui.ts` | 1: registerA2uiHandlers |
 | `main/ipc/handlers/app.ts` | 1: registerAppHandlers |
 | `main/ipc/handlers/browser.ts` | 1: registerBrowserHandlers |
 | `main/ipc/handlers/chats.ts` | 1: registerChatHandlers |
 | `main/ipc/handlers/credentials.ts` | 1: registerCredentialHandlers |
 | `main/ipc/handlers/git.ts` | 1: registerGitHandlers |
+| `main/ipc/handlers/harness.ts` | 1: registerHarnessHandlers |
 | `main/ipc/handlers/mcp.ts` | 1: registerMcpHandlers |
 | `main/ipc/handlers/permissions.ts` | 1: registerPermissionHandlers |
 | `main/ipc/handlers/projects.ts` | 1: registerProjectHandlers |
@@ -123,12 +126,9 @@
 | `main/opencode/normalize/event.ts` | 1: normalizeEvent |
 | `main/opencode/normalize/inbox.ts` | 5: toDelivery, promptFileNames, pendingContent, toPendingMessage, PendingContent |
 | `main/opencode/normalize/index.ts` | 8: normalizeEvent, toDelivery, toPendingMessage, toAgentOption, toApprovalPart, toChatTurns, toModelOption, toSessionSummary |
-| `main/opencode/normalize/session.ts` | 5: toSessionSummary, toModelOption, toAgentOption, toApprovalPart, toChatTurns |
-| `main/opencode/normalize/tokens.ts` | 2: toTokenCounts, toModelRef |
-| `main/opencode/normalize/types.ts` | 9: RawEvent, RawSessionInfo, RawToolState, RawAssistantContent, RawTokenUsage, RawUserMessage, RawAssistantMessage, RawCompactionMessage, … (9) |
 
-… and 540 more module(s) — grep the full index.
+… and 550 more module(s) — grep the full index.
 
 > Capped at 120 modules so it can be loaded into every session; the full index is the source of truth.
 
-> 33 user-facing surface(s) (+42 primitive(s)) are catalogued in [SURFACES.md](SURFACES.md) — one surface per capability; find one before adding one (`check-surfaces.mjs --find "<job>"`).
+> 33 user-facing surface(s) (+46 primitive(s)) are catalogued in [SURFACES.md](SURFACES.md) — one surface per capability; find one before adding one (`check-surfaces.mjs --find "<job>"`).

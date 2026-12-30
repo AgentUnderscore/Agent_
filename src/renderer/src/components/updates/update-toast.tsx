@@ -1,17 +1,12 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { label } from '../../../../shared/labels'
 import { clampUpdatePercent, type UpdateState } from '../../../../shared/update'
 import { HintText, WrapText } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { NoticeShell } from '@/components/notifications/notification-stack'
 import { useAppStore } from '@/stores/app-store'
 import { useUpdateStore, type UpdateAction } from '@/stores/update-store'
 import { UpdateProgress } from './update-progress'
-
-/** Return focus to the app shell when the focused notification disappears. */
-function restoreShellFocus(): void {
-  const shell = document.getElementById('app-shell')
-  if (shell instanceof HTMLElement) shell.focus({ preventScroll: true })
-}
 
 function ToastError({ detail }: { detail: string }): React.JSX.Element {
   const trimmed = detail.trim()
@@ -73,13 +68,13 @@ function ToastBody({
   action,
   error,
   preferencePending,
-  onFocusChange
+  focusRef
 }: {
   state: UpdateState
   action: UpdateAction | null
   error: string | null
   preferencePending: boolean
-  onFocusChange: (inside: boolean) => void
+  focusRef: React.RefObject<boolean>
 }): React.JSX.Element {
   const downloading = state.status === 'downloading'
   const percent = downloading ? clampUpdatePercent(state.percent) : null
@@ -90,19 +85,7 @@ function ToastBody({
     : label('updates.toast.ready')
 
   return (
-    <aside
-      aria-label={label('updates.toast.label')}
-      className="fixed right-4 bottom-4 z-50 flex w-full max-w-[min(360px,calc(100vw-32px))] flex-col gap-2 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
-      onFocus={() => {
-        onFocusChange(true)
-      }}
-      onBlur={(event) => {
-        const next = event.relatedTarget
-        if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
-          onFocusChange(false)
-        }
-      }}
-    >
+    <NoticeShell labelText={label('updates.toast.label')} focusRef={focusRef}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <WrapText as="p" className="font-medium">
           {title}
@@ -120,7 +103,7 @@ function ToastBody({
         action={action}
         preferencePending={preferencePending}
       />
-    </aside>
+    </NoticeShell>
   )
 }
 
@@ -135,7 +118,7 @@ export function UpdateToast(): React.JSX.Element {
   const action = useUpdateStore((store) => store.action)
   const error = useUpdateStore((store) => store.error)
   const preferencePending = useAppStore((store) => store.updatePreferencePending)
-  const focusInside = useRef(false)
+  const focusRef = useRef(false)
   const visible =
     state !== null &&
     state.supported &&
@@ -146,21 +129,6 @@ export function UpdateToast(): React.JSX.Element {
     : state?.status === 'downloading'
       ? label('updates.toast.downloading')
       : label('updates.toast.ready')
-
-  useEffect(() => {
-    if (visible || !focusInside.current) return
-    focusInside.current = false
-    restoreShellFocus()
-  }, [visible])
-
-  useEffect(
-    () => () => {
-      if (!focusInside.current) return
-      focusInside.current = false
-      restoreShellFocus()
-    },
-    []
-  )
 
   return (
     <>
@@ -173,9 +141,7 @@ export function UpdateToast(): React.JSX.Element {
           action={action}
           error={error}
           preferencePending={preferencePending !== null}
-          onFocusChange={(inside) => {
-            focusInside.current = inside
-          }}
+          focusRef={focusRef}
         />
       ) : null}
     </>

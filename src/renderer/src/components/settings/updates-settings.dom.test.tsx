@@ -158,6 +158,7 @@ function retryButton(): HTMLButtonElement {
 
 describe('UpdatesSettings', () => {
   it('renders the saved channel, auto-check, interval and version', () => {
+    useUpdateStore.setState({ state: updateState({ status: 'idle' }) })
     useAppStore.setState({
       appVersion: '9.9.9',
       autoUpdateCheck: true,
@@ -181,6 +182,7 @@ describe('UpdatesSettings', () => {
   })
 
   it('saves the channel and reflects the returned settings', async () => {
+    useUpdateStore.setState({ state: updateState({ status: 'idle' }) })
     const user = userEvent.setup()
     render(<UpdatesSettings />)
     const trigger = channelSelect()
@@ -259,6 +261,7 @@ describe('UpdatesSettings', () => {
   })
 
   it('gates preferences before saved settings load', () => {
+    useUpdateStore.setState({ state: updateState({ status: 'idle' }) })
     useAppStore.setState({ screenLoaded: false })
     render(<UpdatesSettings />)
     const region = screen.getByRole('region', { name: label('settings.updates.section') })
@@ -283,6 +286,7 @@ describe('UpdatesSettings', () => {
 
   it('shows an inline save error and keeps the saved channel when saving fails', async () => {
     failNextSave()
+    useUpdateStore.setState({ state: updateState({ status: 'idle' }) })
     const user = userEvent.setup()
     render(<UpdatesSettings />)
     const trigger = channelSelect()
@@ -685,12 +689,14 @@ describe('UpdatesSettings', () => {
     expect(api.checkForUpdates).toHaveBeenCalledTimes(1)
   })
 
-  it('locks the channel select while the update is checking, downloading or ready', () => {
-    for (const state of [
+  it('locks only the channel select while the status is unknown or active', () => {
+    const states: Array<UpdateState | null> = [
+      null,
       updateState({ status: 'checking' }),
       updateState({ status: 'downloading', version: '2.0.0', percent: 30 }),
       updateState({ status: 'ready', version: '2.0.0' })
-    ]) {
+    ]
+    for (const state of states) {
       useUpdateStore.setState({ state })
       const view = render(<UpdatesSettings />)
       expect(channelSelect().disabled).toBe(true)
@@ -698,6 +704,8 @@ describe('UpdatesSettings', () => {
       expect(channelDescription().textContent).not.toContain(
         label('settings.updates.channelDetail')
       )
+      expect(autoCheckSwitch().disabled).toBe(false)
+      expect(intervalInput().disabled).toBe(false)
       view.unmount()
     }
   })
@@ -707,7 +715,8 @@ describe('UpdatesSettings', () => {
       updateState({ status: 'idle' }),
       updateState({ status: 'up-to-date' }),
       updateState({ status: 'error', message: 'Offline' }),
-      updateState({ status: 'idle', supported: false })
+      updateState({ status: 'idle', supported: false }),
+      updateState({ status: 'ready', version: '2.0.0', supported: false })
     ]) {
       useUpdateStore.setState({ state })
       const view = render(<UpdatesSettings />)
@@ -742,6 +751,9 @@ describe('UpdatesSettings', () => {
 
     expect(checkButton('settings.updates.checkNow').disabled).toBe(true)
     expect(restartButton('settings.updates.restartNow').disabled).toBe(true)
+    expect(channelSelect().disabled).toBe(false)
+    expect(channelDescription().textContent).toContain(label('settings.updates.channelDetail'))
+    expect(channelDescription().textContent).not.toContain(label('settings.updates.channelBusy'))
   })
 
   it('places Updates right after General and selects it', () => {

@@ -75,7 +75,44 @@ function SimpleNavItem({
   )
 }
 
-/** Settings rail: top-level pages with the agent sections in an accordion. */
+const HARNESS_SECTIONS: ReadonlyArray<{ tab: SettingsTab; labelKey: LabelKey }> = [
+  { tab: 'opencode', labelKey: 'settings.tabs.opencode' }
+]
+
+function CollapsibleNavGroup({
+  labelKey,
+  open,
+  active,
+  onOpenChange,
+  children
+}: {
+  labelKey: LabelKey
+  open: boolean
+  active: boolean
+  onOpenChange: (open: boolean) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <li>
+      <Collapsible open={open} onOpenChange={onOpenChange}>
+        <CollapsibleTrigger className={navClass(active)}>
+          <span className="flex-1">{label(labelKey)}</span>
+          <ChevronDownIcon
+            className={cn(
+              'size-4 shrink-0 text-muted-foreground transition-transform',
+              open && 'rotate-180'
+            )}
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul className="mt-1 flex flex-col gap-1 border-l border-border/60 ps-3">{children}</ul>
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
+  )
+}
+
+/** Settings rail: top-level pages with the Harnesses and Agents sections in accordions. */
 export function SettingsNav({
   tab,
   onSelect
@@ -84,11 +121,18 @@ export function SettingsNav({
   onSelect: (tab: SettingsTab) => void
 }): React.JSX.Element {
   const [agentsOpen, setAgentsOpen] = useState(true)
+  const [harnessesOpen, setHarnessesOpen] = useState(true)
   const agentsActive = AGENT_SECTIONS.includes(tab as AgentSection)
+  const harnessesActive = tab === 'opencode'
+  const harnessesExpanded = harnessesOpen || harnessesActive
 
   const changeAgentsOpen = (open: boolean): void => {
     setAgentsOpen(open)
     if (open && !agentsActive) onSelect('roles')
+  }
+  const changeHarnessesOpen = (open: boolean): void => {
+    setHarnessesOpen(open)
+    if (open && !harnessesActive) onSelect('opencode')
   }
 
   return (
@@ -106,30 +150,34 @@ export function SettingsNav({
             onSelect={onSelect}
           />
         ))}
-        <li>
-          <Collapsible open={agentsOpen} onOpenChange={changeAgentsOpen}>
-            <CollapsibleTrigger className={navClass(agentsActive)}>
-              <span className="flex-1">{label('settings.tabs.agents')}</span>
-              <ChevronDownIcon
-                className={cn(
-                  'size-4 shrink-0 text-muted-foreground transition-transform',
-                  agentsOpen && 'rotate-180'
-                )}
-              />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <ul className="mt-1 flex flex-col gap-1 border-l border-border/60 ps-3">
-                {AGENT_SECTIONS.map((section) => (
-                  <li key={section}>
-                    <NavItem active={tab === section} onClick={() => onSelect(section)}>
-                      {label(SECTION_LABELS[section])}
-                    </NavItem>
-                  </li>
-                ))}
-              </ul>
-            </CollapsibleContent>
-          </Collapsible>
-        </li>
+        <CollapsibleNavGroup
+          labelKey="settings.tabs.harnesses"
+          open={harnessesExpanded}
+          active={harnessesActive}
+          onOpenChange={changeHarnessesOpen}
+        >
+          {HARNESS_SECTIONS.map((section) => (
+            <li key={section.tab}>
+              <NavItem active={tab === section.tab} onClick={() => onSelect(section.tab)}>
+                {label(section.labelKey)}
+              </NavItem>
+            </li>
+          ))}
+        </CollapsibleNavGroup>
+        <CollapsibleNavGroup
+          labelKey="settings.tabs.agents"
+          open={agentsOpen}
+          active={agentsActive}
+          onOpenChange={changeAgentsOpen}
+        >
+          {AGENT_SECTIONS.map((section) => (
+            <li key={section}>
+              <NavItem active={tab === section} onClick={() => onSelect(section)}>
+                {label(SECTION_LABELS[section])}
+              </NavItem>
+            </li>
+          ))}
+        </CollapsibleNavGroup>
         <SimpleNavItem
           tab="modules"
           current={tab}

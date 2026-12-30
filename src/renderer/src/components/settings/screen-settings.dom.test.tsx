@@ -105,15 +105,18 @@ function threshold(key: LabelKey): HTMLButtonElement {
 }
 
 describe('Screen settings', () => {
-  it('places Screening between A2UI and Agents and selects it', () => {
+  it('places Screening after A2UI and before the Harnesses and Agents groups and selects it', () => {
     const select = vi.fn()
     render(<SettingsNav tab="screen" onSelect={select} />)
     const buttons = screen.getAllByRole('button')
     const index = buttons.findIndex(
       (button) => button.textContent === label('settings.tabs.screening')
     )
+    expect(index).toBeGreaterThan(-1)
     expect(buttons[index - 1].textContent).toBe(label('settings.tabs.a2ui'))
-    expect(buttons[index + 1].textContent).toBe(label('settings.tabs.agents'))
+    expect(buttons[index + 1].textContent).toBe(label('settings.tabs.harnesses'))
+    expect(buttons[index + 2].textContent).toBe(label('settings.tabs.opencode'))
+    expect(buttons[index + 3].textContent).toBe(label('settings.tabs.agents'))
     expect(buttons[index].getAttribute('aria-current')).toBe('page')
     fireEvent.click(buttons[index])
     expect(select).toHaveBeenCalledWith('screen')

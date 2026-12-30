@@ -5,10 +5,13 @@ import { AgentManager } from '@/components/agents'
 import { SchedulesManager } from '@/components/schedules'
 import { SettingsPane } from '@/components/settings'
 import { ToolboxManager } from '@/components/toolbox'
+import { HarnessNotice } from '@/components/harnesses/harness-notice'
+import { NotificationStack } from '@/components/notifications/notification-stack'
 import { AppSidebar, ChatWorkspace, SidebarColumnHandle, SidebarNav } from '@/components/shell'
 import { NewSessionDialog } from '@/components/shell/new-session-dialog'
 import { UpdateToast } from '@/components/updates'
 import { useAppStore } from '@/stores/app-store'
+import { useHarnessStore } from '@/stores/harness-store'
 import { useLayoutStore } from '@/stores/layout-store'
 import { useUpdateStore } from '@/stores/update-store'
 import { DEFAULT_BROWSER_SESSION } from '../../shared/browser'
@@ -33,15 +36,21 @@ function useSettingsSidebar(
   }, [settingsOpen, sidebarOpen, setSidebarOpen])
 }
 
-/** Load automatic-update state once for the app lifetime and mount the update toast. */
-function UpdateNotifications(): React.JSX.Element {
+/** Load update and harness state once for the app lifetime and mount app notices. */
+function AppNotifications(): React.JSX.Element {
   const requested = useRef(false)
   useEffect(() => {
     if (requested.current) return
     requested.current = true
     void useUpdateStore.getState().load()
+    void useHarnessStore.getState().load()
   }, [])
-  return <UpdateToast />
+  return (
+    <NotificationStack>
+      <UpdateToast />
+      <HarnessNotice />
+    </NotificationStack>
+  )
 }
 
 /** Reveal the Browser panel and its requesting session when the agent asks for help. */
@@ -136,7 +145,7 @@ export default function App(): React.JSX.Element {
         {settingsOpen ? null : <SidebarColumnHandle />}
       </div>
       <NewSessionDialog />
-      <UpdateNotifications />
+      <AppNotifications />
     </TooltipProvider>
   )
 }

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { DesktopApi } from '../shared/api'
 import type { BrowserHumanRequestEvent, BrowserStateUpdate } from '../shared/browser'
 import type { UpdateState } from '../shared/update'
+import type { HarnessSnapshot } from '../shared/harness'
 import type { AppEvent } from '../shared/events'
 import type {
   TerminalAttachInput,
@@ -45,6 +46,16 @@ const api: DesktopApi = {
     ipcRenderer.on('updates:stateChanged', handler)
     return () => {
       ipcRenderer.removeListener('updates:stateChanged', handler)
+    }
+  },
+  getHarnessState: () => ipcRenderer.invoke('harness:getState'),
+  refreshHarness: () => ipcRenderer.invoke('harness:refresh'),
+  upgradeHarness: () => ipcRenderer.invoke('harness:upgrade'),
+  onHarnessState: (listener) => {
+    const handler = (_event: unknown, snapshot: HarnessSnapshot): void => listener(snapshot)
+    ipcRenderer.on('harness:stateChanged', handler)
+    return () => {
+      ipcRenderer.removeListener('harness:stateChanged', handler)
     }
   },
   setMcpServerEnabled: (input) => ipcRenderer.invoke('settings:setMcpEnabled', input),

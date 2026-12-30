@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import { label } from '../../../../shared/labels'
 import {
   clampUpdatePercent,
@@ -11,6 +10,7 @@ import { MetaText, Row } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/stores/app-store'
 import { useUpdateStore, type UpdateAction } from '@/stores/update-store'
+import { useRetryFocus } from './retry-focus'
 import {
   AutoCheckRow,
   ChannelRow,
@@ -90,41 +90,6 @@ async function savePreference(
   } catch {
     return false
   }
-}
-
-function useRetryFocus(
-  loading: boolean,
-  showRetry: boolean
-): {
-  statusRef: React.RefObject<HTMLDivElement | null>
-  retryRef: React.RefObject<HTMLButtonElement | null>
-  activateRetry: () => void
-} {
-  const statusRef = useRef<HTMLDivElement>(null)
-  const retryRef = useRef<HTMLButtonElement>(null)
-  const intent = useRef(false)
-
-  useEffect(() => {
-    if (!intent.current) return
-    if (loading) {
-      statusRef.current?.focus({ preventScroll: true })
-      return
-    }
-    if (document.activeElement !== statusRef.current) {
-      intent.current = false
-      return
-    }
-    const target = showRetry ? retryRef.current : statusRef.current
-    target?.focus({ preventScroll: true })
-    intent.current = false
-  }, [loading, showRetry])
-
-  const activateRetry = (): void => {
-    intent.current = true
-    void useUpdateStore.getState().retryLoad()
-  }
-
-  return { statusRef, retryRef, activateRetry }
 }
 
 function UpdateActions({
@@ -268,15 +233,19 @@ export function UpdatesSettings(): React.JSX.Element {
     preferencePending !== null
   const checkDisabled =
     actionsDisabled || updateState?.status === 'downloading' || updateState?.status === 'ready'
+  const channelLocked =
+    updateState === null ||
+    (!unsupported &&
+      (updateState.status === 'checking' ||
+        updateState.status === 'downloading' ||
+        updateState.status === 'ready'))
   const installed = appVersion || updateState?.currentVersion || ''
   const busy = preferencePending !== null || updateAction !== null || !loaded || updateLoading
   const showRetry = updateState === null && updateError !== null && !updateLoading
   const retryDisabled = preferencePending !== null || updateAction !== null || updateLoading
-  const channelLocked =
-    updateState?.status === 'checking' ||
-    updateState?.status === 'downloading' ||
-    updateState?.status === 'ready'
-  const { statusRef, retryRef, activateRetry } = useRetryFocus(updateLoading, showRetry)
+  const { statusRef, retryRef, activateRetry } = useRetryFocus(updateLoading, showRetry, () => {
+    void useUpdateStore.getState().retryLoad()
+  })
 
   return (
     <div className="@container/updates" aria-busy={busy}>

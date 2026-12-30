@@ -70,6 +70,7 @@ export type SettingsTab =
   | 'toolbox'
   | 'a2ui'
   | 'screen'
+  | 'opencode'
   | 'roles'
   | 'avatars'
   | 'teams'

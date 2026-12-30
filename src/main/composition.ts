@@ -57,6 +57,12 @@ import type { BrowserService } from './browser/service'
 import { createMcpBridges } from './bridges'
 import { createElectronUpdateBackend } from './updates/backend'
 import { UpdateService } from './updates/service'
+import {
+  fetchLatestOpenCodeVersion,
+  probeOpenCodeVersion,
+  upgradeOpenCode
+} from './harness/opencode-probe'
+import { HarnessService } from './harness/service'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 
 /** The wired services that IPC and the supervisor depend on. */
@@ -112,6 +118,8 @@ export interface Services {
   decisions: DecisionService
   /** Automatic update checks, state pushes and restart/dismiss actions. */
   updates: UpdateService
+  /** Installed harness versions, update checks and explicit harness upgrades. */
+  harnesses: HarnessService
   /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
   screen: ScreenService
   workspaceFor(bot: Bot): WorkspaceProvider
@@ -389,6 +397,25 @@ function createUpdates(settings: SettingsService): UpdateService {
   return updates
 }
 
+/** Create the harness status service backed by the OpenCode CLI probe. */
+function createHarnesses(supervisor: OpenCodeSupervisor, port: OpenCodePort): HarnessService {
+  return new HarnessService({
+    probeVersion: probeOpenCodeVersion,
+    serverVersion: () => supervisor.status().version,
+    fetchLatest: fetchLatestOpenCodeVersion,
+    upgrade: upgradeOpenCode,
+    restartService: () => port.restartService()
+  })
+}
+
+/** Tool storage beside the app's other data. */
+function createToolbox(): ToolboxService {
+  return new ToolboxService(
+    join(app.getPath('userData'), 'tools'),
+    join(app.getPath('userData'), 'tools.db')
+  )
+}
+
 /** Construct the main-process services once at app startup. */
 export function createServices(): Services {
   const root = join(app.getPath('userData'), 'bots')
@@ -396,10 +423,7 @@ export function createServices(): Services {
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
   const { credentials, adapterPort, broker, decisions } = createMcpWiring(settings)
   const updates = createUpdates(settings)
-  const toolbox = new ToolboxService(
-    join(app.getPath('userData'), 'tools'),
-    join(app.getPath('userData'), 'tools.db')
-  )
+  const toolbox = createToolbox()
   const schedulesFile = join(app.getPath('userData'), 'schedules.json')
   const schedulesDb = join(app.getPath('userData'), 'schedules.db')
   const sessionAgent = createSessionAgent({ registry, chats, port: adapterPort })
@@ -431,6 +455,7 @@ export function createServices(): Services {
     images
   })
   const supervisor = new OpenCodeSupervisor(port)
+  const harnesses = createHarnesses(supervisor, port)
   const terminal = createTerminal({
     registry,
     chats,
@@ -457,6 +482,7 @@ export function createServices(): Services {
     broker,
     decisions,
     updates,
+    harnesses,
     chatRunner,
     ...bridges,
     supervisor,
