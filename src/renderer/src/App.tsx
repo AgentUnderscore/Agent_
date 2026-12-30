@@ -9,6 +9,7 @@ import { AppSidebar, ChatWorkspace, SidebarColumnHandle, SidebarNav } from '@/co
 import { NewSessionDialog } from '@/components/shell/new-session-dialog'
 import { useAppStore } from '@/stores/app-store'
 import { useLayoutStore } from '@/stores/layout-store'
+import { DEFAULT_BROWSER_SESSION } from '../../shared/browser'
 
 /** Collapse the view sidebar while Settings is open and restore it on close. */
 function useSettingsSidebar(
@@ -30,10 +31,14 @@ function useSettingsSidebar(
   }, [settingsOpen, sidebarOpen, setSidebarOpen])
 }
 
-/** Reveal the Browser panel when the agent asks for human help. */
+/** Reveal the Browser panel and its requesting session when the agent asks for help. */
 function useBrowserHumanReveal(): void {
   useEffect(() => {
-    return window.api.onBrowserHumanRequested(() => {
+    return window.api.onBrowserHumanRequested(({ sessionID }) => {
+      const store = useAppStore.getState()
+      if (sessionID !== DEFAULT_BROWSER_SESSION && store.activeSessionID !== sessionID) {
+        void store.selectSession(sessionID)
+      }
       useAppStore.getState().setSidebarView('sessions')
       useAppStore.getState().setToolPanelTab('browser')
       useLayoutStore.getState().setToolOpen(true)

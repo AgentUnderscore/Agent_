@@ -31,8 +31,27 @@ export function createBrowserWiring(
   const browser = createBrowserService()
   const screen = new ScreenService(decisions, { settings })
   const browserBridge = new BrowserBridge(
-    createBrowserToolkit(browser, decisions, (request) => screen.screen(request)),
+    (sessionID) =>
+      createBrowserToolkit(browser, sessionID, decisions, (request) => screen.screen(request)),
     adapterPort
   )
   return { browser, browserBridge, screen }
+}
+
+/**
+ * When to use: wrapping the OpenCode port so every session-removal path
+ * (session delete, project delete, schedule prune, chat cleanup) also tears
+ * down that session's browser view and human desk.
+ */
+export function withBrowserSessionTeardown(
+  port: OpenCodePort,
+  browser: Pick<BrowserService, 'destroy'>
+): OpenCodePort {
+  return {
+    ...port,
+    removeSession: async (sessionID) => {
+      await port.removeSession(sessionID)
+      browser.destroy(sessionID)
+    }
+  }
 }

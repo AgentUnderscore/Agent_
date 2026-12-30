@@ -121,11 +121,7 @@ describe('createDriveDecider', () => {
     const transport: DecisionTransport = { ask, listModels: vi.fn(async () => []) }
     const service = new DecisionService({ transport })
     const { primitives } = fakePrimitives('Please verify that you are human to continue')
-    const result = await runDriveTask(
-      primitives,
-      { goal: 'Sign in', maxSteps: 3 },
-      service
-    )
+    const result = await runDriveTask(primitives, { goal: 'Sign in', maxSteps: 3 }, service)
     expect(ask).not.toHaveBeenCalled()
     expect(result).toMatchObject({ status: 'human_required', gate: 'captcha' })
   })
@@ -151,12 +147,120 @@ describe('runDriveTask', () => {
     const { primitives, act } = fakePrimitives()
     const result = await runDriveTask(primitives, { goal: 'Press Go', maxSteps: 5 }, service)
     expect(ask).toHaveBeenCalledTimes(2)
-    expect(act).toHaveBeenCalledWith({ markId: 1, action: 'click', text: undefined, clearFirst: false })
+    expect(act).toHaveBeenCalledWith({
+      markId: 1,
+      action: 'click',
+      text: undefined,
+      clearFirst: false
+    })
     expect(result).toMatchObject({
       status: 'done',
       goal: 'Press Go',
       steps: [{ step: 1, operation: 'click', target: 1, ok: true }]
     })
+  })
+
+  it('returns blocked before starting when the user already controls the browser', async () => {
+    const ask = vi.fn(async () => ({ answers: {} }))
+    const service = new DecisionService({
+      transport: { ask, listModels: vi.fn(async () => []) }
+    })
+    const { primitives, observe, act } = fakePrimitives()
+    const result = await runDriveTask(
+      primitives,
+      { goal: 'Press Go', maxSteps: 3 },
+      service,
+      () => true
+    )
+    expect(result).toMatchObject({
+      status: 'blocked',
+      goal: 'Press Go',
+      steps: []
+    })
+    expect(result.message).toMatch(/took over/i)
+    expect(ask).not.toHaveBeenCalled()
+    expect(observe).not.toHaveBeenCalled()
+    expect(act).not.toHaveBeenCalled()
+  })
+
+  it('stops before asking the decision model when takeover lands after observe', async () => {
+    let takenOver = false
+    const ask = vi.fn(async () => ({ answers: {} }))
+    const service = new DecisionService({
+      transport: { ask, listModels: vi.fn(async () => []) }
+    })
+    const fake = fakePrimitives()
+    const observe = vi.fn(async (opts: { as?: string }) => {
+      const real = fake.observe as unknown as (input: { as?: string }) => Promise<unknown>
+      const result = await real(opts)
+      takenOver = true
+      return result
+    })
+    const primitives = { ...fake.primitives, observe } as unknown as Primitives
+    const result = await runDriveTask(
+      primitives,
+      { goal: 'Press Go', maxSteps: 3 },
+      service,
+      () => takenOver
+    )
+    expect(result).toMatchObject({ status: 'blocked', goal: 'Press Go', steps: [] })
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(ask).not.toHaveBeenCalled()
+    expect(fake.act).not.toHaveBeenCalled()
+  })
+
+  it('returns blocked when takeover lands during a decision that reports done', async () => {
+    let takenOver = false
+    const ask = vi.fn(async () => {
+      takenOver = true
+      return {
+        answers: {
+          operation: choice('operation', 'done'),
+          done: predicate('done', 0.95)
+        }
+      }
+    })
+    const service = new DecisionService({
+      transport: { ask, listModels: vi.fn(async () => []) }
+    })
+    const { primitives, act } = fakePrimitives()
+    const result = await runDriveTask(
+      primitives,
+      { goal: 'Press Go', maxSteps: 3 },
+      service,
+      () => takenOver
+    )
+    expect(result).toMatchObject({ status: 'blocked', goal: 'Press Go', steps: [] })
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(act).not.toHaveBeenCalled()
+  })
+
+  it('stops the loop with blocked when the user takes over mid-drive', async () => {
+    let takenOver = false
+    const ask = vi.fn(async () => {
+      takenOver = true
+      return {
+        answers: {
+          operation: choice('operation', 'click'),
+          click_target: choice('click_target', '1'),
+          done: predicate('done', 0.1)
+        }
+      }
+    })
+    const service = new DecisionService({
+      transport: { ask, listModels: vi.fn(async () => []) }
+    })
+    const { primitives, observe, act } = fakePrimitives()
+    const result = await runDriveTask(
+      primitives,
+      { goal: 'Press Go', maxSteps: 5 },
+      service,
+      () => takenOver
+    )
+    expect(result).toMatchObject({ status: 'blocked', goal: 'Press Go', steps: [] })
+    expect(observe).toHaveBeenCalled()
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(act).not.toHaveBeenCalled()
   })
 
   it('returns needs_input when a type step has no supplied value', async () => {
@@ -188,11 +292,7 @@ describe('runDriveTask', () => {
       act: vi.fn(async () => ({ ok: true, delta: {} })),
       waitFor
     } as unknown as Primitives
-    const result = await runDriveTask(
-      primitives,
-      { goal: 'Enter an email', maxSteps: 2 },
-      service
-    )
+    const result = await runDriveTask(primitives, { goal: 'Enter an email', maxSteps: 2 }, service)
     expect(result).toMatchObject({
       status: 'needs_input',
       field: { id: 2, name: 'Email', tag: undefined }

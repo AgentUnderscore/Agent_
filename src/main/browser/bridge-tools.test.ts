@@ -24,7 +24,8 @@ const STATE: BrowserState = {
   canGoBack: true,
   canGoForward: false,
   error: null,
-  human: null
+  human: null,
+  control: 'agent'
 }
 
 const MARK = {
@@ -52,7 +53,7 @@ const SELECT_MARK = {
   center: { x: 90, y: 75 }
 }
 
-function setup(options: { screen?: BrowserScreen } = {}): {
+function setup(options: { screen?: BrowserScreen; state?: Partial<BrowserState> } = {}): {
   tools: ClientMcpTool[]
   source: BrowserToolkit
   primitives: {
@@ -118,10 +119,11 @@ function setup(options: { screen?: BrowserScreen } = {}): {
     message: 'Goal already satisfied.',
     durationMs: 2
   }))
+  const state: BrowserState = { ...STATE, ...options.state }
   const source: BrowserToolkit = {
-    state: () => STATE,
-    navigate: vi.fn(async (url: string) => ({ ...STATE, url })),
-    command: vi.fn(async () => STATE),
+    state: () => state,
+    navigate: vi.fn(async (url: string) => ({ ...state, url })),
+    command: vi.fn(async () => state),
     kit: () => ({ primitives, host, target }) as unknown as BrowserKit,
     human,
     drive,
@@ -137,7 +139,15 @@ function setup(options: { screen?: BrowserScreen } = {}): {
         totalLatencyMs: 0
       }))
   }
-  return { tools: buildBrowserTools(source), source, primitives, host, target, human, drive }
+  return {
+    tools: buildBrowserTools(() => source),
+    source,
+    primitives,
+    host,
+    target,
+    human,
+    drive
+  }
 }
 
 async function call(
@@ -575,6 +585,37 @@ describe('buildBrowserTools', () => {
       revision: 4,
       text: 'Example page [1] More'
     })
+  })
+
+  it('resolves the toolkit for the calling session id', async () => {
+    const first = setup()
+    const second = setup()
+    const tools = buildBrowserTools((sessionID) =>
+      sessionID === 'ses_b' ? second.source : first.source
+    )
+
+    await call(tools, 'navigate', { url: 'example.org' })
+
+    expect(first.source.navigate).toHaveBeenCalledWith('example.org')
+    expect(second.source.navigate).not.toHaveBeenCalled()
+
+    const tool = tools.find((item) => item.name === 'navigate')
+    await tool?.handler({ url: 'example.net' }, { sessionID: 'ses_b' })
+    expect(second.source.navigate).toHaveBeenCalledWith('example.net')
+  })
+
+  it('blocks every agent tool while the user has explicitly taken over', async () => {
+    const { tools, source, primitives, human, drive } = setup({ state: { control: 'user' } })
+
+    for (const name of tools.map((item) => item.name)) {
+      await expect(call(tools, name, { action: 'click' })).rejects.toThrow('human_control')
+    }
+    expect(source.navigate).not.toHaveBeenCalled()
+    expect(source.command).not.toHaveBeenCalled()
+    expect(primitives.observe).not.toHaveBeenCalled()
+    expect(primitives.act).not.toHaveBeenCalled()
+    expect(human.request).not.toHaveBeenCalled()
+    expect(drive).not.toHaveBeenCalled()
   })
 
   it('keeps the SDK error code on a primitive failure', async () => {

@@ -271,7 +271,14 @@ describe('checkPayload', () => {
 
 describe('fail', () => {
   it('prefixes the message with a recoverable code', () => {
-    for (const code of ['not_found', 'ambiguous', 'invalid_input', 'timeout', 'failed'] as const) {
+    for (const code of [
+      'not_found',
+      'ambiguous',
+      'invalid_input',
+      'timeout',
+      'human_control',
+      'failed'
+    ] as const) {
       expect(fail(code, 'no such tool').message).toBe(`${code}: no such tool`)
     }
   })

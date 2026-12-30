@@ -9,7 +9,8 @@ import type {
 } from '../../shared/tool-types'
 
 /** The failure codes a bridge caller can recover from. */
-export type BridgeFailure = 'not_found' | 'ambiguous' | 'invalid_input' | 'timeout' | 'failed'
+export type BridgeFailure =
+  'not_found' | 'ambiguous' | 'invalid_input' | 'timeout' | 'human_control' | 'failed'
 
 /** Characters of a row name before it is shortened; the id stays exact. */
 const NAME_CHARS = 60

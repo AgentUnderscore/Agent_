@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-629 modules, 1859 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+651 modules, 1955 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -14,7 +14,8 @@
 | `main/background.ts` | 2: BackgroundService, BackgroundHooks |
 | `main/bots/registry.ts` | 2: BotRegistry, BotPatch |
 | `main/bots/workspace.ts` | 4: buildAgentsDocument, scaffoldWorkspace, upsertImagesRule, writeAgentsDocument |
-| `main/browser/bridge-tools.ts` | 2: buildBrowserTools, BrowserToolkit |
+| `main/bridges.ts` | 2: createMcpBridges, McpBridgeSet |
+| `main/browser/bridge-tools.ts` | 3: buildBrowserTools, BrowserToolkit, BrowserToolkitResolver |
 | `main/browser/bridge.ts` | 1: BrowserBridge |
 | `main/browser/contracts.ts` | 2: BrowserContentsLike, BrowserViewHandle |
 | `main/browser/drive-guard.ts` | 3: validateDriveAnswers, DriveGuardComponent, DriveGuard |
@@ -26,12 +27,15 @@
 | `main/browser/human.ts` | 3: BrowserHumanDesk, BrowserHumanAlert, BrowserHumanDeskOptions |
 | `main/browser/kit.ts` | 3: createBrowserKit, BrowserKit, BrowserKitDeps |
 | `main/browser/rendered-html.ts` | 1: renderedHtmlScript |
+| `main/browser/screen.ts` | 5: screenBrowserContent, screenText, withScreenReport, BrowserScreen, ScreenableBrowser |
 | `main/browser/screenshot-format.ts` | 1: encodeEconomyJpeg |
-| `main/browser/service.ts` | 2: BrowserService, BrowserServiceDeps |
+| `main/browser/service.ts` | 3: BrowserService, BrowserServiceDeps, BrowserServiceHooks |
+| `main/browser/session.ts` | 2: BrowserSession, BrowserSessionDeps |
 | `main/browser/tiers.ts` | 2: tiered, TIER_PREFIX |
 | `main/browser/tool-inputs.ts` | 20: readObserveOptions, readFindOptions, readActOptions, readScreenshotOptions, readSnapshotOptions, readPressKey, readEvaluateScript, readRequestHumanOptions, … (20) |
 | `main/browser/tool-names.ts` | 2: browserToolPath, BROWSER_TOOLSET |
 | `main/browser/tool-results.ts` | 8: trimText, observePayload, findPayload, markRows, marksText, snapshotPayload, evalPayload, BrowserMarkRow |
+| `main/browser/wiring.ts` | 3: createBrowserWiring, withBrowserSessionTeardown, BrowserWiring |
 | `main/chats/adopt.ts` | 2: adoptIntoEmptyProject, AdoptDeps |
 | `main/chats/agent-names.ts` | 3: sessionAgentNames, applyAgentNames, AgentNameSources |
 | `main/chats/convert.ts` | 2: convertSession, ConvertDeps |
@@ -122,12 +126,8 @@
 | `main/opencode/normalize/types.ts` | 9: RawEvent, RawSessionInfo, RawToolState, RawAssistantContent, RawTokenUsage, RawUserMessage, RawAssistantMessage, RawCompactionMessage, … (9) |
 | `main/opencode/port.ts` | 5: CompactionState, ClientMcpHandle, CreateSessionRequest, SessionInfo, OpenCodePort |
 | `main/opencode/supervisor.ts` | 1: OpenCodeSupervisor |
-| `main/projects/config.ts` | 6: teamInstruction, rosterInstruction, removeProjectConfig, applyManagedBlock, writeProjectConfig, writeManagedAgents |
-| `main/projects/handoff.ts` | 1: writeHandoffBrief |
-| `main/projects/registry.ts` | 3: requireProjectFolder, ProjectRegistry, ProjectPatch |
-| `main/roles/registry.ts` | 2: RoleRegistry, RolePatch |
 
-… and 505 more module(s) — grep the full index.
+… and 527 more module(s) — grep the full index.
 
 > Capped at 120 modules so it can be loaded into every session; the full index is the source of truth.
 

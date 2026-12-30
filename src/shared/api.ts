@@ -1,16 +1,14 @@
 import type { ContextUsage } from './context-types'
 import type { AppEvent } from './events'
-import type {
-  A2uiActionRecord,
-  A2uiActionSubmission,
-  A2uiSurfaceRecord
-} from './a2ui-channel'
+import type { A2uiActionRecord, A2uiActionSubmission, A2uiSurfaceRecord } from './a2ui-channel'
 import type {
   BrowserAction,
   BrowserBounds,
+  BrowserControl,
   BrowserHumanReplyInput,
-  BrowserHumanRequest,
-  BrowserState
+  BrowserHumanRequestEvent,
+  BrowserState,
+  BrowserStateUpdate
 } from './browser'
 import type { CreatedFork, SessionFork, SessionForkMode } from './fork-types'
 import type {
@@ -249,20 +247,22 @@ export interface DesktopApi {
   a2uiSubmitAction(input: A2uiActionSubmission): Promise<A2uiActionRecord>
   /** Retry one failed A2UI action with its original message id. */
   a2uiRetryAction(input: { sessionID: string; actionID: string }): Promise<A2uiActionRecord>
-  /** The embedded browser's current URL, title, loading flag and history buttons. */
-  browserState(): Promise<BrowserState>
-  /** Load an address or search phrase in the embedded browser. */
-  browserNavigate(input: { url: string }): Promise<BrowserState>
-  /** Run one toolbar history command in the embedded browser. */
-  browserCommand(input: { action: BrowserAction }): Promise<BrowserState>
-  /** Place the native browser view over the panel viewport, or hide it with null. */
-  browserSetBounds(input: { bounds: BrowserBounds | null }): Promise<void>
-  /** Answer the active human-in-the-loop request as done or cancelled. */
-  browserReplyHuman(input: BrowserHumanReplyInput): Promise<boolean>
-  /** Subscribe to browser state pushes from the main process. */
-  onBrowserState(listener: (state: BrowserState) => void): () => void
-  /** Subscribe to a new human-in-the-loop request so the Browser panel can open. */
-  onBrowserHumanRequested(listener: (request: BrowserHumanRequest) => void): () => void
+  /** One session's embedded browser URL, title, loading flag, history buttons and control. */
+  browserState(sessionID: string): Promise<BrowserState>
+  /** Load an address or search phrase in one session's embedded browser. */
+  browserNavigate(input: { sessionID: string; url: string }): Promise<BrowserState>
+  /** Run one toolbar history command in one session's embedded browser. */
+  browserCommand(input: { sessionID: string; action: BrowserAction }): Promise<BrowserState>
+  /** Place that session's native browser view over the panel viewport, or hide it with null. */
+  browserSetBounds(input: { sessionID: string; bounds: BrowserBounds | null }): Promise<void>
+  /** Explicitly take over a session's browser from the agent, or hand it back. */
+  browserSetControl(input: { sessionID: string; control: BrowserControl }): Promise<BrowserState>
+  /** Answer one session's active human-in-the-loop request as done or cancelled. */
+  browserReplyHuman(input: BrowserHumanReplyInput & { sessionID: string }): Promise<boolean>
+  /** Subscribe to per-session browser state pushes from the main process. */
+  onBrowserState(listener: (update: BrowserStateUpdate) => void): () => void
+  /** Subscribe to a new human-in-the-loop request so the Browser panel can reveal its session. */
+  onBrowserHumanRequested(listener: (event: BrowserHumanRequestEvent) => void): () => void
   /** Agents available in the session's own workspace, for switching. */
   sessionAgents(sessionID: string): Promise<AgentOption[]>
   sessionDiff(input: { sessionID: string; from?: string; to?: string }): Promise<TurnFileDiff[]>

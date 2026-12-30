@@ -135,47 +135,80 @@ function fakeWindow(): { window: BrowserWindow; added: unknown[]; removed: unkno
   return { window: window as unknown as BrowserWindow, added, removed }
 }
 
+interface StatePush {
+  sessionID: string
+  state: BrowserState
+}
+
 function setup(): {
   service: BrowserService
-  handle: ReturnType<typeof fakeHandle>
-  contents: FakeContents
-  states: BrowserState[]
+  handles: Array<ReturnType<typeof fakeHandle>>
+  states: StatePush[]
   window: ReturnType<typeof fakeWindow>
   createView: ReturnType<typeof vi.fn>
   createKit: ReturnType<typeof vi.fn>
+  gates: Array<() => boolean>
 } {
-  const handle = fakeHandle()
+  const handles: Array<ReturnType<typeof fakeHandle>> = []
   const window = fakeWindow()
-  const states: BrowserState[] = []
-  const createView = vi.fn(() => handle)
-  const kit = { target: {}, host: {}, primitives: {}, input: {} } as unknown as BrowserKit
-  const createKit = vi.fn(() => kit)
+  const states: StatePush[] = []
+  const gates: Array<() => boolean> = []
+  const createView = vi.fn(() => {
+    const handle = fakeHandle()
+    handles.push(handle)
+    return handle
+  })
+  const createKit = vi.fn(() => {
+    return {
+      target: {},
+      host: {},
+      primitives: {},
+      input: {
+        setHumanGate: (gate: () => boolean) => {
+          gates.push(gate)
+        }
+      }
+    } as unknown as BrowserKit
+  })
   const service = new BrowserService({
     profile: PROFILE,
     window: () => window.window,
     createView,
     createKit,
-    onState: (state) => states.push(state)
+    onState: (sessionID, state) => states.push({ sessionID, state })
   })
-  return { service, handle, contents: handle.contents, states, window, createView, createKit }
+  return {
+    service,
+    handles,
+    states,
+    window,
+    createView,
+    createKit,
+    gates
+  }
 }
 
 const RECT: BrowserBounds = { x: 10.4, y: 20.6, width: 300.5, height: 200.4 }
+const OTHER_RECT: BrowserBounds = { x: 40, y: 50, width: 420, height: 310 }
 
 describe('BrowserService', () => {
-  it('starts empty and does not create a view just because the panel reported bounds', () => {
+  it('starts empty per session and does not create a view just because the panel reported bounds', () => {
     const { service, createView } = setup()
-    expect(service.state()).toEqual(EMPTY_BROWSER_STATE)
-    service.setBounds(RECT)
-    service.setBounds(null)
+    const session = service.session('ses_a')
+    expect(session.state()).toEqual(EMPTY_BROWSER_STATE)
+    session.setBounds(RECT)
+    session.setBounds(null)
     expect(createView).not.toHaveBeenCalled()
   })
 
-  it('navigates in the host-profile view, places it at the reported bounds and emits state', async () => {
-    const { service, handle, contents, states, window, createView } = setup()
-    service.setBounds(RECT)
+  it('navigates in the session view, places it at the reported bounds and emits state by session', async () => {
+    const { service, handles, states, window, createView } = setup()
+    const session = service.session('ses_a')
+    session.setBounds(RECT)
 
-    const state = await service.navigate('example.com')
+    const state = await session.navigate('example.com')
+    const handle = handles[0]!
+    const contents = handle.contents
 
     expect(createView).toHaveBeenCalledWith(PROFILE)
     expect(contents.loaded).toEqual(['https://example.com/'])
@@ -185,66 +218,73 @@ describe('BrowserService', () => {
     expect(state).toMatchObject({
       url: 'https://example.com/',
       title: 'Title of https://example.com/',
-      error: null
+      error: null,
+      control: 'agent'
     })
-    expect(states.at(-1)).toEqual(state)
+    expect(states.at(-1)).toEqual({ sessionID: 'ses_a', state })
   })
 
   it('turns an unsupported scheme into an error state without creating a view', async () => {
     const { service, createView } = setup()
-    const state = await service.navigate('file:///C:/secret.txt')
+    const state = await service.session('ses_a').navigate('file:///C:/secret.txt')
     expect(createView).not.toHaveBeenCalled()
     expect(state.error).toMatch(/http and https/)
   })
 
   it('clears a load error on the next navigation and reports main-frame failures only', async () => {
-    const { service, contents } = setup()
-    await service.navigate('https://example.com/')
+    const { service, handles } = setup()
+    const session = service.session('ses_a')
+    await session.navigate('https://example.com/')
+    const contents = handles[0]!.contents
 
     contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://example.com/', true)
-    expect(service.state().error).toBeNull()
+    expect(session.state().error).toBeNull()
 
     contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://example.com/', false)
-    expect(service.state().error).toBeNull()
+    expect(session.state().error).toBeNull()
 
     contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://example.com/', true)
-    expect(service.state().error).toBe('ERR_NAME_NOT_RESOLVED (-105)')
+    expect(session.state().error).toBe('ERR_NAME_NOT_RESOLVED (-105)')
 
     contents.loadURLMock.mockRejectedValueOnce(new Error('boom'))
-    const failed = await service.navigate('https://example.org/')
+    const failed = await session.navigate('https://example.org/')
     expect(failed.error).toBe('boom')
 
     contents.loadURLMock.mockResolvedValueOnce(undefined)
-    const recovered = await service.navigate('https://example.org/')
+    const recovered = await session.navigate('https://example.org/')
     expect(recovered.error).toBeNull()
   })
 
   it('hides the view when the panel reports null bounds and shows it again on the next rect', async () => {
-    const { service, handle, window } = setup()
-    await service.navigate('https://example.com/')
+    const { service, handles, window } = setup()
+    const session = service.session('ses_a')
+    await session.navigate('https://example.com/')
+    const handle = handles[0]!
     expect(window.added).toHaveLength(1)
 
-    service.setBounds(null)
+    session.setBounds(null)
     expect(handle.visible.at(-1)).toBe(false)
 
-    service.setBounds(RECT)
+    session.setBounds(RECT)
     expect(handle.visible.at(-1)).toBe(true)
     expect(handle.bounds.at(-1)).toEqual({ x: 10, y: 21, width: 301, height: 200 })
     expect(window.added).toHaveLength(1)
   })
 
   it('runs back, forward, reload and stop only when history allows it', async () => {
-    const { service, contents, createView } = setup()
-    await service.command('back')
+    const { service, handles, createView } = setup()
+    const session = service.session('ses_a')
+    await session.command('back')
     expect(createView).not.toHaveBeenCalled()
 
-    await service.navigate('https://example.com/')
+    await session.navigate('https://example.com/')
+    const contents = handles[0]!.contents
     contents.canBack = true
     contents.canForward = true
-    await service.command('back')
-    await service.command('forward')
-    await service.command('reload')
-    await service.command('stop')
+    await session.command('back')
+    await session.command('forward')
+    await session.command('reload')
+    await session.command('stop')
     expect(contents.backCalls).toBe(1)
     expect(contents.forwardCalls).toBe(1)
     expect(contents.reloadCalls).toBe(1)
@@ -252,55 +292,181 @@ describe('BrowserService', () => {
 
     contents.canBack = false
     contents.canForward = false
-    await service.command('back')
-    await service.command('forward')
+    await session.command('back')
+    await session.command('forward')
     expect(contents.backCalls).toBe(1)
     expect(contents.forwardCalls).toBe(1)
   })
 
+  it('keeps separate views, state and bounds per session when switching', async () => {
+    const { service, handles, createView } = setup()
+    const first = service.session('ses_a')
+    const second = service.session('ses_b')
+
+    first.setBounds(RECT)
+    await first.navigate('https://first.example/')
+    second.setBounds(OTHER_RECT)
+    await second.navigate('https://second.example/')
+
+    expect(createView).toHaveBeenCalledTimes(2)
+    const handleA = handles[0]!
+    const handleB = handles[1]!
+    expect(handleA.contents.loaded).toEqual(['https://first.example/'])
+    expect(handleB.contents.loaded).toEqual(['https://second.example/'])
+    expect(first.state().url).toBe('https://first.example/')
+    expect(second.state().url).toBe('https://second.example/')
+
+    // Leaving a session hides only that view; the other session keeps its own page alive.
+    first.setBounds(null)
+    expect(handleA.visible.at(-1)).toBe(false)
+    expect(handleB.visible.at(-1)).toBe(true)
+
+    // Returning re-shows the original view with its unchanged page.
+    first.setBounds(RECT)
+    second.setBounds(null)
+    expect(handleA.visible.at(-1)).toBe(true)
+    expect(handleB.visible.at(-1)).toBe(false)
+    expect(first.state().url).toBe('https://first.example/')
+    expect(second.state().url).toBe('https://second.example/')
+  })
+
   it('publishes a pending human request in state and clears it when resolved', async () => {
     const { service, states } = setup()
-    const pending = service.human.request({ reason: 'Solve CAPTCHA' }, 'https://example.com/')
-    const active = service.state().human
+    const session = service.session('ses_a')
+    const pending = session.human.request({ reason: 'Solve CAPTCHA' }, 'https://example.com/')
+    const active = session.state().human
     expect(active).toMatchObject({
       reason: 'Solve CAPTCHA',
       url: 'https://example.com/',
       timeoutSeconds: 180
     })
-    expect(states.at(-1)?.human?.id).toBe(active?.id)
+    expect(states.at(-1)?.sessionID).toBe('ses_a')
+    expect(states.at(-1)?.state.human?.id).toBe(active?.id)
 
-    expect(service.human.reply({ id: active!.id, decision: 'resolved' })).toBe(true)
+    expect(session.human.reply({ id: active!.id, decision: 'resolved' })).toBe(true)
     await expect(pending).resolves.toMatchObject({ status: 'resolved' })
-    expect(service.state().human).toBeNull()
-    expect(states.at(-1)?.human).toBeNull()
+    expect(session.state().human).toBeNull()
+    expect(states.at(-1)?.state.human).toBeNull()
   })
 
-  it('cancels a pending human request when the browser is destroyed', async () => {
+  it('cancels a pending human request when its session is destroyed', async () => {
     const { service } = setup()
-    const pending = service.human.request({ reason: 'Waiting' }, '')
-    service.destroy()
+    const session = service.session('ses_a')
+    const pending = session.human.request({ reason: 'Waiting' }, '')
+    service.destroy('ses_a')
     await expect(pending).resolves.toMatchObject({ status: 'cancelled' })
-    expect(service.state().human).toBeNull()
+    expect(service.session('ses_a').state().human).toBeNull()
   })
 
   it('builds one automation kit per view and destroy detaches and closes it', async () => {
-    const { service, handle, window, createView, createKit, contents } = setup()
-    expect(service.kit()).toBe(service.kit())
+    const { service, handles, window, createView, createKit, gates } = setup()
+    const session = service.session('ses_a')
+    expect(session.kit()).toBe(session.kit())
     expect(createKit).toHaveBeenCalledTimes(1)
-    expect(createKit).toHaveBeenCalledWith(handle, expect.any(Function))
+    expect(createKit).toHaveBeenCalledWith(handles[0], expect.any(Function))
+    const handle = handles[0]!
+    const contents = handle.contents
     const pageVisible = createKit.mock.calls[0]?.[1] as () => boolean
     expect(pageVisible()).toBe(false)
-    service.setBounds(RECT)
+    session.setBounds(RECT)
     expect(pageVisible()).toBe(true)
-    service.setBounds(null)
+    session.setBounds(null)
     expect(pageVisible()).toBe(false)
 
-    service.destroy()
+    service.destroy('ses_a')
     expect(window.removed).toEqual([handle.view])
     expect(contents.closeCalls).toBe(1)
 
-    service.kit()
+    const replacement = service.session('ses_a')
+    replacement.kit()
     expect(createView).toHaveBeenCalledTimes(2)
     expect(createKit).toHaveBeenCalledTimes(2)
+    expect(gates).toHaveLength(2)
+  })
+
+  it('ignores the renderer bounds cleanup after a session is destroyed', async () => {
+    const { service, handles, createView } = setup()
+    await service.session('ses_a').navigate('https://example.com/')
+    service.destroy('ses_a')
+
+    service.setBounds('ses_a', RECT)
+    expect(createView).toHaveBeenCalledTimes(1)
+
+    const fresh = service.session('ses_a')
+    expect(fresh.state()).toEqual(EMPTY_BROWSER_STATE)
+    fresh.kit()
+    expect(createView).toHaveBeenCalledTimes(2)
+    expect(handles[1]!.visible.at(-1)).toBe(false)
+  })
+
+  it('keeps other session views alive when one session is destroyed', async () => {
+    const { service, handles, window } = setup()
+    const first = service.session('ses_a')
+    const second = service.session('ses_b')
+    await first.navigate('https://first.example/')
+    await second.navigate('https://second.example/')
+    const handleA = handles[0]!
+    const handleB = handles[1]!
+
+    service.destroy('ses_a')
+
+    expect(handleA.contents.closeCalls).toBe(1)
+    expect(handleB.contents.closeCalls).toBe(0)
+    expect(window.removed).toEqual([handleA.view])
+    expect(second.state().url).toBe('https://second.example/')
+    await second.navigate('https://still-alive.example/')
+    expect(handleB.contents.loaded).toContain('https://still-alive.example/')
+
+    service.destroy()
+    expect(handleB.contents.closeCalls).toBe(1)
+    expect(window.removed).toEqual([handleA.view, handleB.view])
+  })
+
+  it('takes explicit user control per session and refuses synthetic input until hand back', async () => {
+    const { service, states, gates } = setup()
+    const first = service.session('ses_a')
+    const second = service.session('ses_b')
+    first.kit()
+    second.kit()
+    const gateA = gates[0]!
+    const gateB = gates[1]!
+    expect(gateA()).toBe(false)
+
+    const taken = first.setControl('user')
+    expect(taken.control).toBe('user')
+    expect(first.state().control).toBe('user')
+    expect(gateA()).toBe(true)
+    expect(gateB()).toBe(false)
+    expect(second.state().control).toBe('agent')
+    expect(states.at(-1)).toEqual({ sessionID: 'ses_a', state: taken })
+
+    const pushes = states.length
+    expect(first.setControl('user')).toBe(taken)
+    expect(states).toHaveLength(pushes)
+
+    const handedBack = first.setControl('agent')
+    expect(handedBack.control).toBe('agent')
+    expect(gateA()).toBe(false)
+    expect(second.state().control).toBe('agent')
+  })
+
+  it('clears the shared desktop alert only after every session human request is settled', async () => {
+    const { service } = setup()
+    const alert = { ask: vi.fn(), clear: vi.fn() }
+    service.configure({ humanAlert: alert })
+    const first = service.session('ses_a')
+    const second = service.session('ses_b')
+
+    const pendingA = first.human.request({ reason: 'Help A' }, 'https://a.example/')
+    const pendingB = second.human.request({ reason: 'Help B' }, 'https://b.example/')
+    expect(alert.ask).toHaveBeenCalledTimes(2)
+
+    first.human.resolve()
+    await pendingA
+    expect(alert.clear).not.toHaveBeenCalled()
+
+    second.human.resolve()
+    await pendingB
+    expect(alert.clear).toHaveBeenCalledTimes(1)
   })
 })

@@ -11,7 +11,7 @@ import { createA2uiChooser } from './a2ui/choose'
 import { A2uiService } from './a2ui/service'
 import type { BrowserBridge } from './browser/bridge'
 import type { BrowserService } from './browser/service'
-import { createBrowserWiring } from './browser/wiring'
+import { createBrowserWiring, withBrowserSessionTeardown } from './browser/wiring'
 import type { DecisionService } from './decisions/service'
 import { McpBridge } from './mcp/bridge'
 import { withMcpBridges } from './opencode/adapter/directory-bridge'
@@ -54,25 +54,18 @@ export function createMcpBridges(
   const sink: A2uiSurfaceSink = async (sessionID, input) => {
     await a2ui.recordSurface(sessionID, input)
   }
-  const a2uiBridge = new A2uiBridge(
-    adapterPort,
-    sink,
-    createA2uiChooser(decisions, settings)
-  )
-  const { browser, browserBridge, screen } = createBrowserWiring(
-    adapterPort,
-    decisions,
-    settings
-  )
+  const a2uiBridge = new A2uiBridge(adapterPort, sink, createA2uiChooser(decisions, settings))
+  const { browser, browserBridge, screen } = createBrowserWiring(adapterPort, decisions, settings)
   // The action sender talks through the wrapped port so the a2ui bridge is
   // registered for the directory before an action prompt reaches OpenCode.
-  const port = withMcpBridges(adapterPort, [
+  const bridgedPort = withMcpBridges(adapterPort, [
     toolboxBridge,
     scheduleBridge,
     mcpBridge,
     a2uiBridge,
     browserBridge
   ])
+  const port = withBrowserSessionTeardown(bridgedPort, browser)
   const a2ui = new A2uiService(a2uiFile, (sessionID, text, options) =>
     port.prompt(sessionID, text, options)
   )

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DesktopApi } from '../shared/api'
-import type { BrowserHumanRequest, BrowserState } from '../shared/browser'
+import type { BrowserHumanRequestEvent, BrowserStateUpdate } from '../shared/browser'
 import type { AppEvent } from '../shared/events'
 import type {
   TerminalAttachInput,
@@ -31,8 +31,7 @@ const api: DesktopApi = {
   setKeepRunningInTray: (input) => ipcRenderer.invoke('settings:setKeepRunningInTray', input),
   setToolboxShortcut: (input) => ipcRenderer.invoke('settings:setToolboxShortcut', input),
   setA2uiChooser: (input) => ipcRenderer.invoke('settings:setA2uiChooser', input),
-  setA2uiChooserThreshold: (input) =>
-    ipcRenderer.invoke('settings:setA2uiChooserThreshold', input),
+  setA2uiChooserThreshold: (input) => ipcRenderer.invoke('settings:setA2uiChooserThreshold', input),
   setScreen: (input) => ipcRenderer.invoke('settings:setScreen', input),
   listScreenChecks: () => ipcRenderer.invoke('screen:catalog'),
   setMcpServerEnabled: (input) => ipcRenderer.invoke('settings:setMcpEnabled', input),
@@ -108,27 +107,27 @@ const api: DesktopApi = {
   listSessions: () => ipcRenderer.invoke('session:list'),
   createSession: (input) => ipcRenderer.invoke('session:create', input),
   messages: (sessionID) => ipcRenderer.invoke('session:messages', { sessionID }),
-  sessionContextUsage: (sessionID) =>
-    ipcRenderer.invoke('session:contextUsage', { sessionID }),
+  sessionContextUsage: (sessionID) => ipcRenderer.invoke('session:contextUsage', { sessionID }),
   compactSession: (sessionID) => ipcRenderer.invoke('session:compact', { sessionID }),
   a2uiSurfaces: (sessionID) => ipcRenderer.invoke('a2ui:surfaces', { sessionID }),
   a2uiActions: (sessionID) => ipcRenderer.invoke('a2ui:actions', { sessionID }),
   a2uiSubmitAction: (input) => ipcRenderer.invoke('a2ui:submitAction', input),
   a2uiRetryAction: (input) => ipcRenderer.invoke('a2ui:retryAction', input),
-  browserState: () => ipcRenderer.invoke('browser:getState'),
+  browserState: (sessionID) => ipcRenderer.invoke('browser:getState', { sessionID }),
   browserNavigate: (input) => ipcRenderer.invoke('browser:navigate', input),
   browserCommand: (input) => ipcRenderer.invoke('browser:command', input),
   browserSetBounds: (input) => ipcRenderer.invoke('browser:setBounds', input),
+  browserSetControl: (input) => ipcRenderer.invoke('browser:setControl', input),
   browserReplyHuman: (input) => ipcRenderer.invoke('browser:replyHuman', input),
   onBrowserState: (listener) => {
-    const handler = (_event: unknown, state: BrowserState): void => listener(state)
+    const handler = (_event: unknown, update: BrowserStateUpdate): void => listener(update)
     ipcRenderer.on('browser:stateChanged', handler)
     return () => {
       ipcRenderer.removeListener('browser:stateChanged', handler)
     }
   },
   onBrowserHumanRequested: (listener) => {
-    const handler = (_event: unknown, request: BrowserHumanRequest): void => listener(request)
+    const handler = (_event: unknown, event: BrowserHumanRequestEvent): void => listener(event)
     ipcRenderer.on('browser:humanRequested', handler)
     return () => {
       ipcRenderer.removeListener('browser:humanRequested', handler)

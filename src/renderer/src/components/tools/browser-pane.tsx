@@ -5,13 +5,18 @@ import {
   GlobeIcon,
   RotateCwIcon,
   TriangleAlertIcon,
-  XIcon
+  XIcon,
+  type LucideIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useAppStore } from '@/stores/app-store'
 import {
   EMPTY_BROWSER_STATE,
+  browserSessionKey,
+  type BrowserAction,
   type BrowserBounds,
+  type BrowserControl,
   type BrowserHumanReplyInput,
   type BrowserHumanRequest,
   type BrowserState
@@ -22,8 +27,8 @@ import { EmptyPane } from './empty-pane'
 const OVERLAY_SELECTOR =
   '[data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="context-menu-content"]'
 
-/** Keep the native view aligned with its renderer-owned viewport. */
-function useBrowserViewport(): React.RefObject<HTMLDivElement | null> {
+/** Keep one session's native view aligned with its renderer-owned viewport. */
+function useBrowserViewport(sessionID: string): React.RefObject<HTMLDivElement | null> {
   const viewportRef = useRef<HTMLDivElement>(null)
   const lastBounds = useRef<string | undefined>(undefined)
 
@@ -48,7 +53,7 @@ function useBrowserViewport(): React.RefObject<HTMLDivElement | null> {
       const serialized = JSON.stringify(bounds)
       if (serialized === lastBounds.current) return
       lastBounds.current = serialized
-      void window.api.browserSetBounds({ bounds }).catch(() => undefined)
+      void window.api.browserSetBounds({ sessionID, bounds }).catch(() => undefined)
     }
     const schedule = (): void => {
       if (frame === undefined) frame = requestAnimationFrame(measure)
@@ -69,18 +74,81 @@ function useBrowserViewport(): React.RefObject<HTMLDivElement | null> {
       observer.disconnect()
       overlayObserver.disconnect()
       window.removeEventListener('resize', schedule)
-      void window.api.browserSetBounds({ bounds: null }).catch(() => undefined)
+      void window.api.browserSetBounds({ sessionID, bounds: null }).catch(() => undefined)
     }
-  }, [])
+  }, [sessionID])
 
   return viewportRef
 }
 
-/** Address editing and history commands for the native browser. */
+/** History and loading commands, disabled while the agent drives the page. */
+function browserHistoryActions(
+  browser: BrowserState,
+  locked: boolean
+): Array<{ action: BrowserAction; icon: LucideIcon; disabled: boolean; name: string }> {
+  return [
+    {
+      action: 'back',
+      icon: ArrowLeftIcon,
+      disabled: locked || !browser.canGoBack,
+      name: label('browser.back')
+    },
+    {
+      action: 'forward',
+      icon: ArrowRightIcon,
+      disabled: locked || !browser.canGoForward,
+      name: label('browser.forward')
+    },
+    {
+      action: browser.loading ? 'stop' : 'reload',
+      icon: browser.loading ? XIcon : RotateCwIcon,
+      disabled: locked,
+      name: browser.loading ? label('browser.stop') : label('browser.reload')
+    }
+  ]
+}
+
+/** Explicit handoff between the agent's tools and the person at the panel. */
+function BrowserControlButton({
+  sessionID,
+  control,
+  onState
+}: {
+  sessionID: string
+  control: BrowserControl
+  onState: (state: BrowserState) => void
+}): React.JSX.Element {
+  const [pending, setPending] = useState(false)
+  return (
+    <Button
+      type="button"
+      variant={control === 'agent' ? 'outline' : 'secondary'}
+      size="sm"
+      className="h-7 shrink-0"
+      disabled={pending}
+      aria-busy={pending}
+      onClick={() => {
+        if (pending) return
+        setPending(true)
+        void window.api
+          .browserSetControl({ sessionID, control: control === 'agent' ? 'user' : 'agent' })
+          .then(onState)
+          .catch(() => undefined)
+          .finally(() => setPending(false))
+      }}
+    >
+      {control === 'agent' ? label('browser.takeOver') : label('browser.handBack')}
+    </Button>
+  )
+}
+
+/** Address editing, history commands and control handoff for the native browser. */
 function BrowserToolbar({
+  sessionID,
   browser,
   onState
 }: {
+  sessionID: string
   browser: BrowserState
   onState: (state: BrowserState) => void
 }): React.JSX.Element {
@@ -90,40 +158,21 @@ function BrowserToolbar({
     setPreviousUrl(browser.url)
     setDraft(browser.url)
   }
-  const actions = [
-    {
-      action: 'back',
-      icon: ArrowLeftIcon,
-      disabled: !browser.canGoBack,
-      name: label('browser.back')
-    },
-    {
-      action: 'forward',
-      icon: ArrowRightIcon,
-      disabled: !browser.canGoForward,
-      name: label('browser.forward')
-    },
-    {
-      action: browser.loading ? 'stop' : 'reload',
-      icon: browser.loading ? XIcon : RotateCwIcon,
-      disabled: false,
-      name: browser.loading ? label('browser.stop') : label('browser.reload')
-    }
-  ] as const
+  const locked = browser.control === 'agent'
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        if (!draft.trim()) return
+        if (locked || !draft.trim()) return
         void window.api
-          .browserNavigate({ url: draft })
+          .browserNavigate({ sessionID, url: draft })
           .then(onState)
           .catch(() => undefined)
       }}
       className="flex h-10 shrink-0 items-center gap-1 border-b border-border/60 px-2"
     >
-      {actions.map(({ action, icon: Icon, disabled, name }) => (
+      {browserHistoryActions(browser, locked).map(({ action, icon: Icon, disabled, name }) => (
         <Button
           key={action}
           type="button"
@@ -135,7 +184,7 @@ function BrowserToolbar({
           disabled={disabled}
           onClick={() => {
             void window.api
-              .browserCommand({ action })
+              .browserCommand({ sessionID, action })
               .then(onState)
               .catch(() => undefined)
           }}
@@ -148,10 +197,12 @@ function BrowserToolbar({
         placeholder={label('browser.addressPlaceholder')}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
+        disabled={locked}
         autoComplete="off"
         spellCheck={false}
         className="h-7 min-w-0 flex-1 text-xs"
       />
+      <BrowserControlButton sessionID={sessionID} control={browser.control} onState={onState} />
       <span role="status" className="sr-only">
         {browser.loading ? label('browser.loading') : ''}
       </span>
@@ -161,6 +212,7 @@ function BrowserToolbar({
 
 /** Submit one request's answer without optimistically clearing authoritative state. */
 function useBrowserHumanReply(
+  sessionID: string,
   request: BrowserHumanRequest,
   onState: (state: BrowserState) => void
 ): {
@@ -178,13 +230,13 @@ function useBrowserHumanReply(
     setPending(decision)
     setError(false)
     try {
-      const accepted = await window.api.browserReplyHuman({ id: request.id, decision })
+      const accepted = await window.api.browserReplyHuman({ sessionID, id: request.id, decision })
       if (!accepted) setError(true)
-      onState(await window.api.browserState())
+      onState(await window.api.browserState(sessionID))
     } catch {
       setError(true)
       try {
-        onState(await window.api.browserState())
+        onState(await window.api.browserState(sessionID))
       } catch {
         // Keep the request visible; the user can retry.
       }
@@ -199,15 +251,17 @@ function useBrowserHumanReply(
 
 /** Keep help-request controls in layout above, rather than over, the native page. */
 function BrowserHumanBanner({
+  sessionID,
   request,
   onState
 }: {
+  sessionID: string
   request: BrowserHumanRequest
   onState: (state: BrowserState) => void
 }): React.JSX.Element {
   const remaining = (): number => Math.max(0, Math.ceil((request.expiresAt - Date.now()) / 1000))
   const [seconds, setSeconds] = useState(remaining)
-  const { pending, error, reply } = useBrowserHumanReply(request, onState)
+  const { pending, error, reply } = useBrowserHumanReply(sessionID, request, onState)
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -258,27 +312,71 @@ function BrowserHumanBanner({
   )
 }
 
+/** Subscribe to one session's browser state and drop late results from other sessions. */
+function useBrowserSession(): {
+  sessionID: string
+  browser: BrowserState
+  applyState: (update: BrowserState | ((current: BrowserState) => BrowserState)) => void
+} {
+  const activeSessionID = useAppStore((state) => state.activeSessionID)
+  const sessionID = browserSessionKey(activeSessionID)
+  const [shownSession, setShownSession] = useState(sessionID)
+  const [browser, setBrowser] = useState<BrowserState>(EMPTY_BROWSER_STATE)
+  if (shownSession !== sessionID) {
+    setShownSession(sessionID)
+    setBrowser(EMPTY_BROWSER_STATE)
+  }
+
+  useEffect(() => {
+    let alive = true
+    const unsubscribe = window.api.onBrowserState((update) => {
+      if (update.sessionID === sessionID) setBrowser(update.state)
+    })
+    void window.api
+      .browserState(sessionID)
+      .then((state) => {
+        if (alive) setBrowser(state)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+      unsubscribe()
+    }
+  }, [sessionID])
+
+  const applyState = (update: BrowserState | ((current: BrowserState) => BrowserState)): void => {
+    if (browserSessionKey(useAppStore.getState().activeSessionID) !== sessionID) return
+    setBrowser(update)
+  }
+
+  return { sessionID, browser, applyState }
+}
+
 /**
  * The built-in browser: a URL bar and history controls around a native view
  * the main process places over the viewport box.
  * @surface panel.browser - Built-in browser with an address bar the agent can drive.
  */
 export function BrowserPane(): React.JSX.Element {
-  const [browser, setBrowser] = useState<BrowserState>(EMPTY_BROWSER_STATE)
-  const viewportRef = useBrowserViewport()
-
-  useEffect(() => {
-    const unsubscribe = window.api.onBrowserState(setBrowser)
-    void window.api
-      .browserState()
-      .then(setBrowser)
-      .catch(() => undefined)
-    return unsubscribe
-  }, [])
+  const { sessionID, browser, applyState } = useBrowserSession()
+  const viewportRef = useBrowserViewport(sessionID)
 
   return (
     <div className="panel-column">
-      <BrowserToolbar browser={browser} onState={setBrowser} />
+      <BrowserToolbar
+        key={sessionID}
+        sessionID={sessionID}
+        browser={browser}
+        onState={applyState}
+      />
+      {browser.control === 'user' ? (
+        <div
+          role="status"
+          className="shrink-0 border-b border-border/60 bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
+        >
+          {label('browser.takenOver')}
+        </div>
+      ) : null}
       {browser.error ? (
         <div
           role="alert"
@@ -290,9 +388,10 @@ export function BrowserPane(): React.JSX.Element {
       {browser.human ? (
         <BrowserHumanBanner
           key={browser.human.id}
+          sessionID={sessionID}
           request={browser.human}
           onState={(state) =>
-            setBrowser((current) => (current.human?.id === browser.human?.id ? state : current))
+            applyState((current) => (current.human?.id === browser.human?.id ? state : current))
           }
         />
       ) : null}

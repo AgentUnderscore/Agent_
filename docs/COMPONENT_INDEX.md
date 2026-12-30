@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 629 files, 1859 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 651 files, 1955 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -22,7 +22,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/tools/terminal-layout-store.ts` | `rememberLayout` | Persist a workspace's groups for a reload or crash, if storage allows. |
 | `renderer/src/stores/layout-store.ts` | `useLayoutStore` | Layout preferences that outlive a session but are not app data. |
 
-## Components (303)
+## Components (304)
 
 | File | Export | When to use |
 |---|---|---|
@@ -205,6 +205,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/components/settings/role-editor.tsx` | `RoleEditor` | Edit one role and report whether it differs from the saved role. |
 | `renderer/src/components/settings/role-editor.tsx` | `RolePatch` *(type)* | Editable role fields. |
 | `renderer/src/components/settings/roles-settings.tsx` | `RolesSettings` | Role library: browse the grid, then edit one role at a time. |
+| `renderer/src/components/settings/screen-settings.tsx` | `ScreenSettings` | Screen prompts for injection: detector switches, review thresholds and deterministic checks. |
 | `renderer/src/components/settings/settings-cards.tsx` | `CardGrid` | Responsive grid for settings cards. |
 | `renderer/src/components/settings/settings-cards.tsx` | `SettingsCard` | A settings card: a button that opens an item's detail panel, or a static |
 | `renderer/src/components/settings/settings-cards.tsx` | `AddCard` | Dashed grid card that creates a new item. |
@@ -428,7 +429,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (1051)
+## Types (1131)
 
 | File | Export | When to use |
 |---|---|---|
@@ -446,16 +447,19 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/background.ts` | `BackgroundHooks` *(type)* | What the tray needs from the app shell. |
 | `main/bots/registry.ts` | `BotRegistry` | Store and create bots, and keep every bot workspace scaffolded. |
 | `main/bots/registry.ts` | `BotPatch` *(type)* | A partial update to an agent profile. |
+| `main/bridges.ts` | `createMcpBridges` | When to use: constructing the client-MCP bridges and the port that routes |
+| `main/bridges.ts` | `McpBridgeSet` *(type)* | When to use: the client-MCP bridges and port produced by main composition. |
 | `main/browser/bridge-tools.ts` | `buildBrowserTools` | When to use: the browser client-MCP bridge — the tiered tools exposed to |
-| `main/browser/bridge-tools.ts` | `BrowserToolkit` *(type)* | What the browser tools drive; BrowserService implements it and tests fake it. |
+| `main/browser/bridge-tools.ts` | `BrowserToolkit` *(type)* | What the browser tools drive; one BrowserSession implements it and tests fake it. |
+| `main/browser/bridge-tools.ts` | `BrowserToolkitResolver` *(type)* | When to use: the browser bridge picks the toolkit for the call's OpenCode session. |
 | `main/browser/contracts.ts` | `BrowserContentsLike` *(type)* | The slice of Electron.WebContents the browser service drives; faked in tests. |
 | `main/browser/contracts.ts` | `BrowserViewHandle` *(type)* | One hosted browser view, wrapped so the service never imports Electron at runtime. |
 | `main/browser/drive-guard.ts` | `validateDriveAnswers` | When to use: the validator passed to DecisionService.decideGuarded for |
 | `main/browser/drive-guard.ts` | `DriveGuardComponent` *(type)* | When to use: one observed component as drive passes it to the decision guard. |
 | `main/browser/drive-guard.ts` | `DriveGuard` *(type)* | When to use: the deterministic policy drive attaches to each decision call. |
 | `main/browser/drive.ts` | `createDriveDecider` | When to use: the guarded DriveDecide port for driveTask. It stops on a |
-| `main/browser/drive.ts` | `runDriveTask` | When to use: running a browser drive goal through the app's decision service. |
-| `main/browser/drive.ts` | `createBrowserToolkit` | When to use: app composition — adapt the live BrowserService to the bridge |
+| `main/browser/drive.ts` | `runDriveTask` | When to use: running a browser drive goal through the app's decision service; |
+| `main/browser/drive.ts` | `createBrowserToolkit` | When to use: app composition — adapt one BrowserService session to the bridge |
 | `main/browser/drive.ts` | `DriveDecisionSource` *(type)* | The slice of DecisionService drive needs; tests pass a fake decideGuarded. |
 | `main/browser/human.ts` | `BrowserHumanDesk` | When to use: the browser's human-in-the-loop lifecycle — one pending request |
 | `main/browser/human.ts` | `BrowserHumanAlert` *(type)* | How the app summons and alerts the person while a request is pending. |
@@ -463,8 +467,16 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/browser/kit.ts` | `createBrowserKit` | When to use: a created browser view — build the humanised pointer/keyboard, |
 | `main/browser/kit.ts` | `BrowserKit` *(type)* | The Hypagon automation stack bound to one browser view. |
 | `main/browser/kit.ts` | `BrowserKitDeps` *(type)* | What the host needs from the running app when it builds a kit. |
-| `main/browser/service.ts` | `BrowserService` | When to use: the app's embedded browser — owns the native view, its navigation |
+| `main/browser/screen.ts` | `screenBrowserContent` | When to use: screening text a browser tool is about to return and getting the |
+| `main/browser/screen.ts` | `screenText` | When to use: joining untrusted text fields (title and body) into the one string a browser tool screens. |
+| `main/browser/screen.ts` | `withScreenReport` | When to use: attaching a screen report to a browser tool payload without changing it when screening is off. |
+| `main/browser/screen.ts` | `BrowserScreen` *(type)* | When to use: the browser bridge's view of the screen service, injected so browser tests fake it. |
+| `main/browser/screen.ts` | `ScreenableBrowser` *(type)* | When to use: the minimal browser shape needed to read the current URL for screen provenance. |
+| `main/browser/service.ts` | `BrowserService` | When to use: the app's embedded browser manager — keeps one independent |
 | `main/browser/service.ts` | `BrowserServiceDeps` *(type)* | What the service needs from the app; the Electron view and automation kit are injected. |
+| `main/browser/service.ts` | `BrowserServiceHooks` *(type)* | Push and desktop-alert hooks wired once the main window exists. |
+| `main/browser/session.ts` | `BrowserSession` | When to use: one agent session's embedded browser — owns its native view, |
+| `main/browser/session.ts` | `BrowserSessionDeps` *(type)* | What one session's browser needs from the app; views and automation kits are injected. |
 | `main/browser/tool-inputs.ts` | `readObserveOptions` | When to use: browser_observe handler — validate args into SDK ObserveOptions. |
 | `main/browser/tool-inputs.ts` | `readFindOptions` | When to use: browser_find handler — validate args into SDK FindOptions. |
 | `main/browser/tool-inputs.ts` | `readActOptions` | When to use: browser_act handler — validate args into SDK ActOptions. |
@@ -493,6 +505,9 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/browser/tool-results.ts` | `snapshotPayload` | When to use: browser_snapshot handler — bound the rendered content and name its format. |
 | `main/browser/tool-results.ts` | `evalPayload` | When to use: browser_evaluate_javascript handler — make any page value JSON-safe and bounded. |
 | `main/browser/tool-results.ts` | `BrowserMarkRow` *(type)* | One compact Set-of-Marks row suitable for JSON tool output. |
+| `main/browser/wiring.ts` | `createBrowserWiring` | When to use: constructing the embedded browser, the screen service and the |
+| `main/browser/wiring.ts` | `withBrowserSessionTeardown` | When to use: wrapping the OpenCode port so every session-removal path |
+| `main/browser/wiring.ts` | `BrowserWiring` *(type)* | When to use: the browser service, screen service and browser bridge wired together for main composition. |
 | `main/chats/adopt.ts` | `adoptIntoEmptyProject` | When to use: move a session into a project that has no agent of its own. The |
 | `main/chats/adopt.ts` | `AdoptDeps` *(type)* | What adopting a session needs; passed in so this stays a plain function. |
 | `main/chats/agent-names.ts` | `sessionAgentNames` | Friendly names for one session's workspace agents, keyed by agent id: |
@@ -649,6 +664,59 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/schedules/watcher.ts` | `RunWatcher` | Tracks run completion events so a schedule can wait for its own session to |
 | `main/schedules/watcher.ts` | `RunOutcome` *(type)* | How a scheduled session's run ended. |
 | `main/schedules/watcher.ts` | `RunWaitResult` *(type)* | What a waiting report learned: an outcome, or that the wait expired. |
+| `main/screen/chunk.ts` | `chunkText` | When to use: splitting long untrusted text into overlapping windows so every character is screened. |
+| `main/screen/chunk.ts` | `JEV_CHUNK` | When to use: choosing the default Jev window (6k chars with a 300-char overlap). |
+| `main/screen/chunk.ts` | `ChunkOptions` *(type)* | When to use: sizing one chunk window for a detector that accepts bounded text. |
+| `main/screen/contracts.ts` | `ScreenSurface` *(type)* | When to use: telling the screen where untrusted text came from so policy and reports can name it. |
+| `main/screen/contracts.ts` | `ScreenRequest` *(type)* | When to use: one untrusted text payload submitted to the screen service. |
+| `main/screen/contracts.ts` | `ScreenSeverity` *(type)* | When to use: ordering a screen finding so a report can show the strongest evidence first. |
+| `main/screen/contracts.ts` | `ScreenDetectorName` *(type)* | When to use: the detector names the screen service composes. |
+| `main/screen/contracts.ts` | `ScreenFinding` *(type)* | When to use: one piece of evidence from a detector; the message is trusted boilerplate, excerpt is untrusted text. |
+| `main/screen/contracts.ts` | `DetectorOutcome` *(type)* | When to use: the complete result of one detector for one request. |
+| `main/screen/contracts.ts` | `ScreenDecision` *(type)* | When to use: the verdicts a caller can branch on; suspicious content is |
+| `main/screen/contracts.ts` | `ScreenVerdict` *(type)* | When to use: the combined screen answer returned to a caller such as a browser tool or future service consumer. |
+| `main/screen/contracts.ts` | `ScreenDetector` *(type)* | When to use: implementing a detector that plugs into the screen service. |
+| `main/screen/deterministic/normalize.ts` | `normalizeForScan` | When to use: building the normalized view deterministic patterns are also matched against. |
+| `main/screen/deterministic/normalize.ts` | `ScanView` *(type)* | When to use: the de-obfuscated scan view plus the tricks that changed it. |
+| `main/screen/deterministic/rules.ts` | `P1_PATTERNS` | When to use: matching P1 instruction-override phrases, with per-pattern weights. |
+| `main/screen/deterministic/rules.ts` | `P3_PATTERNS` | When to use: matching P3 exfiltration instructions aimed at an assistant. |
+| `main/screen/deterministic/rules.ts` | `P4_PATTERNS` | When to use: matching P4 behaviour-manipulation instructions. |
+| `main/screen/deterministic/rules.ts` | `ZERO_WIDTH_CHARS` | When to use: the zero-width code points tracked as hidden-instruction padding. |
+| `main/screen/deterministic/rules.ts` | `BIDI_CONTROL_PATTERN` | When to use: matching Trojan-Source bidirectional control characters in a pattern check. |
+| `main/screen/deterministic/rules.ts` | `UNICODE_TAG_PATTERN` | When to use: matching Unicode Tags used for invisible ASCII smuggling in a pattern check. |
+| `main/screen/deterministic/rules.ts` | `MARKDOWN_REF_COMMENT` | When to use: finding GFM/Markdown reference comments that may hide instructions. |
+| `main/screen/deterministic/rules.ts` | `HIDDEN_COMMENT_KEYWORDS` | When to use: keywords that turn a hidden comment into a suspicious hidden instruction. |
+| `main/screen/deterministic/rules.ts` | `WHITESPACE_PADDING_PATTERN` | When to use: spotting long horizontal or vertical padding runs (SkillSpector P9 subset). |
+| `main/screen/deterministic/rules.ts` | `BASE64_BLOB` | When to use: finding candidate base64 blobs for the obfuscated-payload check. |
+| `main/screen/deterministic/rules.ts` | `CONFUSABLES` | When to use: mapping Cyrillic/Greek homoglyphs back to Latin for the normalized scan view. |
+| `main/screen/deterministic/rules.ts` | `WeightedPattern` *(type)* | When to use: one pattern table entry with its own confidence weight. |
+| `main/screen/deterministic/types.ts` | `DeterministicPattern` *(type)* | When to use: one regex pattern inside a deterministic check, with an optional weight and message. |
+| `main/screen/deterministic/types.ts` | `DeterministicMatch` *(type)* | When to use: one regex match returned by the shared pattern matcher or a custom check. |
+| `main/screen/deterministic/types.ts` | `DeterministicPatternOptions` *(type)* | When to use: adjusting the pattern matcher when a custom check reuses it on decoded text. |
+| `main/screen/deterministic/types.ts` | `DeterministicRunContext` *(type)* | When to use: the context handed to a custom deterministic check's run function. |
+| `main/screen/deterministic/types.ts` | `DeterministicCheckBase` *(type)* | When to use: metadata shared by pattern and custom deterministic checks. |
+| `main/screen/deterministic/types.ts` | `PatternCheckSpec` *(type)* | When to use: defining a deterministic check as a table of regex patterns. |
+| `main/screen/deterministic/types.ts` | `CustomCheckSpec` *(type)* | When to use: defining a deterministic check with its own evaluation function. |
+| `main/screen/deterministic/types.ts` | `DeterministicCheck` *(type)* | When to use: defining one deterministic check in the screen's check library. |
+| `main/screen/deterministic/types.ts` | `DeterministicCheckOverride` *(type)* | When to use: overriding one deterministic check from code or configuration. |
+| `main/screen/deterministic/types.ts` | `DeterministicLibraryConfig` *(type)* | When to use: adding, replacing, disabling or reweighting checks in a library. |
+| `main/screen/deterministic/types.ts` | `DeterministicCheckInfo` *(type)* | When to use: listing one check in the catalog shown to settings or documentation. |
+| `main/screen/deterministic/types.ts` | `DeterministicRunOptions` *(type)* | When to use: running the library over text while skipping runtime-disabled check ids. |
+| `main/screen/deterministic/types.ts` | `DeterministicCheckLibrary` *(type)* | When to use: the resolved deterministic check library the screen service and settings read from. |
+| `main/screen/jev-detector.ts` | `JevScreenDetector` | When to use: screening untrusted text with Jev through DecisionService, chunking long payloads. |
+| `main/screen/jev-detector.ts` | `JevDetectorOptions` *(type)* | When to use: tuning the Jev detector's chunk window, chunk limit, concurrency, per-call timeout and overall deadline. |
+| `main/screen/policy.ts` | `evaluateScreen` | When to use: turning detector outcomes into clear/review/unscreened with |
+| `main/screen/policy.ts` | `SCREEN_POLICY` | When to use: the default review gates for the screen service. |
+| `main/screen/policy.ts` | `ScreenPolicy` *(type)* | When to use: one review threshold per detector signal; override in tests or future settings. |
+| `main/screen/policy.ts` | `ScreenEvaluation` *(type)* | When to use: the combined decision, completeness flag and reason codes for a verdict. |
+| `main/screen/report.ts` | `toScreenReport` | When to use: projecting a screen verdict into the compact report attached |
+| `main/screen/report.ts` | `SCREEN_REVIEW_NOTE` | When to use: telling a model how to treat content whose screen verdict is review. |
+| `main/screen/report.ts` | `SCREEN_UNSCREENED_NOTE` | When to use: telling a model that semantic screening did not complete. |
+| `main/screen/report.ts` | `ScreenReportFinding` *(type)* | When to use: one compact finding in a ScreenReport, without raw excerpt text. |
+| `main/screen/report.ts` | `ScreenReport` *(type)* | When to use: the compact verdict attached to a tool reply payload; never produced for disabled screening. |
+| `main/screen/service.ts` | `ScreenService` | When to use: the app's one prompt-injection screen service, composed from deterministic checks and Jev. |
+| `main/screen/service.ts` | `ScreenSettingsSource` *(type)* | When to use: giving the screen service a live settings reader; SettingsService.read() satisfies it. |
+| `main/screen/service.ts` | `ScreenServiceOptions` *(type)* | When to use: configuring the screen service's check library, policy gates, Jev detector and verdict cache. |
 | `main/sessions/owned.ts` | `sessionDirectories` | Every workspace the app can ask for sessions, bots first then chats. |
 | `main/sessions/owned.ts` | `listSessions` | List sessions across every workspace, de-duplicated and newest first. A chat |
 | `main/sessions/owned.ts` | `SessionWorkspace` *(type)* | One workspace that may own sessions: a bot's, or a chat's. |
@@ -1198,23 +1266,20 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/a2ui.ts` | `A2uiRenderInput` *(type)* | Parsed `a2ui_render` tool input. |
 | `shared/a2ui.ts` | `A2uiBudgetResult` *(type)* | Outcome of checking one render call against the shared safety budgets. |
 | `shared/api.ts` | `DesktopApi` *(type)* | The narrow IPC surface exposed to the renderer as window.api. |
+| `shared/browser.ts` | `browserSessionKey` | Normalize a session id into the browser manager's stable map key. |
 | `shared/browser.ts` | `resolveBrowserUrl` | When to use: the address bar and the agent navigate tool — turn a URL, host |
+| `shared/browser.ts` | `DEFAULT_BROWSER_SESSION` | The session key for browser work when no session has been selected yet. |
 | `shared/browser.ts` | `EMPTY_BROWSER_STATE` | The starting state before any page has loaded. |
-| `shared/browser.ts` | `browserNavigateSchema` | Validate an address-bar submission before it reaches the browser service. |
-| `shared/browser.ts` | `browserCommandSchema` | Validate one toolbar history command. |
-| `shared/browser.ts` | `browserBoundsSchema` | Validate a viewport rect, or null when the native view must hide. |
-| `shared/browser.ts` | `browserReplyHumanSchema` | Validate the panel's Done or Cancel answer to the active human request. |
 | `shared/browser.ts` | `BrowserHumanRequest` *(type)* | A pending human-in-the-loop request shown in the Browser panel. |
 | `shared/browser.ts` | `BrowserHumanResult` *(type)* | What a human-in-the-loop request ends with. |
 | `shared/browser.ts` | `BrowserHumanRequestInput` *(type)* | What the agent's request_human tool asks the browser to do. |
 | `shared/browser.ts` | `BrowserHumanReplyInput` *(type)* | What the panel sends back when the person finishes or cancels. |
+| `shared/browser.ts` | `BrowserControl` *(type)* | Who controls a session's browser: the agent's tools, or the person at the panel. |
 | `shared/browser.ts` | `BrowserState` *(type)* | What the embedded browser shows and the toolbar can offer. |
 | `shared/browser.ts` | `BrowserBounds` *(type)* | A native browser view rect in window CSS pixels. |
 | `shared/browser.ts` | `BrowserAction` *(type)* | The toolbar commands the renderer may ask the main process to run. |
-| `shared/browser.ts` | `BrowserNavigateInput` *(type)* | Inferred input for an address-bar navigation. |
-| `shared/browser.ts` | `BrowserCommandInput` *(type)* | Inferred input for a toolbar command. |
-| `shared/browser.ts` | `BrowserBoundsInput` *(type)* | Inferred input for view placement. |
-| `shared/browser.ts` | `BrowserReplyHumanInput` *(type)* | Inferred input for answering a human request. |
+| `shared/browser.ts` | `BrowserStateUpdate` *(type)* | One session's state push; the renderer filters out other sessions. |
+| `shared/browser.ts` | `BrowserHumanRequestEvent` *(type)* | One session's human-in-the-loop request push, so the panel can reveal it. |
 | `shared/chat-contracts.ts` | `chatParticipantSchema` | One invited participant, shared by chat and project contracts. |
 | `shared/chat-contracts.ts` | `chatTeamRefSchema` | A team reference carried by a chat or project. |
 | `shared/chat-contracts.ts` | `createChatSchema` | Validate a new chat and its invited participants. |
@@ -1385,6 +1450,22 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/schedule-types.ts` | `ScheduleSettingsInput` *(type)* | Settings a create and a change accept with the same meaning. |
 | `shared/schedule-types.ts` | `CreateScheduleInput` *(type)* | Create a schedule; enabled defaults to true. |
 | `shared/schedule-types.ts` | `UpdateScheduleInput` *(type)* | Change one schedule; omitted fields keep their value. |
+| `shared/screen-settings.ts` | `resolveScreenSettings` | When to use: filling missing or partial screen settings with production |
+| `shared/screen-settings.ts` | `applyScreenSettingsPatch` | When to use: applying a validated settings patch over current screen |
+| `shared/screen-settings.ts` | `SCREEN_THRESHOLD_KEYS` | Threshold keys the screen policy reads; each can be tuned from settings. |
+| `shared/screen-settings.ts` | `SCREEN_PROBABILITY_THRESHOLDS` | Coarse confidence levels the settings UI offers for probability thresholds. |
+| `shared/screen-settings.ts` | `SCREEN_EXFIL_THRESHOLDS` | Exfiltration score levels (0-4 scale) the settings UI offers. |
+| `shared/screen-settings.ts` | `DEFAULT_SCREEN_THRESHOLDS` | When to use: starting from the production screen configuration when no saved settings exist. |
+| `shared/screen-settings.ts` | `DEFAULT_SCREEN_SETTINGS` | When to use: starting from screening fully enabled with the production thresholds. |
+| `shared/screen-settings.ts` | `screenThresholdsSchema` | Validate one complete persisted threshold object. |
+| `shared/screen-settings.ts` | `screenThresholdsPatchSchema` | Validate a partial threshold update. |
+| `shared/screen-settings.ts` | `screenSettingsSchema` | Validate the persisted screen settings block. |
+| `shared/screen-settings.ts` | `screenSettingsPatchSchema` | Validate a partial screen settings update sent over IPC. |
+| `shared/screen-settings.ts` | `ScreenThresholdKey` *(type)* | One screen policy threshold name. |
+| `shared/screen-settings.ts` | `ScreenThresholds` *(type)* | When to use: reading or patching the review gates the screen policy applies to detector scores. |
+| `shared/screen-settings.ts` | `ScreenSettings` *(type)* | When to use: toggling screening as a whole or partially per detector and deterministic check. |
+| `shared/screen-settings.ts` | `ScreenSettingsPatch` *(type)* | When to use: partially updating screen settings from the settings UI or IPC. |
+| `shared/screen-settings.ts` | `ScreenCheckInfo` *(type)* | When to use: showing one deterministic check in the settings UI. |
 | `shared/settings.ts` | `settingsSchema` | Validate persisted user settings read from disk. |
 | `shared/settings.ts` | `setModuleSchema` | Validate a module enablement change. |
 | `shared/settings.ts` | `setEnabledSchema` | Validate a preference that is one on/off switch. |
@@ -1484,7 +1565,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (406)
+## Modules (421)
 
 | File | Export | When to use |
 |---|---|---|
@@ -1529,7 +1610,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/git/status.ts` | `parseChanges` | Turn `git status --porcelain=v1` output into the change list the tree shows. |
 | `main/ipc/handlers/a2ui.ts` | `registerA2uiHandlers` | A2UI surface feed reads plus the structured action channel. |
 | `main/ipc/handlers/app.ts` | `registerAppHandlers` | Register bootstrap and bot-creation handlers. |
-| `main/ipc/handlers/browser.ts` | `registerBrowserHandlers` | Register the embedded browser's state reads, navigation, commands, view placement and HIL replies. |
+| `main/ipc/handlers/browser.ts` | `registerBrowserHandlers` | Register the embedded browser's per-session state reads, navigation, commands, bounds, takeover and HIL replies. |
 | `main/ipc/handlers/chats.ts` | `registerChatHandlers` | Register chat handlers. |
 | `main/ipc/handlers/credentials.ts` | `registerCredentialHandlers` | Register OAuth credential reads, saves and removals. |
 | `main/ipc/handlers/git.ts` | `registerGitHandlers` | Register the read-only git surface behind the Changes panel. |
@@ -1599,6 +1680,13 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/schedules/session-policy.ts` | `startsFresh` | When to use: decide whether the next run should start a new session. A zero |
 | `main/schedules/ticker.ts` | `SchedulerTicker` | The clock and run loop behind the scheduler: a light tick that starts due |
 | `main/schedules/usage.ts` | `sumUsage` | Sum one run's assistant-turn usage. Cost stays null unless at least one turn |
+| `main/screen/deterministic/builtin-checks.ts` | `BUILTIN_CHECKS` | When to use: the default checks the screen service runs; extend or replace via library config. |
+| `main/screen/deterministic/detector.ts` | `DeterministicScreenDetector` | When to use: adapting a deterministic check library to the ScreenService detector contract. |
+| `main/screen/deterministic/library.ts` | `createDeterministicLibrary` | When to use: building the deterministic check library from the built-ins |
+| `main/screen/deterministic/prohibition.ts` | `isDirectlyProhibited` | When to use: asking whether a matched pattern is governed by a direct "do not / never" rule. |
+| `main/screen/jev-questions.ts` | `SCREEN_OPERATOR_TASK` | When to use: the operator-facing task label sent in every Jev screen state. |
+| `main/screen/jev-questions.ts` | `JEV_QUESTIONS` | When to use: the one batched Jev request used for every screened chunk. |
+| `main/screen/preferences.ts` | `saveScreenSettings` | When to use: merging a validated screen settings patch into persisted |
 | `main/sessions/fork-service.ts` | `ForkService` | Copy a session and own the link from the copy back to its source. A briefing |
 | `main/sessions/forks.ts` | `SessionForkStore` | Persist the app-owned link from each fork back to its source. OpenCode answers |
 | `main/settings.ts` | `SettingsService` | Persist per-user settings (module overrides, visibility, avatar packs, models). |
@@ -1839,6 +1927,14 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/agent-config.ts` | `resolveAgentSummary` | The role ids and skills an agent resolves to, for display. |
 | `shared/agent-context.ts` | `withAgentContext` | Prefix a message with the agent that wrote the reply before it. |
 | `shared/agent-context.ts` | `stripAgentContext` | The user's text without the marker, or the text unchanged when there is none. |
+| `shared/browser-contracts.ts` | `browserSessionKeySchema` | Validate a session id carried by every session-scoped browser IPC call. |
+| `shared/browser-contracts.ts` | `browserStateSchema` | Validate a state read for one session. |
+| `shared/browser-contracts.ts` | `browserNavigateSchema` | Validate an address-bar submission before it reaches the browser service. |
+| `shared/browser-contracts.ts` | `browserCommandSchema` | Validate one toolbar history command. |
+| `shared/browser-contracts.ts` | `browserBoundsSchema` | Validate a viewport rect, or null when the native view must hide. |
+| `shared/browser-contracts.ts` | `browserSetControlSchema` | Validate an explicit control handoff between the agent and the person. |
+| `shared/browser-contracts.ts` | `browserReplyHumanSchema` | Validate the panel's Done or Cancel answer to the active human request. |
+| `shared/browser-contracts.ts` | `browserSessionReplyHumanSchema` | Validate a panel reply together with the session whose desk receives it. |
 | `shared/config.ts` | `appConfig` | Build-time configuration: user-facing labels and module defaults. |
 | `shared/dev-roles.ts` | `buildDevRoles` | The development team's shipped roles, appended to the general role library. |
 | `shared/links.ts` | `openExternalSchema` | Validate a web link before handing it to the operating system. |

@@ -147,34 +147,38 @@ async function refreshWorkspaceGuidance(services: Services): Promise<void> {
 
 /** Route browser state to the renderer and alert the desktop for human requests. */
 function installBrowserHumanAlerts(services: Services): void {
-  let lastHumanID: string | null = null
-  services.browser.setNotifier((state) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('browser:stateChanged', state)
-      if (state.human && state.human.id !== lastHumanID) {
-        mainWindow.webContents.send('browser:humanRequested', state.human)
-      }
-    }
-    lastHumanID = state.human?.id ?? null
-  })
-  services.browser.human.setAlert({
-    ask: (request, bringToFront) => {
-      if (Notification.isSupported()) {
-        const note = new Notification({
-          title: label('browser.human.title'),
-          body: request.reason,
-          urgency: 'critical'
-        })
-        note.on('click', () => showWindow())
-        note.show()
-      }
-      if (bringToFront) {
-        showWindow()
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true)
+  const pendingHumans = new Map<string, string>()
+  services.browser.configure({
+    onState: (sessionID, state) => {
+      const request = state.human
+      const previous = pendingHumans.get(sessionID)
+      if (request) pendingHumans.set(sessionID, request.id)
+      else pendingHumans.delete(sessionID)
+      if (!mainWindow || mainWindow.isDestroyed()) return
+      mainWindow.webContents.send('browser:stateChanged', { sessionID, state })
+      if (request && request.id !== previous) {
+        mainWindow.webContents.send('browser:humanRequested', { sessionID, request })
       }
     },
-    clear: () => {
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false)
+    humanAlert: {
+      ask: (request, bringToFront) => {
+        if (Notification.isSupported()) {
+          const note = new Notification({
+            title: label('browser.human.title'),
+            body: request.reason,
+            urgency: 'critical'
+          })
+          note.on('click', () => showWindow())
+          note.show()
+        }
+        if (bringToFront) {
+          showWindow()
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true)
+        }
+      },
+      clear: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false)
+      }
     }
   })
 }

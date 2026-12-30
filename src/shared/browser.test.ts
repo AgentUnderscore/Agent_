@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { browserSessionKey, resolveBrowserUrl } from './browser'
 import {
   browserBoundsSchema,
   browserCommandSchema,
   browserNavigateSchema,
   browserReplyHumanSchema,
-  resolveBrowserUrl
-} from './browser'
+  browserSessionReplyHumanSchema,
+  browserSetControlSchema,
+  browserStateSchema
+} from './browser-contracts'
 
 describe('resolveBrowserUrl', () => {
   it('keeps http and https addresses intact', () => {
@@ -31,24 +34,70 @@ describe('resolveBrowserUrl', () => {
   })
 })
 
+describe('browserSessionKey', () => {
+  it('keeps real session ids and falls back for absent or blank ids', () => {
+    expect(browserSessionKey('ses_123')).toBe('ses_123')
+    expect(browserSessionKey('  ses_123  ')).toBe('ses_123')
+    expect(browserSessionKey(null)).toBe('default')
+    expect(browserSessionKey(undefined)).toBe('default')
+    expect(browserSessionKey('   ')).toBe('default')
+  })
+})
+
 describe('browser IPC schemas', () => {
-  it('accepts a valid navigation, command and bounds payload', () => {
-    expect(browserNavigateSchema.parse({ url: ' https://example.com ' })).toEqual({
+  it('accepts a valid navigation, command, bounds, state and control payload', () => {
+    expect(
+      browserNavigateSchema.parse({ sessionID: 'ses_1', url: ' https://example.com ' })
+    ).toEqual({
+      sessionID: 'ses_1',
       url: 'https://example.com'
     })
-    expect(browserCommandSchema.parse({ action: 'reload' })).toEqual({ action: 'reload' })
-    expect(browserBoundsSchema.parse({ bounds: { x: 0, y: 0, width: 10, height: 10 } })).toEqual({
+    expect(browserCommandSchema.parse({ sessionID: 'ses_1', action: 'reload' })).toEqual({
+      sessionID: 'ses_1',
+      action: 'reload'
+    })
+    expect(
+      browserBoundsSchema.parse({
+        sessionID: 'ses_1',
+        bounds: { x: 0, y: 0, width: 10, height: 10 }
+      })
+    ).toEqual({
+      sessionID: 'ses_1',
       bounds: { x: 0, y: 0, width: 10, height: 10 }
     })
-    expect(browserBoundsSchema.parse({ bounds: null })).toEqual({ bounds: null })
+    expect(browserBoundsSchema.parse({ sessionID: 'ses_1', bounds: null })).toEqual({
+      sessionID: 'ses_1',
+      bounds: null
+    })
+    expect(browserStateSchema.parse({ sessionID: 'ses_1' })).toEqual({ sessionID: 'ses_1' })
+    expect(browserSetControlSchema.parse({ sessionID: 'ses_1', control: 'user' })).toEqual({
+      sessionID: 'ses_1',
+      control: 'user'
+    })
+    expect(browserSetControlSchema.parse({ sessionID: 'ses_1', control: 'agent' })).toEqual({
+      sessionID: 'ses_1',
+      control: 'agent'
+    })
   })
 
-  it('rejects unknown commands and malformed bounds', () => {
-    expect(browserCommandSchema.safeParse({ action: 'print' }).success).toBe(false)
-    expect(browserBoundsSchema.safeParse({ bounds: { x: 0, y: 0, width: -1, height: 5 } })).toMatchObject({
-      success: false
-    })
-    expect(browserNavigateSchema.safeParse({ url: '' }).success).toBe(false)
+  it('rejects unknown commands, missing session ids and malformed bounds', () => {
+    expect(browserCommandSchema.safeParse({ sessionID: 'ses_1', action: 'print' }).success).toBe(
+      false
+    )
+    expect(browserCommandSchema.safeParse({ action: 'reload' }).success).toBe(false)
+    expect(browserCommandSchema.safeParse({ sessionID: '  ', action: 'reload' }).success).toBe(
+      false
+    )
+    expect(
+      browserBoundsSchema.safeParse({
+        sessionID: 'ses_1',
+        bounds: { x: 0, y: 0, width: -1, height: 5 }
+      })
+    ).toMatchObject({ success: false })
+    expect(browserNavigateSchema.safeParse({ sessionID: 'ses_1', url: '' }).success).toBe(false)
+    expect(browserSetControlSchema.safeParse({ sessionID: 'ses_1', control: 'none' }).success).toBe(
+      false
+    )
   })
 
   it('accepts a Done or Cancel answer to a human request and rejects unknown decisions', () => {
@@ -59,7 +108,19 @@ describe('browser IPC schemas', () => {
       id: 'hil_1',
       decision: 'cancelled'
     })
-    expect(browserReplyHumanSchema.safeParse({ id: 'hil_1', decision: 'timeout' }).success).toBe(false)
+    expect(browserReplyHumanSchema.safeParse({ id: 'hil_1', decision: 'timeout' }).success).toBe(
+      false
+    )
     expect(browserReplyHumanSchema.safeParse({ id: '', decision: 'resolved' }).success).toBe(false)
+    expect(
+      browserSessionReplyHumanSchema.parse({
+        sessionID: 'ses_1',
+        id: 'hil_1',
+        decision: 'resolved'
+      })
+    ).toEqual({ sessionID: 'ses_1', id: 'hil_1', decision: 'resolved' })
+    expect(
+      browserSessionReplyHumanSchema.safeParse({ id: 'hil_1', decision: 'resolved' }).success
+    ).toBe(false)
   })
 })

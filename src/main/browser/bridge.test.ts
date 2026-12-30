@@ -10,7 +10,8 @@ const STATE = {
   canGoBack: false,
   canGoForward: false,
   error: null,
-  human: null
+  human: null,
+  control: 'agent' as const
 }
 
 const source: BrowserToolkit = {
@@ -46,7 +47,7 @@ describe('BrowserBridge', () => {
     const close = vi.fn(async () => undefined)
     const clientMcp = vi.fn(async () => ({ close }))
     const port = { clientMcp } as unknown as OpenCodePort
-    const bridge = new BrowserBridge(source, port)
+    const bridge = new BrowserBridge(() => source, port)
 
     await bridge.ensure('C:/ws')
 

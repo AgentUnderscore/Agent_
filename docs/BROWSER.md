@@ -1,30 +1,58 @@
 # Browser
 
-Status: tiered tool surface and decision-model drive landed. The Browser tool panel and the `app_browser.*`
-agent tools drive one embedded Chromium view inside Agent_'s main window,
-backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
+Status: tiered tool surface, decision-model drive, per-session browser views and
+explicit user takeover landed. The Browser tool panel and the `app_browser.*`
+agent tools drive embedded Chromium views inside Agent_'s main window, one per
+session, backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
 `-electron`, `-stealth`, `-agent` at **0.2.0**).
 
 ## What it does
 
-- **One native page view.** `BrowserService` (`src/main/browser/service.ts`)
-  owns a single `WebContentsView`, created lazily on first navigation or agent
-  tool call, attached to the main window's content area and placed over the
-  viewport `<div>` the Browser panel measures. The panel reports its bounds over
-  `browser:setBounds`; `null` hides the view while another panel tab is active.
-  Because a native view paints above renderer DOM, the panel also reports `null`
-  while a dialog, sheet or menu overlay is open so those stay visible.
+- **One native page view per session.** `BrowserService`
+  (`src/main/browser/service.ts`) is a session-keyed manager; each
+  `BrowserSession` (`src/main/browser/session.ts`) owns its own lazy
+  `WebContentsView`, navigation state, viewport bounds, human desk, Hypagon kit
+  and control flag. Session keys come from the tool call's `ctx.sessionID` or
+  the renderer's active session (falling back to `default` when none is
+  selected). Views are attached to the main window's content area and placed
+  over the viewport `<div>` the Browser panel measures. Only the active
+  session's view is shown; switching session reports the old session's bounds as
+  `null` and the new session's bounds as a rect, hiding the old native view
+  without destroying it. Switching sidebar views or closing the tools column
+  likewise only hides the active view. Hidden views keep running
+  (`backgroundThrottling: false`), so agent work continues for a session while
+  the user is in another session or sidebar tab. Removing a session closes its
+  view. Because a native view paints above renderer DOM, the panel also reports
+  `null` while a dialog, sheet or menu overlay is open so those stay visible.
 - **Browser panel.** `src/renderer/src/components/tools/browser-pane.tsx` is an
   address bar (`http(s)` URLs, bare hosts and web searches) with back, forward,
-  reload/stop, an empty state and an error bar. Navigation state arrives on the
-  `browser:stateChanged` push channel.
+  reload/stop, an empty state and an error bar. It follows the active session:
+  it queries that session's state, filters `browser:stateChanged` pushes by
+  `sessionID`, and reports bounds for that session. Navigation state arrives on
+  the `browser:stateChanged` push channel.
 - **Persistence and isolation.** Pages load in the dedicated
-  `persist:agent-browser` session (separate cookies and logins), with a sandboxed
-  renderer, no Node integration, popups folded into the same view, and permission
-  requests denied by default.
+  `persist:agent-browser` session (separate cookies and logins shared across the
+  app's sessions, while each session has its own page and history), with a
+  sandboxed renderer, no Node integration, popups folded into the same view, and
+  permission requests denied by default.
+- **Explicit user takeover.** Each session's `BrowserState.control` is `agent`
+  (the default) or `user`. While the agent controls the browser, the panel's
+  address bar and history buttons are disabled; the user clicks **Take over** in
+  the toolbar to pause the agent explicitly. `browser:setControl` switches the
+  session to `user`, pushes state, and from then on every `app_browser.*` tool
+  on that session fails with `human_control`; an in-flight `app_browser.drive`
+  stops with status `blocked`; and the session's Hypagon input driver has a
+  human gate that refuses any synthetic input still in progress. The panel shows
+  a "You have control. The agent is paused until you hand back." banner and the
+  toolbar button becomes **Hand back**, which restores `agent` control. Control
+  is per session and independent, so another session's browser is unaffected.
+  Ordinary page clicks never toggle control; only the explicit panel action
+  does.
 - **Agent tools.** `BrowserBridge` registers a client-MCP server named `app_browser` (not `browser`, which OpenCode's native browser owns)
-  for every session directory. Every tool description carries its Hypagon tier
-  prefix (`[TIER 1 · prefer]`, `[TIER 2 · fallback]`,
+  for every session directory. Each tool handler resolves the toolkit for the
+  calling OpenCode session and refuses to run while that session's control is
+  `user`. Every tool description carries its Hypagon tier prefix
+  (`[TIER 1 · prefer]`, `[TIER 2 · fallback]`,
   `[TIER 3 · use deliberately]`), so the guidance travels with `tools/list`:
 
   | Tier | Tools (Code Mode path) | Job |
@@ -80,17 +108,24 @@ backed by the Hypagon SDK packages (`@hyperbolictonic/hypagon-browser`,
   `blocked`, `human_required`, `needs_input`, `needs_agent`, `failed`,
   `max_steps`, `error`.
 - **Human-in-the-loop.** `app_browser.request_human` is untiered (it is not part of
-  Tier 2 or 3). `BrowserHumanDesk` (`src/main/browser/human.ts`) owns one pending
-  request at a time: `reason`, current URL, request/expiry timestamps and timeout
-  (default 180s, clamped 5–1800s). Calling it opens the Browser panel, brings the
-  app window forward/flashes the taskbar (unless `bringToFront` is false) and
-  raises a desktop notification; the
-  Browser pane shows a warning banner with a live countdown and Done/Cancel
-  actions. The tool call blocks until the person replies, the timeout fires, a
-  newer request supersedes it, or the browser closes. The result is
+  Tier 2 or 3). Each `BrowserSession` has its own `BrowserHumanDesk`
+  (`src/main/browser/human.ts`) with one pending request at a time: `reason`,
+  current URL, request/expiry timestamps and timeout (default 180s, clamped
+  5–1800s). Calling it opens the Browser panel on the requesting session,
+  brings the app window forward/flashes the taskbar (unless `bringToFront` is
+  false) and raises a desktop notification; the Browser pane shows a warning
+  banner with a live countdown and Done/Cancel actions. The tool call blocks
+  until the person replies, the timeout fires, a newer request in that session
+  supersedes it, or the session's browser closes. The result is
   `{ status: 'resolved'|'cancelled'|'timeout', elapsedSeconds, notes? }`; after
   `resolved` the agent re-observes before continuing. The pending request is part
-  of `BrowserState.human`, so the panel and IPC stay in sync.
+  of `BrowserState.human`, so the panel and IPC stay in sync. Human requests are
+  session-scoped: state pushes carry `{ sessionID, state }`, the reveal event
+  carries `{ sessionID, request }` and selects the requesting session before
+  opening the Browser tab, and the shared taskbar flash clears only after every
+  session's request is settled. Taking over explicitly is separate from the HIL
+  banner; `request_human` pauses the calling tool call, while **Take over** hands
+  browser control to the user and blocks further agent tools.
 
 ## Chrome presentation
 
@@ -114,10 +149,11 @@ Hypagon's `src/main/browser/stealth.ts`:
 
 | File | Job |
 | --- | --- |
-| `src/shared/browser.ts` | State, bounds and command contracts; URL normalisation |
+| `src/shared/browser.ts` | Per-session state, bounds, control and command contracts; URL normalisation |
 | `src/main/browser/host-profile.ts` | Host Chrome detection, client hints and WebContents application |
 | `src/main/browser/electron-browser.ts` | Electron view factory and `BrowserService` construction |
-| `src/main/browser/service.ts` | View lifecycle, bounds, navigation state and state pushes |
+| `src/main/browser/service.ts` | Session-keyed manager, shared alert routing and teardown |
+| `src/main/browser/session.ts` | One session's view lifecycle, bounds, navigation state, takeover control and state pushes |
 | `src/main/browser/human.ts` | Pending human request lifecycle, timeout, alert hooks and result |
 | `src/main/browser/kit.ts` | Hypagon host, primitives, target and input bound to the view |
 | `src/main/browser/bridge-tools.ts` | The eleven `app_browser.*` tool handlers and tiered descriptions |
@@ -157,12 +193,14 @@ Hypagon's `src/main/browser/stealth.ts`:
   field values, keeping prose generation with the chat model. A settings-chosen
   default decision model and decision-call telemetry remain future work; see
   `docs/DECISIONS.md`.
-- Optional multi-tab support, a visible takeover state (agent vs human driving),
-  and downloads.
+- Optional multi-tab support and downloads.
 - HIL history and `resolve`/`status` agent tools were not added; the panel reply
-  and single pending request cover the current flow.
+  and single pending request per session cover the current flow.
 - Open or focus the Browser panel when the agent navigates while the panel is
   closed (the view still drives headlessly with default layout bounds today).
+- Session browser views are in-memory: app restart starts fresh views per
+  session while the shared `persist:agent-browser` profile keeps cookies and
+  logins. Isolated per-session cookie jars are not implemented.
 - Optionally mirror the host brand list in JavaScript's `navigator.userAgentData`
   through CDP `Emulation.setUserAgentOverride`; today the UA string and client-hint
   headers follow the host profile, matching Hypagon's own wiring.

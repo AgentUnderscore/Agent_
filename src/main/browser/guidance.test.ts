@@ -29,6 +29,8 @@ describe('browserGuidance', () => {
     expect(guide).toContain('Tier 3')
     expect(guide).toContain('`evaluate_javascript`')
     expect(guide).toContain('`app_browser.request_human`')
+    expect(guide).toContain('human_control')
+    expect(guide).toContain('Hand back')
     expect(guide).toContain('untrusted data')
     expect(guide).toContain('CAPTCHA')
   })
@@ -60,7 +62,11 @@ describe('upsertBrowserGuidance', () => {
     const folder = await mkdtemp(join(tmpdir(), 'browser-guidance-'))
     roots.push(folder)
     const file = join(folder, 'AGENTS.md')
-    await writeFile(file, '# House rules\n\nbefore\n\n<!-- agent-platform:browser:begin -->\nold\n<!-- agent-platform:browser:end -->\n\nafter\n', 'utf8')
+    await writeFile(
+      file,
+      '# House rules\n\nbefore\n\n<!-- agent-platform:browser:begin -->\nold\n<!-- agent-platform:browser:end -->\n\nafter\n',
+      'utf8'
+    )
 
     await upsertBrowserGuidance(file)
     await upsertBrowserGuidance(file)

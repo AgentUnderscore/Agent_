@@ -1,5 +1,3 @@
-import { z } from 'zod'
-
 /** A pending human-in-the-loop request shown in the Browser panel. */
 export interface BrowserHumanRequest {
   id: string
@@ -31,6 +29,9 @@ export interface BrowserHumanReplyInput {
   notes?: string
 }
 
+/** Who controls a session's browser: the agent's tools, or the person at the panel. */
+export type BrowserControl = 'agent' | 'user'
+
 /** What the embedded browser shows and the toolbar can offer. */
 export interface BrowserState {
   url: string
@@ -40,6 +41,7 @@ export interface BrowserState {
   canGoForward: boolean
   error: string | null
   human: BrowserHumanRequest | null
+  control: BrowserControl
 }
 
 /** A native browser view rect in window CSS pixels. */
@@ -53,6 +55,27 @@ export interface BrowserBounds {
 /** The toolbar commands the renderer may ask the main process to run. */
 export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop'
 
+/** The session key for browser work when no session has been selected yet. */
+export const DEFAULT_BROWSER_SESSION = 'default'
+
+/** Normalize a session id into the browser manager's stable map key. */
+export function browserSessionKey(sessionID?: string | null): string {
+  const trimmed = typeof sessionID === 'string' ? sessionID.trim() : ''
+  return trimmed || DEFAULT_BROWSER_SESSION
+}
+
+/** One session's state push; the renderer filters out other sessions. */
+export interface BrowserStateUpdate {
+  sessionID: string
+  state: BrowserState
+}
+
+/** One session's human-in-the-loop request push, so the panel can reveal it. */
+export interface BrowserHumanRequestEvent {
+  sessionID: string
+  request: BrowserHumanRequest
+}
+
 /** The starting state before any page has loaded. */
 export const EMPTY_BROWSER_STATE: BrowserState = {
   url: '',
@@ -61,58 +84,12 @@ export const EMPTY_BROWSER_STATE: BrowserState = {
   canGoBack: false,
   canGoForward: false,
   error: null,
-  human: null
+  human: null,
+  control: 'agent'
 }
 
 /** Longest address or search input the browser will accept. */
 const MAX_URL_CHARS = 2048
-
-/** Validate an address-bar submission before it reaches the browser service. */
-export const browserNavigateSchema = z
-  .object({
-    url: z.string().trim().min(1).max(MAX_URL_CHARS)
-  })
-  .strict()
-
-/** Validate one toolbar history command. */
-export const browserCommandSchema = z
-  .object({
-    action: z.enum(['back', 'forward', 'reload', 'stop'])
-  })
-  .strict()
-
-/** Validate a viewport rect, or null when the native view must hide. */
-export const browserBoundsSchema = z
-  .object({
-    bounds: z
-      .object({
-        x: z.number().finite(),
-        y: z.number().finite(),
-        width: z.number().finite().min(0).max(10_000),
-        height: z.number().finite().min(0).max(10_000)
-      })
-      .strict()
-      .nullable()
-  })
-  .strict()
-
-/** Validate the panel's Done or Cancel answer to the active human request. */
-export const browserReplyHumanSchema = z
-  .object({
-    id: z.string().min(1).max(100),
-    decision: z.enum(['resolved', 'cancelled']),
-    notes: z.string().trim().max(500).optional()
-  })
-  .strict()
-
-/** Inferred input for an address-bar navigation. */
-export type BrowserNavigateInput = z.infer<typeof browserNavigateSchema>
-/** Inferred input for a toolbar command. */
-export type BrowserCommandInput = z.infer<typeof browserCommandSchema>
-/** Inferred input for view placement. */
-export type BrowserBoundsInput = z.infer<typeof browserBoundsSchema>
-/** Inferred input for answering a human request. */
-export type BrowserReplyHumanInput = z.infer<typeof browserReplyHumanSchema>
 
 /**
  * When to use: the address bar and the agent navigate tool — turn a URL, host
