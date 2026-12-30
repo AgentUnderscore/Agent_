@@ -15,6 +15,8 @@ import { useHarnessStore } from '@/stores/harness-store'
 import { useLayoutStore } from '@/stores/layout-store'
 import { useUpdateStore } from '@/stores/update-store'
 import { DEFAULT_BROWSER_SESSION } from '../../shared/browser'
+import { channelLabelKey } from '../../shared/channel'
+import { label } from '../../shared/labels'
 
 /** Collapse the view sidebar while Settings is open and restore it on close. */
 function useSettingsSidebar(
@@ -68,6 +70,16 @@ function useBrowserHumanReveal(): void {
   }, [])
 }
 
+/** Keep the document title on the current build channel. */
+function useAppTitle(): void {
+  const appChannel = useAppStore((state) => state.appChannel)
+  const badgeKey = channelLabelKey(appChannel)
+  const appTitle = badgeKey ? `${label('app.name')} ${label(badgeKey)}` : label('app.name')
+  useEffect(() => {
+    document.title = appTitle
+  }, [appTitle])
+}
+
 /** Render the application shell. */
 export default function App(): React.JSX.Element {
   const init = useAppStore((state) => state.init)
@@ -82,7 +94,7 @@ export default function App(): React.JSX.Element {
   const sidebarOpen = useLayoutStore((state) => state.sidebarOpen)
   const setSidebarOpen = useLayoutStore((state) => state.setSidebarOpen)
   const columnResizing = useLayoutStore((state) => state.columnResizing)
-
+  useAppTitle()
   useEffect(() => {
     void init()
   }, [init])

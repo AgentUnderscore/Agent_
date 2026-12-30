@@ -71,6 +71,53 @@ describe('update settings', () => {
     )
   })
 
+  it('uses the supplied default channel for missing or invalid values', () => {
+    expect(resolveUpdateSettings(undefined, 'prerelease')).toEqual({
+      autoCheck: true,
+      intervalMinutes: 30,
+      channel: 'prerelease'
+    })
+    expect(resolveUpdateSettings({ autoCheck: false }, 'prerelease')).toEqual({
+      autoCheck: false,
+      intervalMinutes: 30,
+      channel: 'prerelease'
+    })
+    expect(resolveUpdateSettings({ autoCheck: 'yes', intervalMinutes: 60 }, 'prerelease')).toEqual({
+      autoCheck: true,
+      intervalMinutes: 30,
+      channel: 'prerelease'
+    })
+    expect(
+      resolveUpdateSettings(
+        { autoCheck: false, intervalMinutes: 45, channel: 'nightly' },
+        'prerelease'
+      )
+    ).toEqual({
+      autoCheck: true,
+      intervalMinutes: 30,
+      channel: 'prerelease'
+    })
+  })
+
+  it('prefers an explicit valid stored channel over the supplied default', () => {
+    expect(resolveUpdateSettings({ channel: 'stable' }, 'prerelease')).toMatchObject({
+      channel: 'stable'
+    })
+    expect(
+      resolveUpdateSettings(
+        { autoCheck: false, intervalMinutes: 60, channel: 'stable' },
+        'prerelease'
+      )
+    ).toEqual({
+      autoCheck: false,
+      intervalMinutes: 60,
+      channel: 'stable'
+    })
+    expect(resolveUpdateSettings({ channel: 'prerelease' }, 'stable')).toMatchObject({
+      channel: 'prerelease'
+    })
+  })
+
   it('patches current settings and rejects an invalid merged interval', () => {
     const current = { autoCheck: true, intervalMinutes: 30, channel: 'stable' as const }
     expect(applyUpdateSettingsPatch(current, { autoCheck: false })).toEqual({

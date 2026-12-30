@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 674 files, 2024 exports.
+Inventory of shared layouts, components, hooks, services, and utilities under `src/`. 677 files, 2035 exports.
 
 > Rule of use: before creating any new component, hook, or utility, check this file first (see the `reuse-before-create` skill). When you add a shared abstraction, rerun the generator and fill in the "When to use" column.
 
@@ -445,7 +445,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `renderer/src/lib/view-options.ts` | `Mode` *(type)* | Which body the viewer shows for the selected file. |
 | `renderer/src/lib/view-options.ts` | `ViewOption` *(type)* | When to use: one switch chip in the file viewer header (Rendered, Source, Diff). |
 
-## Types (1173)
+## Types (1182)
 
 | File | Export | When to use |
 |---|---|---|
@@ -554,6 +554,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/computer/provider.ts` | `OsFileApi` *(type)* | The OS file calls only the main process may make. |
 | `main/computer/provider.ts` | `ComputerCapabilities` *(type)* | Describe what a computer backend can currently do. |
 | `main/computer/provider.ts` | `ComputerProvider` *(type)* | The seam for a bot computer; v1 implements the workspace only. |
+| `main/core.ts` | `createCore` | The settings store, folder layout and registries every other service depends on. |
+| `main/core.ts` | `Core` *(type)* | The core objects every other service is wired from. Names match `Services` |
 | `main/credentials/store.ts` | `CredentialStore` | When to use: fall back to an app-stored OAuth client when the env vars a |
 | `main/credentials/store.ts` | `SecretCipher` *(type)* | Encryption the store needs; injected so tests need no Electron. |
 | `main/decisions/answers.ts` | `DecisionChoiceAnswer` *(type)* | When to use: reading a choice answer's winner, distribution and confidence. |
@@ -1314,6 +1316,13 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/browser.ts` | `BrowserAction` *(type)* | The toolbar commands the renderer may ask the main process to run. |
 | `shared/browser.ts` | `BrowserStateUpdate` *(type)* | One session's state push; the renderer filters out other sessions. |
 | `shared/browser.ts` | `BrowserHumanRequestEvent` *(type)* | One session's human-in-the-loop request push, so the panel can reveal it. |
+| `shared/channel.ts` | `resolveAppChannel` | Classify a build from its packaging state and version. |
+| `shared/channel.ts` | `channelLabelKey` | Label key for the channel badge, or null on the stable channel. |
+| `shared/channel.ts` | `channelDataFolder` | Per-channel data folder under appData. |
+| `shared/channel.ts` | `channelAppId` | AppUserModelId and installer appId, distinct per channel for side-by-side installs. |
+| `shared/channel.ts` | `defaultUpdateChannel` | Default automatic-update channel for a build. |
+| `shared/channel.ts` | `AppChannel` *(type)* | Which build channel this process is running as. |
+| `shared/channel.ts` | `ChannelLabelKey` *(type)* | Label keys for the visible channel badge, or null for stable builds. |
 | `shared/chat-contracts.ts` | `chatParticipantSchema` | One invited participant, shared by chat and project contracts. |
 | `shared/chat-contracts.ts` | `chatTeamRefSchema` | A team reference carried by a chat or project. |
 | `shared/chat-contracts.ts` | `createChatSchema` | Validate a new chat and its invited participants. |
@@ -1623,7 +1632,7 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `shared/workspace.ts` | `FileInfo` *(type)* | Metadata about one workspace file, without its contents. |
 | `shared/workspace.ts` | `WorkspaceFileRef` *(type)* | One workspace-relative path scoped to an agent or a chat. |
 
-## Modules (432)
+## Modules (434)
 
 | File | Export | When to use |
 |---|---|---|
@@ -1652,6 +1661,8 @@ Inventory of shared layouts, components, hooks, services, and utilities under `s
 | `main/browser/tiers.ts` | `TIER_PREFIX` | When to use: the description prefix for each Hypagon browser tool tier. |
 | `main/browser/tool-names.ts` | `browserToolPath` | When to use: generated guidance — the Code Mode path for one embedded-browser tool. |
 | `main/browser/tool-names.ts` | `BROWSER_TOOLSET` | When to use: BrowserBridge and generated guidance — the client-MCP server name |
+| `main/channel-data.ts` | `migrateLegacyDataFolder` | When to use: stable startup before the single-instance lock. Moves the old |
+| `main/channel-data.ts` | `LEGACY_DATA_FOLDER` | Legacy data folder name used before the Agent_ rename. |
 | `main/chats/participants.ts` | `resolveParticipants` | Turn a requested roster into participants plus the files each one needs. |
 | `main/chats/project-session.ts` | `projectTeams` | All teams attached to a project, skipping ones that no longer exist. |
 | `main/chats/project-session.ts` | `resolveProjectPool` | Resolve the shared agent pool; legacy projects use their single roster. |

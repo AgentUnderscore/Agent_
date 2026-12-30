@@ -2,7 +2,7 @@
 
 <!-- generated: run `node scripts/anti-slop/generate-component-index.mjs` to regenerate -->
 
-674 modules, 2024 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
+677 modules, 2035 exports under `src/`. Full "When to use" descriptions live in [docs/COMPONENT_INDEX.md](COMPONENT_INDEX.md) — grep it by concept before creating a component, hook, or utility (see `reuse-before-create`).
 
 | Module | Exports |
 |---|---|
@@ -37,6 +37,7 @@
 | `main/browser/tool-names.ts` | 2: browserToolPath, BROWSER_TOOLSET |
 | `main/browser/tool-results.ts` | 8: trimText, observePayload, findPayload, markRows, marksText, snapshotPayload, evalPayload, BrowserMarkRow |
 | `main/browser/wiring.ts` | 3: createBrowserWiring, withBrowserSessionTeardown, BrowserWiring |
+| `main/channel-data.ts` | 2: migrateLegacyDataFolder, LEGACY_DATA_FOLDER |
 | `main/chats/adopt.ts` | 2: adoptIntoEmptyProject, AdoptDeps |
 | `main/chats/agent-names.ts` | 3: sessionAgentNames, applyAgentNames, AgentNameSources |
 | `main/chats/convert.ts` | 2: convertSession, ConvertDeps |
@@ -53,6 +54,7 @@
 | `main/computer/provider.ts` | 4: FileCapability, OsFileApi, ComputerCapabilities, ComputerProvider |
 | `main/computer/workspace-provider.ts` | 1: WorkspaceProvider |
 | `main/context-menu.ts` | 1: installContextMenu |
+| `main/core.ts` | 2: createCore, Core |
 | `main/credentials/safe-storage.ts` | 1: SafeStorageCipher |
 | `main/credentials/store.ts` | 2: CredentialStore, SecretCipher |
 | `main/decisions/answers.ts` | 5: DecisionChoiceAnswer, DecisionPredicateAnswer, DecisionScoreAnswer, DecisionAnswer, DecisionUsage |
@@ -124,10 +126,8 @@
 | `main/opencode/normalize/content.ts` | 2: textFromContent, imagesFromContent |
 | `main/opencode/normalize/context-usage.ts` | 1: toContextUsage |
 | `main/opencode/normalize/event.ts` | 1: normalizeEvent |
-| `main/opencode/normalize/inbox.ts` | 5: toDelivery, promptFileNames, pendingContent, toPendingMessage, PendingContent |
-| `main/opencode/normalize/index.ts` | 8: normalizeEvent, toDelivery, toPendingMessage, toAgentOption, toApprovalPart, toChatTurns, toModelOption, toSessionSummary |
 
-… and 550 more module(s) — grep the full index.
+… and 553 more module(s) — grep the full index.
 
 > Capped at 120 modules so it can be loaded into every session; the full index is the source of truth.
 

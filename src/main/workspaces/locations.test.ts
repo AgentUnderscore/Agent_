@@ -58,6 +58,13 @@ describe('workspace folders', () => {
     expect(info.images).toBe(join(configured, 'images'))
   })
 
+  it('uses a custom default folder when no workspace root is configured', async () => {
+    const info = await new WorkspaceLocations(documents, fakeSettings(), 'Agent_ DEV').info()
+    expect(info.root).toBe(join(documents, 'Agent_ DEV'))
+    expect(info.agents).toBe(join(documents, 'Agent_ DEV', 'agents'))
+    expect(info.configuredRoot).toBeUndefined()
+  })
+
   it('reports the saved images folder and keeps the default beside the root', async () => {
     const configured = join(tmpdir(), 'Pictures', 'Agent images')
     const info = await new WorkspaceLocations(documents, fakeSettings(undefined, configured)).info()

@@ -1,3 +1,4 @@
+import type { AppChannel } from '../../../shared/channel'
 import type { ContextLoad, LiveCompaction } from '../../../shared/context-types'
 import type { AppEvent } from '../../../shared/events'
 import type { A2uiActionRecord, A2uiSurfaceRecord } from '../../../shared/a2ui-channel'
@@ -186,6 +187,8 @@ export interface AppState {
   sessionFacets: SessionFacets
   sessionSort: SessionSort
   appVersion: string
+  /** Build channel reported by main: dev, beta, or stable. */
+  appChannel: AppChannel
   error: string | null
   /** One transient line the whole app shares; it clears itself or by the user. */
   notice: string | null

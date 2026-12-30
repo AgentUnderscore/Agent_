@@ -31,14 +31,15 @@ export function workspaceFolder(name: string, id: string): string {
 export class WorkspaceLocations {
   constructor(
     private readonly documents: string,
-    private readonly settings: SettingsService
+    private readonly settings: SettingsService,
+    private readonly defaultFolder: string = folderName(label('app.name'))
   ) {}
 
   async info(): Promise<WorkspaceInfo> {
     const settings = await this.settings.read()
     const configured = settings.workspaceRoot?.trim()
     const override = configured && isAbsolute(configured) ? configured : undefined
-    const root = override ?? join(this.documents, folderName(label('app.name')))
+    const root = override ?? join(this.documents, this.defaultFolder)
     const savedImages = settings.imagesRoot?.trim()
     return {
       root,

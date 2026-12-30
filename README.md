@@ -2,8 +2,12 @@
 
 A local-first desktop agent. Chat is the interface, OpenCode is the harness, and
 shadcn/ui is the surface. The product is **Agent_** (Agent Underscore); the npm
-package and the on-disk data folder keep their original `bot-factory` names so
-existing bots, chats, teams and settings survive the rename.
+package and data folders use `agent-underscore`, `agent-underscore-dev` and
+`agent-underscore-beta`. On first stable launch, an existing legacy
+`%APPDATA%/bot-factory` folder is moved to `agent-underscore` so bots, chats,
+teams and settings survive the rename. Dev and beta builds use their own data
+folders, app IDs and `DEV` / `BETA` badges so all three channels can run side by
+side; see [docs/RELEASING.md](docs/RELEASING.md).
 
 ![Agent_ with the view nav, session list, and the mascot empty state](docs/app-screenshot.png)
 

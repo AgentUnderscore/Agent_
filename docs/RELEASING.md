@@ -19,10 +19,31 @@ metadata. The app setting **Update channel** selects stable (`latest`,
 prereleases ignored) or pre-release (`beta`, prereleases allowed). A beta build
 never silently downgrades to an older stable release: switching to stable takes
 effect when a newer stable version exists, and switching to pre-release only
-offers newer builds. Beta builds default to the Stable setting, so testers who
-want beta updates should choose **Pre-release** under **Settings > Updates**.
-The channel control is locked while an update is checking, downloading, or
-ready to install, so an old-channel download can never install after a switch.
+offers newer builds. Beta builds default to **Pre-release**; stable builds
+default to **Stable**. The channel control is locked while an update is
+checking, downloading, or ready to install, so an old-channel download can never
+install after a switch.
+
+## Build channels and data folders
+
+Dev, beta and stable builds are designed to run side by side. Each channel has
+its own data folder (and therefore its own single-instance lock), app ID and
+default update channel:
+
+| Channel | Detected from           | Data folder             | App ID                         | UI / tray label | Default updates              |
+| ------- | ----------------------- | ----------------------- | ------------------------------ | --------------- | ---------------------------- |
+| Stable  | packaged `X.Y.Z`        | `agent-underscore`      | `com.agentunderscore.app`      | none            | Stable                       |
+| Beta    | packaged `X.Y.Z-beta.N` | `agent-underscore-beta` | `com.agentunderscore.app.beta` | `BETA`          | Pre-release                  |
+| Dev     | unpackaged (`pnpm dev`) | `agent-underscore-dev`  | `com.agentunderscore.app.dev`  | `DEV`           | Stable (updates unavailable) |
+
+On first stable launch, if `agent-underscore` is missing and the legacy
+`bot-factory` folder exists, the legacy folder is moved to `agent-underscore` so
+existing bots, chats, teams, settings and sessions load unchanged. The stable
+default workspace folder stays `Documents/Agent_`; dev and beta use their own
+default workspace folders (`Documents/Agent_ DEV` and `Documents/Agent_ BETA`). A
+beta installer is built as `Agent_ Beta` with its own app ID and executable name,
+so it can be installed beside a stable install instead of replacing it. Closing
+one channel's window or quitting it does not affect the other channels.
 
 ## Publishing a release
 
@@ -32,9 +53,12 @@ ready to install, so an old-channel download can never install after a switch.
 3. The `release` workflow in `.github/workflows/release.yml`:
    - validates the tag against `package.json` (`scripts/checks/release-meta.mjs`);
    - runs `pnpm run verify` and the component-index check;
+   - pre-creates the GitHub Release (or prerelease) before any upload, so
+     electron-builder's parallel asset uploads reuse one release instead of
+     racing to create duplicates;
    - builds the Windows NSIS installer, Linux AppImage + deb and macOS dmg +
-     zip on their native runners (one at a time, so they share one release
-     without racing);
+     zip on their native runners (one at a time), using the beta app ID and
+     `Agent_ Beta` product name when the version is a beta;
    - publishes the artifacts and update metadata to the GitHub Release.
 
 Running the workflow manually (`workflow_dispatch`) builds the same three

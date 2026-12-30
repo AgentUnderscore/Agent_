@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { channelLabelKey } from '../../../../shared/channel'
 import { label } from '../../../../shared/labels'
 import { HintText, ToggleSwitch } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -131,6 +132,9 @@ function BackgroundSettings(): React.JSX.Element {
 /** Read-only app and workspace settings. */
 export function GeneralSettings(): React.JSX.Element {
   const appVersion = useAppStore((state) => state.appVersion)
+  const appChannel = useAppStore((state) => state.appChannel)
+  const badgeKey = channelLabelKey(appChannel)
+  const appTitle = badgeKey ? `${label('app.name')} ${label(badgeKey)}` : label('app.name')
   const showOpenCodeAgents = useAppStore((state) => state.showOpenCodeAgents)
   const setShowOpenCodeAgents = useAppStore((state) => state.setShowOpenCodeAgents)
   const autoPaidFallback = useAppStore((state) => state.autoPaidFallback)
@@ -142,7 +146,7 @@ export function GeneralSettings(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <SettingsSection title={label('settings.general.application')}>
-        <Field name={label('settings.general.appName')} value={label('app.name')} />
+        <Field name={label('settings.general.appName')} value={appTitle} />
         <Field name={label('settings.general.appVersion')} value={appVersion} />
       </SettingsSection>
       <WorkspaceSettings />

@@ -6,7 +6,7 @@ import { BotRegistry } from './bots/registry'
 import { ChatRegistry } from './chats/registry'
 import { ChatRunner } from './chats/runner'
 import { createChatRunner } from './chats/runner-setup'
-import { ChatStore } from './chats/store'
+import { createCore } from './core'
 import { WorkspaceProvider } from './computer/workspace-provider'
 import type { OsFileApi } from './computer/provider'
 import { createOpenCodeAdapters } from './opencode/adapter'
@@ -26,7 +26,7 @@ import { CredentialStore } from './credentials/store'
 import { SafeStorageCipher } from './credentials/safe-storage'
 import { SettingsService } from './settings'
 import { TeamRegistry } from './teams/registry'
-import { imagesFolderOf, type ImagesFolderResolver } from './workspaces/images'
+import { type ImagesFolderResolver } from './workspaces/images'
 import { WorkspaceLocations } from './workspaces/locations'
 import { createTerminal, type TerminalRuntime } from './terminal/runtime'
 import { broadcastTerminalActivity } from './terminal/activity'
@@ -64,9 +64,11 @@ import {
 } from './harness/opencode-probe'
 import { HarnessService } from './harness/service'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
+import { defaultUpdateChannel, type AppChannel } from '../shared/channel'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
+  channel: AppChannel
   registry: BotRegistry
   roles: RoleRegistry
   teams: TeamRegistry
@@ -125,15 +127,6 @@ export interface Services {
   workspaceFor(bot: Bot): WorkspaceProvider
   /** Chat workspaces expose `.opencode` so generated subagents can be inspected. */
   workspaceForChat(chat: Chat): WorkspaceProvider
-}
-
-/** Documents can be unavailable on a bare Linux session; fall back to home. */
-function documentsPath(): string {
-  try {
-    return app.getPath('documents')
-  } catch {
-    return app.getPath('home')
-  }
 }
 
 /** The OS file executor; only main may call these. */
@@ -281,52 +274,6 @@ function proposalTools(toolbox: ToolboxService): ProposalTools {
 }
 
 /**
- * The core objects every other service is wired from. Names match `Services`
- * so the caller can spread them into its result.
- */
-interface Core {
-  settings: SettingsService
-  locations: WorkspaceLocations
-  images: ImagesFolderResolver
-  registry: BotRegistry
-  roles: RoleRegistry
-  teams: TeamRegistry
-  projects: ProjectRegistry
-  chats: ChatRegistry
-  mcp: McpRegistry
-  mcpConfig: McpMaterializer
-  mcpDiscovery: McpDiscovery
-}
-
-/** The settings store, folder layout and registries every other service depends on. */
-function createCore(root: string): Core {
-  const settings = new SettingsService(join(app.getPath('userData'), 'settings.json'))
-  const locations = new WorkspaceLocations(documentsPath(), settings)
-  const images = imagesFolderOf({ settings, locations })
-  const registry = new BotRegistry(root, () => locations.agentParent(), images)
-  const roles = new RoleRegistry(join(app.getPath('userData'), 'roles.json'))
-  const teams = new TeamRegistry(join(app.getPath('userData'), 'teams.json'))
-  const projects = new ProjectRegistry(join(app.getPath('userData'), 'projects.json'))
-  const chats = new ChatRegistry(new ChatStore(join(app.getPath('userData'), 'chats')), images)
-  const discovery = new McpDiscovery(settings, join(app.getPath('home'), '.config', 'opencode'))
-  const materializer = new McpMaterializer({ settings, bots: registry, chats, projects, discovery })
-  const mcp = new McpRegistry(settings, () => materializer.reconcile())
-  return {
-    settings,
-    locations,
-    images,
-    registry,
-    roles,
-    teams,
-    projects,
-    chats,
-    mcp,
-    mcpConfig: materializer,
-    mcpDiscovery: discovery
-  }
-}
-
-/**
  * The services that face MCP: the credential store, the adapter port that reads
  * it, and the broker. They are built together because each later one needs the
  * secret path the first provides.
@@ -386,10 +333,11 @@ function wireBroker(broker: McpBrokerService, config: McpMaterializer): void {
 }
 
 /** Create automatic updates and keep them configured from saved settings. */
-function createUpdates(settings: SettingsService): UpdateService {
+function createUpdates(settings: SettingsService, channel: AppChannel): UpdateService {
   const updates = new UpdateService({
     currentVersion: app.getVersion(),
     supported: app.isPackaged,
+    defaultChannel: defaultUpdateChannel(channel),
     readSettings: async () => (await settings.read()).updates ?? DEFAULT_UPDATE_SETTINGS,
     backend: createElectronUpdateBackend()
   })
@@ -417,12 +365,12 @@ function createToolbox(): ToolboxService {
 }
 
 /** Construct the main-process services once at app startup. */
-export function createServices(): Services {
+export function createServices(channel: AppChannel): Services {
   const root = join(app.getPath('userData'), 'bots')
-  const core = createCore(root)
+  const core = createCore(root, channel)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
   const { credentials, adapterPort, broker, decisions } = createMcpWiring(settings)
-  const updates = createUpdates(settings)
+  const updates = createUpdates(settings, channel)
   const toolbox = createToolbox()
   const schedulesFile = join(app.getPath('userData'), 'schedules.json')
   const schedulesDb = join(app.getPath('userData'), 'schedules.db')
@@ -476,6 +424,7 @@ export function createServices(): Services {
   review.bind(scheduling.scheduler)
   wireBroker(broker, core.mcpConfig)
   return {
+    channel,
     ...core,
     ...createSessionForks(port),
     credentials,

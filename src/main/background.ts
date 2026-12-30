@@ -1,9 +1,13 @@
 import { app, BrowserWindow, Menu, Tray, nativeImage } from 'electron'
+import type { AppChannel } from '../shared/channel'
 import type { SettingsService } from './settings'
 
 /** What the tray needs from the app shell. */
 export interface BackgroundHooks {
   icon: string
+  /** Channel-specific window title shown in the tray tooltip and menu. */
+  title: string
+  channel: AppChannel
   settings: SettingsService
   /** Bring the main window back, creating it if it was destroyed. */
   showWindow: () => void
@@ -55,14 +59,15 @@ export class BackgroundService {
 
   private createTray(): void {
     if (this.tray) return
-    const icon = nativeImage.createFromPath(this.hooks.icon)
-    this.tray = new Tray(icon.resize({ width: 16, height: 16 }))
-    this.tray.setToolTip('Agent_ — schedules are running')
+    const source = nativeImage.createFromPath(this.hooks.icon)
+    const size = this.hooks.channel === 'stable' ? 16 : 32
+    this.tray = new Tray(source.resize({ width: size, height: size }))
+    this.tray.setToolTip(`${this.hooks.title} — schedules are running`)
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Open Agent_', click: () => this.hooks.showWindow() },
+        { label: `Open ${this.hooks.title}`, click: () => this.hooks.showWindow() },
         { type: 'separator' },
-        { label: 'Quit Agent_', click: () => app.quit() }
+        { label: `Quit ${this.hooks.title}`, click: () => app.quit() }
       ])
     )
     this.tray.on('click', () => this.hooks.showWindow())

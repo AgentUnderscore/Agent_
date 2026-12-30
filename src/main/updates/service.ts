@@ -30,6 +30,8 @@ export interface UpdateServiceDeps {
   currentVersion: string
   /** False in unpackaged dev builds where electron-updater cannot run. */
   supported: boolean
+  /** Channel used when saved settings do not name one; beta builds default to prerelease. */
+  defaultChannel?: UpdateChannel
   readSettings(): Promise<UpdateSettings>
   backend: UpdateBackend
 }
@@ -143,7 +145,7 @@ export class UpdateService {
 
   constructor(deps: UpdateServiceDeps) {
     this.deps = deps
-    this.settings = resolveUpdateSettings(undefined)
+    this.settings = resolveUpdateSettings(undefined, deps.defaultChannel)
     this.snapshot = new UpdateSnapshot({
       status: 'idle',
       supported: deps.supported,
@@ -167,9 +169,12 @@ export class UpdateService {
     if (this.started) return
     this.started = true
     try {
-      this.settings = resolveUpdateSettings(await this.deps.readSettings())
+      this.settings = resolveUpdateSettings(
+        await this.deps.readSettings(),
+        this.deps.defaultChannel
+      )
     } catch {
-      this.settings = resolveUpdateSettings(undefined)
+      this.settings = resolveUpdateSettings(undefined, this.deps.defaultChannel)
     }
     if (this.deps.supported) this.deps.backend.setChannel(this.settings.channel)
     this.snapshot.emit()

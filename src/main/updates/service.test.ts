@@ -11,6 +11,7 @@ function setup(
   options: {
     supported?: boolean
     settings?: UpdateSettings
+    defaultChannel?: UpdateSettings['channel']
     check?: () => Promise<void>
   } = {}
 ): {
@@ -39,6 +40,7 @@ function setup(
   const deps: UpdateServiceDeps = {
     currentVersion: '0.1.0',
     supported: options.supported ?? true,
+    defaultChannel: options.defaultChannel,
     readSettings,
     backend
   }
@@ -125,6 +127,29 @@ describe('UpdateService', () => {
     await service.start()
     expect(setChannel).toHaveBeenCalledWith('prerelease')
     expect(setChannel.mock.invocationCallOrder[0]).toBeLessThan(check.mock.invocationCallOrder[0]!)
+    service.stop()
+  })
+
+  it('uses the default prerelease channel and checks when reading settings fails', async () => {
+    const { service, readSettings, setChannel, check } = setup({ defaultChannel: 'prerelease' })
+    readSettings.mockRejectedValueOnce(new Error('settings unavailable'))
+
+    await service.start()
+    expect(setChannel).toHaveBeenCalledWith('prerelease')
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(setChannel.mock.invocationCallOrder[0]).toBeLessThan(check.mock.invocationCallOrder[0]!)
+    service.stop()
+  })
+
+  it('keeps an explicit saved channel when a default channel is configured', async () => {
+    const { service, setChannel, check } = setup({
+      defaultChannel: 'prerelease',
+      settings: { autoCheck: true, intervalMinutes: 30, channel: 'stable' }
+    })
+
+    await service.start()
+    expect(setChannel).toHaveBeenCalledWith('stable')
+    expect(check).toHaveBeenCalledTimes(1)
     service.stop()
   })
 

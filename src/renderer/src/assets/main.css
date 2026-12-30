@@ -125,6 +125,9 @@
   --destructive: oklch(0.572 0.1687 28.31);
   /* Warning emphasis for browser requests awaiting human help. */
   --warning: oklch(0.769 0.188 70.08);
+  /* Channel badge accents for dev and beta builds. */
+  --channel-dev: oklch(0.38 0.1 152);
+  --channel-beta: oklch(0.42 0.12 55);
   --border: oklch(0.8704 0.0296 82.59);
   --input: oklch(0.8704 0.0296 82.59);
   --ring: oklch(0.6914 0.1576 31.29);
@@ -213,6 +216,8 @@
   --accent-foreground: oklch(0.95 0.01 180);
   --destructive: oklch(0.6558 0.1556 26.42);
   --warning: oklch(0.769 0.188 70.08);
+  --channel-dev: oklch(0.82 0.14 155);
+  --channel-beta: oklch(0.83 0.14 75);
   --border: oklch(0.8969 0.0342 86.31 / 14%);
   --input: oklch(0.8969 0.0342 86.31 / 18%);
   --ring: oklch(0.6914 0.1576 31.29);
@@ -272,6 +277,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-channel-dev: var(--channel-dev);
+  --color-channel-beta: var(--channel-beta);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -1,5 +1,5 @@
 {
-  "name": "bot-factory",
+  "name": "agent-underscore",
   "version": "0.1.0",
   "description": "Agent_ — a local-first desktop agent, built on Electron and OpenCode",
   "main": "./out/main/index.js",

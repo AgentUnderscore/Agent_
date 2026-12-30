@@ -105,6 +105,8 @@
     "chat.compaction.completedAnnouncement": "Context compaction completed",
     "chat.compaction.failedAnnouncement": "Context compaction failed: {error}",
     "app.name": "Agent_",
+    "app.channel.dev": "DEV",
+    "app.channel.beta": "BETA",
     "app.assistant": "Assistant",
     "nav.views": "Main navigation",
     "nav.resize": "Resize navigation column",

@@ -2,7 +2,15 @@ import { app, BrowserWindow, Notification, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import iconBeta from '../../resources/icon-beta.png?asset'
+import iconDev from '../../resources/icon-dev.png?asset'
 import type { Chat } from '../shared/chat-types'
+import {
+  channelAppId,
+  channelDataFolder,
+  channelLabelKey,
+  resolveAppChannel
+} from '../shared/channel'
 import type { AppEvent } from '../shared/events'
 import { label } from '../shared/labels'
 import type { Project } from '../shared/project-types'
@@ -10,6 +18,7 @@ import type { Bot } from '../shared/types'
 import { upsertA2uiGuidance } from './a2ui/guidance'
 import { BackgroundService } from './background'
 import { upsertBrowserGuidance } from './browser/guidance'
+import { migrateLegacyDataFolder } from './channel-data'
 import { PaidFallback } from './chats/paid-fallback'
 import { createServices, type Services } from './composition'
 import { installContextMenu } from './context-menu'
@@ -18,10 +27,19 @@ import { installPreinstalledPresets } from './teams/presets'
 import { backfillWorkspaceRepos } from './workspaces/repos'
 import { registerWorkspaceProtocol, registerWorkspaceScheme } from './workspace-protocol'
 
-// The product is Agent_ now, but the data folder keeps its old name so bots,
-// chats, teams, settings and sessions saved before the rename still load.
-app.setName('Agent_')
-app.setPath('userData', join(app.getPath('appData'), 'bot-factory'))
+const channel = resolveAppChannel({ packaged: app.isPackaged, version: app.getVersion() })
+const badgeKey = channelLabelKey(channel)
+const appTitle = badgeKey ? `${label('app.name')} ${label(badgeKey)}` : label('app.name')
+const channelIcon = channel === 'dev' ? iconDev : channel === 'beta' ? iconBeta : icon
+
+// Each channel gets its own data folder so all three can run side by side
+// without sharing stores or the single-instance lock. Stable moves the old
+// bot-factory folder to agent-underscore once so existing data keeps loading.
+const appData = app.getPath('appData')
+const userData = join(appData, channelDataFolder(channel))
+if (channel === 'stable') migrateLegacyDataFolder(appData, userData)
+app.setName(appTitle)
+app.setPath('userData', userData)
 
 // One instance per data folder. A second launch would share userData and let two
 // processes race the JSON stores, the fork links and the workspace configs, so it
@@ -32,7 +50,7 @@ if (!app.requestSingleInstanceLock()) {
 
 registerWorkspaceScheme()
 
-const services = createServices()
+const services = createServices(channel)
 let mainWindow: BrowserWindow | null = null
 let background: BackgroundService | null = null
 
@@ -61,7 +79,7 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#0f1b20',
-    icon,
+    icon: channelIcon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
@@ -206,7 +224,7 @@ function installBrowserHumanAlerts(services: Services): void {
 }
 
 app.whenReady().then(() => {
-  electronApp.setAppUserModelId('com.agentunderscore.app')
+  electronApp.setAppUserModelId(channelAppId(channel))
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
@@ -241,7 +259,13 @@ app.whenReady().then(() => {
     }
   }
 
-  background = new BackgroundService({ icon, settings: services.settings, showWindow })
+  background = new BackgroundService({
+    icon: channelIcon,
+    title: appTitle,
+    channel,
+    settings: services.settings,
+    showWindow
+  })
   services.settings.onKeepRunningInTray = (enabled) => void background?.setKeepRunning(enabled)
   void background.init()
 

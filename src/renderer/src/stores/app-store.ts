@@ -87,6 +87,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   sessionFacets: EMPTY_SESSION_FACETS,
   sessionSort: 'recent',
   appVersion: '',
+  appChannel: 'stable',
   error: null,
   notice: null,
   initialised: false,
@@ -99,6 +100,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       set({
         status: data.status,
         appVersion: data.version,
+        appChannel: data.channel,
         bots: data.bots,
         models: data.models,
         agents: data.agents,
@@ -128,6 +130,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       set((state) => ({
         status: data.status,
         appVersion: data.version,
+        appChannel: data.channel,
         bots: data.bots,
         models: data.models,
         agents: data.agents,

@@ -6,11 +6,12 @@ import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import {
   DEFAULT_UPDATE_SETTINGS,
   resolveUpdateSettings,
+  type UpdateChannel,
   type UpdateSettings
 } from '../shared/update'
 import { JsonStore } from './storage/json-store'
 
-const defaults = (): Settings => ({
+const defaults = (defaultUpdateChannel: UpdateChannel): Settings => ({
   version: 1,
   modules: {},
   showOpenCodeAgents: true,
@@ -31,24 +32,26 @@ const defaults = (): Settings => ({
   mcpDisabled: [],
   presetTeamMode: {},
   installedPresets: [],
-  updates: { ...DEFAULT_UPDATE_SETTINGS }
+  updates: { ...DEFAULT_UPDATE_SETTINGS, channel: defaultUpdateChannel }
 })
 
 /** Persist per-user settings (module overrides, visibility, avatar packs, models). */
 export class SettingsService {
   private readonly store: JsonStore<Settings>
+  private readonly defaultUpdateChannel: UpdateChannel
   /** Main uses this to add or remove the tray after the preference changes. */
   onKeepRunningInTray: ((enabled: boolean) => void) | undefined
   /** Main uses this to reschedule automatic update checks after the preference changes. */
   onUpdatesChanged: ((updates: UpdateSettings) => void) | undefined
 
-  constructor(file: string) {
-    this.store = new JsonStore(file, defaults)
+  constructor(file: string, defaultUpdateChannel: UpdateChannel = 'stable') {
+    this.defaultUpdateChannel = defaultUpdateChannel
+    this.store = new JsonStore(file, () => defaults(defaultUpdateChannel))
   }
 
   async read(): Promise<Settings> {
     const parsed = settingsSchema.safeParse(await this.store.read())
-    if (!parsed.success) return defaults()
+    if (!parsed.success) return defaults(this.defaultUpdateChannel)
     // Screen settings are validated separately so one bad screen field falls
     // back to screen defaults instead of discarding every unrelated preference.
     const screen = screenSettingsSchema.safeParse(parsed.data.screen)
@@ -78,7 +81,7 @@ export class SettingsService {
       mcpDisabled: parsed.data.mcpDisabled ?? [],
       presetTeamMode: parsed.data.presetTeamMode ?? {},
       installedPresets: parsed.data.installedPresets ?? [],
-      updates: resolveUpdateSettings(parsed.data.updates)
+      updates: resolveUpdateSettings(parsed.data.updates, this.defaultUpdateChannel)
     }
   }
 

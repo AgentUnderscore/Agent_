@@ -45,6 +45,21 @@ jobs:
         run: node scripts/checks/release-meta.mjs --github-output
       - run: pnpm run verify
       - run: node scripts/anti-slop/generate-component-index.mjs --check
+      # Pre-create the release so electron-builder's parallel artifact uploads
+      # find one existing release instead of racing to create duplicates.
+      - name: Pre-create GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            prerelease=()
+            if [ "$PRERELEASE" = "true" ]; then prerelease+=(--prerelease); fi
+            gh release create "$TAG" --title "$VERSION" --notes "Agent_ $VERSION" "${prerelease[@]}"
+          fi
 
   build:
     needs: verify
@@ -90,7 +105,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - name: Package and publish
+      - name: Package and publish (stable)
+        if: needs.verify.outputs.channel == 'latest'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # EP_PRE_RELEASE sets GitHub releaseType=prerelease (see electron-publish).
@@ -101,7 +117,21 @@ jobs:
         run: >-
           pnpm exec electron-builder ${{ matrix.command }}
           --publish ${{ needs.verify.outputs.publish == 'true' && 'always' || 'never' }}
-          --config.publish.channel=${{ needs.verify.outputs.channel }}
+          --config.publish.channel=latest
+      - name: Package and publish (beta)
+        if: needs.verify.outputs.channel == 'beta'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EP_PRE_RELEASE: ${{ needs.verify.outputs.prerelease }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: >-
+          pnpm exec electron-builder ${{ matrix.command }}
+          --publish ${{ needs.verify.outputs.publish == 'true' && 'always' || 'never' }}
+          --config.publish.channel=beta
+          --config.appId=com.agentunderscore.app.beta
+          '--config.productName=Agent_ Beta'
+          --config.win.executableName=agent-underscore-beta
+          --config.linux.executableName=agent-underscore-beta
       - if: needs.verify.outputs.publish != 'true'
         uses: actions/upload-artifact@v4
         with:

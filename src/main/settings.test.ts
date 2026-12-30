@@ -396,6 +396,56 @@ describe('SettingsService updates', () => {
     expect(read.terminalPalette).toBe('vivid')
     expect(read.updates).toEqual({ autoCheck: true, intervalMinutes: 30, channel: 'stable' })
   })
+
+  it('uses a beta default channel for new services and invalid stored updates', async () => {
+    const fresh = new SettingsService(await tempFile(), 'prerelease')
+    expect((await fresh.read()).updates).toEqual({
+      autoCheck: true,
+      intervalMinutes: 30,
+      channel: 'prerelease'
+    })
+
+    const file = await tempFile()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        modules: {},
+        terminalPalette: 'vivid',
+        updates: { autoCheck: false, intervalMinutes: 1, channel: 'nightly' }
+      }),
+      'utf8'
+    )
+    const read = await new SettingsService(file, 'prerelease').read()
+    expect(read.terminalPalette).toBe('vivid')
+    expect(read.updates).toEqual({
+      autoCheck: true,
+      intervalMinutes: 30,
+      channel: 'prerelease'
+    })
+  })
+
+  it('keeps an explicit saved channel over the default channel', async () => {
+    const file = await tempFile()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        modules: {},
+        updates: { autoCheck: false, intervalMinutes: 60, channel: 'stable' }
+      }),
+      'utf8'
+    )
+    const read = await new SettingsService(file, 'prerelease').read()
+    expect(read.updates).toEqual({ autoCheck: false, intervalMinutes: 60, channel: 'stable' })
+
+    const service = new SettingsService(await tempFile(), 'prerelease')
+    const saved = await service.setPreference({
+      updates: { autoCheck: true, intervalMinutes: 30, channel: 'stable' }
+    })
+    expect(saved.updates).toMatchObject({ channel: 'stable' })
+    expect((await service.read()).updates).toMatchObject({ channel: 'stable' })
+  })
 })
 
 describe('SettingsService images folder', () => {

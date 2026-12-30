@@ -1,3 +1,4 @@
+import type { AppChannel } from './channel'
 import type { CompactionInfo, TokenUsage } from './context-types'
 import type { ModelRef } from './model-types'
 import type { PermissionRule } from './permissions'
@@ -189,6 +190,7 @@ export interface FileEntry {
 export interface Bootstrap {
   status: ServerStatus
   version: string
+  channel: AppChannel
   bots: Bot[]
   models: ModelOption[]
   agents: AgentOption[]

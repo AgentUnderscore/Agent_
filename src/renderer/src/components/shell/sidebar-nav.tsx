@@ -1,5 +1,6 @@
 import { cn } from 'cn'
 import { SettingsIcon } from 'lucide-react'
+import { channelLabelKey } from '../../../../shared/channel'
 import { label } from '../../../../shared/labels'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useEnabledViews } from '@/plugins/use-modules'
@@ -61,6 +62,9 @@ export function SidebarNav(): React.JSX.Element {
   const settingsOpen = useAppStore((state) => state.settingsOpen)
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen)
   const status = useAppStore((state) => state.status)
+  const appChannel = useAppStore((state) => state.appChannel)
+  const badgeKey = channelLabelKey(appChannel)
+  const appTitle = badgeKey ? `${label('app.name')} ${label(badgeKey)}` : label('app.name')
   const activeID = settingsOpen
     ? ''
     : (views.find((view) => view.id === stored)?.id ?? views[0]?.id ?? '')
@@ -70,8 +74,25 @@ export function SidebarNav(): React.JSX.Element {
       aria-label={label('nav.views')}
       className="relative z-20 flex h-svh w-(--nav-width) shrink-0 flex-col items-center gap-1 border-r border-border/60 bg-background py-2"
     >
-      <div className="mb-1 flex w-full justify-center" title={label('app.name')}>
-        <img src="brand/app-icon.png" alt={label('app.name')} className="size-8 rounded-[10px]" />
+      <div className="mb-1 flex w-full flex-col items-center gap-0.5" title={appTitle}>
+        <img
+          src="brand/app-icon.png"
+          alt={appTitle}
+          title={appTitle}
+          className="size-8 rounded-[10px]"
+        />
+        {badgeKey ? (
+          <span
+            className={cn(
+              'rounded px-1 text-[9px] leading-3 font-semibold tracking-wide',
+              appChannel === 'dev'
+                ? 'bg-channel-dev/15 text-channel-dev'
+                : 'bg-channel-beta/15 text-channel-beta'
+            )}
+          >
+            {label(badgeKey)}
+          </span>
+        ) : null}
       </div>
       {views.map((view) => {
         const Icon = view.module.icon

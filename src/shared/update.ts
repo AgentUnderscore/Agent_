@@ -41,13 +41,17 @@ export const updateSettingsPatchSchema = updateSettingsSchema.partial()
 export type UpdateSettingsPatch = z.infer<typeof updateSettingsPatchSchema>
 
 /** Fill missing or invalid stored update settings from the defaults. */
-export function resolveUpdateSettings(value: unknown): UpdateSettings {
+export function resolveUpdateSettings(
+  value: unknown,
+  defaultChannel: UpdateChannel = DEFAULT_UPDATE_SETTINGS.channel
+): UpdateSettings {
+  const fallback = { ...DEFAULT_UPDATE_SETTINGS, channel: defaultChannel }
   const parsed = updateSettingsPatchSchema.safeParse(value)
-  if (!parsed.success) return { ...DEFAULT_UPDATE_SETTINGS }
+  if (!parsed.success) return fallback
   return {
-    autoCheck: parsed.data.autoCheck ?? DEFAULT_UPDATE_SETTINGS.autoCheck,
-    intervalMinutes: parsed.data.intervalMinutes ?? DEFAULT_UPDATE_SETTINGS.intervalMinutes,
-    channel: parsed.data.channel ?? DEFAULT_UPDATE_SETTINGS.channel
+    autoCheck: parsed.data.autoCheck ?? fallback.autoCheck,
+    intervalMinutes: parsed.data.intervalMinutes ?? fallback.intervalMinutes,
+    channel: parsed.data.channel ?? fallback.channel
   }
 }
 

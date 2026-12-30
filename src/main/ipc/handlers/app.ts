@@ -9,8 +9,9 @@ async function bootstrap(services: Services): Promise<Bootstrap> {
   const version = app.getVersion()
   const bots = await services.registry.ensureDefault()
   const status = services.supervisor.status()
+  const channel = services.channel
   if (status.status !== 'connected') {
-    return { status, version, bots, models: [], agents: [] }
+    return { status, version, channel, bots, models: [], agents: [] }
   }
   const bot = bots[0]
   const [models, agents] = await Promise.allSettled([
@@ -20,6 +21,7 @@ async function bootstrap(services: Services): Promise<Bootstrap> {
   return {
     status,
     version,
+    channel,
     bots,
     models: models.status === 'fulfilled' ? models.value : [],
     agents: agents.status === 'fulfilled' ? agents.value : []
