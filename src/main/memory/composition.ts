@@ -10,7 +10,6 @@ import type { AppDatabase } from '../storage/database'
 import type { SecretStore } from '../storage/secrets'
 import {
   deleteEmbeddingJobsExcept,
-  latestEmbeddingJobError,
   SqliteMemoryEmbeddingStore
 } from '../storage/sqlite/memory-embeddings'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
@@ -122,8 +121,7 @@ export function createMemoryStack(input: MemoryStackInput): MemoryStack {
     keyResolver,
     clearJobsExcept: async (fingerprint) => {
       deleteEmbeddingJobsExcept(db, fingerprint)
-    },
-    latestError: async (fingerprint) => latestEmbeddingJobError(db, fingerprint)
+    }
   })
   const links = new MemorySessionLinks()
   const context = buildContext(input, links)

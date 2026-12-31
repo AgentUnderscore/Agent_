@@ -71,6 +71,9 @@ export interface EmbeddingIndexState {
 /** Semantic recall status shown in Settings. */
 export type MemoryRecallStatus = 'ready' | 'degraded' | 'rebuilding' | 'disabled'
 
+/** Allowlisted degraded-recall reason codes returned over IPC; raw provider errors never leave main. */
+export type MemoryDegradedReason = 'no-credential' | 'jobs-failing'
+
 /** Read model for the memory settings page and IPC. */
 export interface MemorySettingsState {
   settings: MemorySettings
@@ -85,7 +88,7 @@ export interface MemorySettingsState {
   lexicalBackend: 'fts5' | 'like'
   vectorBackend: 'sqlite-vec' | 'cosine'
   status: MemoryRecallStatus
-  degradedReason: string | null
+  degradedReason: MemoryDegradedReason | null
 }
 
 /** IPC input to save memory provider settings and/or a write-only API key. */

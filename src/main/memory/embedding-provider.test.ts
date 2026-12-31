@@ -115,6 +115,25 @@ describe('OpenAiEmbeddingProvider', () => {
     await expect(failure.embed(['x'])).rejects.toThrow(/HTTP 404/)
   })
 
+  it('reports malformed success responses without quoting their body', async () => {
+    const server = await startServer((_request, response) => {
+      response.statusCode = 200
+      response.end('{"secret":"super-secret-key", broken')
+    })
+    closers.push(server.close)
+    const provider = new OpenAiEmbeddingProvider({
+      endpoint: server.endpoint,
+      model: 'custom-embed',
+      dimensions: 4,
+      batchSize: 8,
+      apiKey: 'super-secret-key'
+    })
+    const error = await provider.embed(['x']).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toBe('Embedding provider returned an invalid JSON response')
+    expect((error as Error).message).not.toContain('super-secret-key')
+  })
+
   it('reports HTTP errors without leaking credentials', async () => {
     const server = await startServer((_request, response) => {
       response.statusCode = 429

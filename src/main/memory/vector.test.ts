@@ -11,7 +11,7 @@ import {
 } from '../../shared/memory-settings'
 import type { Settings } from '../../shared/settings'
 import { openAppDatabase, type AppDatabase } from '../storage/database'
-import { SqliteMemoryEmbeddingStore, deleteEmbeddingJobsExcept, latestEmbeddingJobError } from '../storage/sqlite/memory-embeddings'
+import { SqliteMemoryEmbeddingStore, deleteEmbeddingJobsExcept } from '../storage/sqlite/memory-embeddings'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
 import { SqliteMemoryVectorIndex } from '../storage/sqlite/memory-vector'
 import { loadSqliteVec } from '../storage/sqlite/vector-helpers'
@@ -214,8 +214,7 @@ function setup(
     now,
     clearJobsExcept: async (fingerprint) => {
       deleteEmbeddingJobsExcept(db.db, fingerprint)
-    },
-    latestError: async (fingerprint) => latestEmbeddingJobError(db.db, fingerprint)
+    }
   })
   return {
     db,
@@ -278,6 +277,49 @@ describe('embedding worker flow', () => {
     expect(hits.map((hit) => hit.record.id)).toEqual([record.id])
   })
 
+  it('stop waits for an in-flight pass before letting the database close', async () => {
+    const harness = setup()
+    harness.fetch.behavior.vectors['stop fact'] = [1, 0, 0, 0]
+    await harness.memory.remember(
+      { scope: 'session', kind: 'fact', text: 'stop fact' },
+      agentContext()
+    )
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    harness.fetch.behavior.gate = async (body) => {
+      if (body.input.includes('stop fact')) {
+        entered()
+        await gate
+      }
+    }
+    const worker = new MemoryEmbeddingWorker({
+      store: harness.embeddingStore,
+      vector: harness.vector,
+      runtime: harness.runtime,
+      now: harness.now,
+      intervalMs: 60_000,
+      log: () => {}
+    })
+    worker.start()
+    await started
+    let stopped = false
+    const stopping = worker.stop().then(() => {
+      stopped = true
+    })
+    await new Promise<void>((resolve) => setTimeout(resolve, 5))
+    expect(stopped).toBe(false)
+    release()
+    await stopping
+    expect(stopped).toBe(true)
+    expect(await harness.embeddingStore.jobsSummary()).toEqual({ pending: 0, failing: 0 })
+  })
+
   it('leaves jobs untouched when the provider credential is missing', async () => {
     const harness = setup({ envKey: null })
     harness.fetch.behavior.vectors['lexical fact'] = [1, 0, 0, 0]
@@ -301,7 +343,7 @@ describe('embedding worker flow', () => {
     const state = await harness.settingsService.getSettings()
     expect(state.status).toBe('degraded')
     expect(state.apiKeyConfigured).toBe(false)
-    expect(state.degradedReason).toMatch(/No embedding credential/)
+    expect(state.degradedReason).toBe('no-credential')
 
     harness.secrets.set(EMBEDDING_SECRET_KEY, 'stored-key')
     harness.keyResolver.invalidate()
@@ -700,7 +742,7 @@ describe('embedding settings, consent and rebuild', () => {
     expect(failedState.activeIndex?.fingerprint).toBe(oldFingerprint)
     expect(failedState.embeddingCount).toBe(3)
     expect(failedState.jobs.failing).toBe(3)
-    expect(failedState.degradedReason).toContain('HTTP 500')
+    expect(failedState.degradedReason).toBe('jobs-failing')
     expect(
       harness.db.db
         .prepare('SELECT DISTINCT model FROM memory_embeddings')
@@ -853,11 +895,31 @@ describe('embedding settings, consent and rebuild', () => {
     }
   })
 
+  it('returns allowlisted degraded codes and never leaks provider errors or credentials', async () => {
+    const harness = setup()
+    await harness.memory.remember(
+      { scope: 'session', kind: 'fact', text: 'secret fact' },
+      agentContext()
+    )
+    harness.db.db
+      .prepare('UPDATE memory_embedding_jobs SET attempts = 1, last_error = ?')
+      .run('parser error quoted super-secret-key-abc')
+    const state = await harness.settingsService.getSettings()
+    expect(state.status).toBe('degraded')
+    expect(state.degradedReason).toBe('jobs-failing')
+    expect(JSON.stringify(state)).not.toContain('super-secret-key-abc')
+    const saved = await harness.settingsService.saveSettings({ apiKey: 'new-secret-key-xyz' })
+    expect(saved.saved).toBe(true)
+    expect(JSON.stringify(saved)).not.toContain('new-secret-key-xyz')
+    expect(JSON.stringify(saved)).not.toContain('super-secret-key-abc')
+    if (saved.saved) expect(saved.state.degradedReason).toBe('jobs-failing')
+  })
+
   it('reports disabled/degraded/ready status and validates saving input', async () => {
     const harness = setup({ envKey: null })
     let state: MemorySettingsState = await harness.settingsService.getSettings()
     expect(state.status).toBe('degraded')
-    expect(state.degradedReason).toMatch(/No embedding credential/)
+    expect(state.degradedReason).toBe('no-credential')
     await expect(
       harness.settingsService.saveSettings({ apiKey: 'x', clearApiKey: true })
     ).rejects.toThrow(/cannot be used together/)

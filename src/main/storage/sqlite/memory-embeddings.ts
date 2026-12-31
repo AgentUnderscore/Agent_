@@ -28,18 +28,6 @@ export function deleteEmbeddingJobsExcept(db: DatabaseSync, fingerprint: string)
   return Number(result.changes)
 }
 
-/** Most recent job error for one fingerprint, surfaced as degraded status. */
-export function latestEmbeddingJobError(db: DatabaseSync, fingerprint: string): string | null {
-  const row = db
-    .prepare(
-      `SELECT last_error FROM memory_embedding_jobs
-       WHERE fingerprint = ? AND last_error IS NOT NULL
-       ORDER BY updated_at DESC, record_seq DESC LIMIT 1`
-    )
-    .get(fingerprint) as { last_error: string | null } | undefined
-  return row?.last_error ?? null
-}
-
 /**
  * When to use: memory writes and the embedding worker need durable vectors
  * and outbox jobs; `activateIndex` swaps active metadata and drops every row

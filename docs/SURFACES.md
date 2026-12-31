@@ -14,6 +14,7 @@ One row per user-facing entry point. A capability owns exactly one surface.
 | `mcp.create` | `McpCreateDialog` | Add an MCP server. |
 | `mcp.google.setup` | `GoogleWorkspaceMcpDialog` | Set up Google Workspace MCP servers. |
 | `mcp.signin` | `McpSignInDialog` | Complete an MCP server's OAuth sign-in. |
+| `memory.rebuild-consent` | `MemoryRebuildDialog` | Confirm rebuilding semantic memory for changed embedding settings. |
 | `module.details` | `ModuleDialog` | Show one module summary and its toggle. |
 | `panel.browser` | `BrowserPane` | Built-in browser with an address bar the agent can drive. |
 | `panel.explorer` | `ExplorerView` | Browse the active agent or chat workspace files. |
@@ -39,7 +40,7 @@ One row per user-facing entry point. A capability owns exactly one surface.
 | `view.rooms` | `RoomsView` | Browse and select peer rooms. |
 | `view.schedules` | `SchedulesView` | Manage recurring agent prompts or tool runs and their run status. |
 | `view.sessions` | `SessionsView` | Sessions with project subtitles, sorting, and filters. |
-| `view.settings` | `SettingsPane` | Settings surface with General, Storage, Updates, Look and feel, Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules. |
+| `view.settings` | `SettingsPane` | Settings surface with General, Storage, Updates, Memory, Look and feel, Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules. |
 | `view.toolbox` | `ToolboxView` | Browse, inspect, create, run, and archive local tools. |
 
 Find one before building one: `node scripts/anti-slop/check-surfaces.mjs --find "<job>"`.

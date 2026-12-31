@@ -54,7 +54,7 @@ describe('MemoryContextResolver', () => {
       principal: { kind: 'agent', id: 'researcher' },
       sessionId: 'room-session',
       roomId: 'room-1',
-      agentId: 'researcher',
+      agentId: 'room:room-1:researcher',
       projectId: 'project-1',
       origin: 'room'
     } satisfies MemoryContext)

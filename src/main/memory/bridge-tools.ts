@@ -3,7 +3,9 @@ import {
   MEMORY_RECALL_LIMIT,
   type MemoryContext,
   type MemoryKind,
-  type MemoryScope
+  type MemoryRecord,
+  type MemoryScope,
+  type RecallHit
 } from '../../shared/memory'
 import {
   type BridgeArgs,
@@ -24,6 +26,9 @@ export interface MemoryToolDeps {
 const TEXT_MAX = 50_000
 const QUERY_MAX = 2_000
 const EXPIRES_AT_MAX = 8_640_000_000_000_000
+const HIT_TEXT_MAX = 8_000
+const RECALL_RESPONSE_MAX = 32_000
+const HIT_OVERHEAD = 200
 const KINDS: readonly MemoryKind[] = [
   'fact',
   'decision',
@@ -110,6 +115,28 @@ async function sessionContext(
   }
 }
 
+interface BoundedHit {
+  record: MemoryRecord
+  rank: number
+  truncated?: true
+}
+
+function boundedHits(hits: RecallHit[]): BoundedHit[] {
+  const out: BoundedHit[] = []
+  let used = 0
+  for (const hit of hits) {
+    const remaining = RECALL_RESPONSE_MAX - used - HIT_OVERHEAD
+    if (remaining <= 0) break
+    const cap = Math.min(HIT_TEXT_MAX, remaining)
+    const truncated = hit.record.text.length > cap
+    const text = truncated ? `${hit.record.text.slice(0, cap)}…[truncated]` : hit.record.text
+    const record = truncated ? { ...hit.record, text } : hit.record
+    out.push({ record, rank: hit.rank, ...(truncated ? { truncated: true as const } : {}) })
+    used += text.length + HIT_OVERHEAD
+  }
+  return out
+}
+
 function readScopes(args: BridgeArgs): MemoryScope[] | undefined {
   const value = args.scopes
   if (value === undefined || value === null) return undefined
@@ -187,7 +214,7 @@ async function recallCall(
       ...(scopes ? { scopes } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
-    return text({ hits })
+    return text({ hits: boundedHits(hits) })
   } catch (error) {
     throw mapError(error)
   }

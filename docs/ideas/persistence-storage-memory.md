@@ -1034,12 +1034,37 @@ hybrid FTS + sqlite-vec recall from day one and a forget/tombstone path.
   the user-principal IPC channel `memory:forget` (`DesktopApi.memoryForget`).
   Codex room participants do not receive memory tools in Phase 5 (Codex dynamic
   tools are still delegate-only; revisit with Phase 5b/Codex tool parity).
+- **Settings UI (Slice D):** Settings now has a **Memory** tab after Updates
+  (`memory-settings.tsx` plus model/controller/fields/status helpers). It edits
+  endpoint, model, dimensions, batch size and the semantic-recall toggle;
+  accepts a write-only API key and can clear/keep a stored key; shows recall
+  status (ready/degraded/rebuilding/disabled), degraded reason, credential
+  source, sqlite-vec/cosine and FTS5/LIKE backends, active index details,
+  counts, job summary and rebuild-pending state. Save sends only dirty parts:
+  key-only rotation sends only `apiKey` (or `clearApiKey`), never `settings`,
+  so it needs no rebuild; changed settings send the full normalized settings
+  object. Changing endpoint/model/dimensions with existing embeddings opens the
+  `memory.rebuild-consent` confirmation (shared `ConfirmDialog`, listed in
+  `docs/UI.md` and `docs/SURFACES.md`); Cancel keeps the old provider, Confirm
+  resends the frozen payload with `confirmRebuild: true`, and errors stay in the
+  dialog. The page loads status on mount, discards an unsaved draft on tab
+  switch, and keeps persisted status in the app store across switches. IPC
+  returns only allowlisted degraded reason codes (`no-credential`,
+  `jobs-failing`), never raw provider errors; the page maps them to localized
+  reasons. An additive `scrollable` option on `ConfirmDialog` bounds the consent
+  dialog to the viewport so long endpoints cannot push actions offscreen.
 - **Known follow-ups from review:** records written before Slice B (for example
   from Slice A) with no outbox job or embedding are not automatically backfilled
   at startup until a record is rewritten or provider settings change; a failed
   `enqueueAll` after a settings save can leave a rebuild pending with no jobs
   (saving again recovers); a missing key with a configured OpenCode CLI can
-  spawn `opencode auth export` once per negative-cache window (30s) on recall.
+  spawn `opencode auth export` once per negative-cache window (30s) on recall;
+  memory/schedule composition still wire two instances of the same
+  `SessionAgentResolver` lookup (extract a shared factory if they drift).
+  Room participants use `room:<roomId>:<handle>` as their `agent` scope id so
+  same-named handles in different rooms do not share agent memory. Recall tool
+  payloads cap each record's text at 8,000 characters and the response near
+  32,000 characters; the full record remains in the store.
 
 ### Phase 5b - Self-learning candidates (after Phase 5)
 

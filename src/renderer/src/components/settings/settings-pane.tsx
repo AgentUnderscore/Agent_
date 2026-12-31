@@ -10,6 +10,7 @@ import { AppearanceSettings } from './appearance-settings'
 import { GeneralSettings } from './general-settings'
 import { HarnessSettings } from './harness-settings'
 import { McpSettings } from './mcp-settings'
+import { MemorySettings } from './memory-settings'
 import { ModulesSettings } from './modules-settings'
 import { ScreenSettings } from './screen-settings'
 import { SettingsNav } from './settings-nav'
@@ -18,7 +19,7 @@ import { UpdatesSettings } from './updates-settings'
 
 /**
  * Full-width settings surface, opened from the far-left cog.
- * @surface view.settings - Settings surface with General, Storage, Updates, Look and feel, Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules.
+ * @surface view.settings - Settings surface with General, Storage, Updates, Memory, Look and feel, Toolbox, MCP, A2UI, Screening, Harnesses, Agents, and Modules.
  */
 export function SettingsPane(): React.JSX.Element {
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen)
@@ -55,6 +56,8 @@ export function SettingsPane(): React.JSX.Element {
                 <StorageSettings />
               ) : tab === 'updates' ? (
                 <UpdatesSettings />
+              ) : tab === 'memory' ? (
+                <MemorySettings />
               ) : tab === 'appearance' ? (
                 <AppearanceSettings />
               ) : tab === 'modules' ? (

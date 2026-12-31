@@ -73,7 +73,7 @@ export class MemoryContextResolver {
         principal: { kind: 'agent', id: participant.handle },
         sessionId: sessionID,
         roomId: participant.roomId,
-        agentId: participant.handle,
+        agentId: `room:${participant.roomId}:${participant.handle}`,
         ...(projectId ? { projectId } : {}),
         origin: 'room'
       }

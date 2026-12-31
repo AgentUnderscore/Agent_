@@ -31,6 +31,11 @@ import type {
 } from '../../../shared/screen-settings'
 import type { McpServerConfig, McpTransport } from '../../../shared/mcp'
 import type { StorageExistingChoice, StorageInfo } from '../../../shared/storage-settings'
+import type {
+  MemorySettingsSaveInput,
+  MemorySettingsSaveResult,
+  MemorySettingsState
+} from '../../../shared/memory-settings'
 import type { RunState } from './event-reducer'
 
 /** The single storage settings mutation in flight, if any. */
@@ -38,6 +43,11 @@ export type StorageOperation = 'request' | 'cancel' | 'restart'
 
 /** Outcome of one storage settings store action. */
 export type StorageActionResult = { ok: true } | { ok: false; error: string | null }
+
+/** Outcome of one memory settings save action; a consent prompt counts as ok. */
+export type MemorySettingsActionResult =
+  | { ok: true; result: MemorySettingsSaveResult }
+  | { ok: false; error: string | null }
 
 /** The reply the composer is quoting: which session, who said it, and the text. */
 export interface QuotedReply {
@@ -75,6 +85,7 @@ export type SettingsTab =
   | 'general'
   | 'storage'
   | 'updates'
+  | 'memory'
   | 'appearance'
   | 'toolbox'
   | 'a2ui'
@@ -199,6 +210,18 @@ export interface AppState {
   storageLoadError: string | null
   /** In-flight storage mutation lock, owned by the store across remounts. */
   storageOperation: StorageOperation | null
+  /** Memory embedding settings, credential source and vector index status. */
+  memorySettings: MemorySettingsState | null
+  /** True while memory settings/status is being read. */
+  memorySettingsLoading: boolean
+  /** Last memory settings load failure; shown with Retry. */
+  memorySettingsLoadError: string | null
+  /** True while a memory settings save is in flight, owned across remounts. */
+  memorySettingsSaving: boolean
+  /** Last memory settings save failure, kept across remounts. */
+  memorySettingsSaveError: string | null
+  /** Increments on every saved memory state so a remounted page adopts it as baseline. */
+  memorySettingsRevision: number
   sessionQuery: string
   sessionFacets: SessionFacets
   sessionSort: SessionSort
@@ -313,6 +336,10 @@ export interface AppState {
   cancelStorageMove(): Promise<StorageActionResult>
   /** Relaunch the app once so a pending storage move applies. */
   restartApp(): Promise<StorageActionResult>
+  /** Read memory embedding provider settings, key source and index/job status. */
+  loadMemorySettings(): Promise<void>
+  /** Save memory provider settings/key; returns a rebuild consent prompt or saved state. */
+  saveMemorySettings(input: MemorySettingsSaveInput): Promise<MemorySettingsActionResult>
   setSessionQuery(query: string): void
   setSessionFacets(facets: SessionFacets): void
   setSessionSort(sort: SessionSort): void

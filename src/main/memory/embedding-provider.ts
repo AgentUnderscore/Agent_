@@ -78,9 +78,14 @@ export class OpenAiEmbeddingProvider implements EmbeddingProvider {
       if (!response.ok) {
         throw new Error(`Embedding request failed with HTTP ${response.status}`)
       }
-      const payload = (await response.json()) as {
-        data?: Array<{ index?: number; embedding?: unknown }>
+      let raw: unknown
+      try {
+        raw = await response.json()
+      } catch {
+        throw new Error('Embedding provider returned an invalid JSON response')
       }
+      const payload =
+        raw && typeof raw === 'object' ? (raw as { data?: Array<{ index?: number; embedding?: unknown }> }) : {}
       const rows = [...(payload.data ?? [])].sort(
         (left, right) => (left.index ?? 0) - (right.index ?? 0)
       )

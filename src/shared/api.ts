@@ -74,6 +74,11 @@ import type {
   StorageTargetInspection
 } from './storage-settings'
 import type {
+  MemorySettingsSaveInput,
+  MemorySettingsSaveResult,
+  MemorySettingsState
+} from './memory-settings'
+import type {
   CreateScheduleInput,
   EstimateScheduleInput,
   Schedule,
@@ -139,6 +144,10 @@ export interface DesktopApi {
   restartApp(): Promise<void>
   /** Forget one curated memory record (user-only); agents cannot forget records. */
   memoryForget(input: { id: string }): Promise<boolean>
+  /** Current memory embedding provider settings, credential source and index/job status. */
+  getMemorySettings(): Promise<MemorySettingsState>
+  /** Save memory provider settings and/or a write-only API key; may return a rebuild consent prompt. */
+  saveMemorySettings(input: MemorySettingsSaveInput): Promise<MemorySettingsSaveResult>
   setWorkspaceRoot(input: { root: string | null }): Promise<Settings>
   /** The folder generated images belong in; null restores the default. */
   setImagesRoot(input: { root: string | null }): Promise<Settings>

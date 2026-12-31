@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLOBAL_SCOPE_ID } from '../../../shared/memory'
+import type { MemorySettingsSaveResult, MemorySettingsState } from '../../../shared/memory-settings'
 import type { Services } from '../../composition'
 
 const electron = vi.hoisted(() => ({
@@ -16,18 +17,50 @@ vi.mock('electron', () => ({
 
 const { registerMemoryHandlers } = await import('./memory')
 
+const state: MemorySettingsState = {
+  settings: {
+    endpoint: 'https://example.test/v1/embeddings',
+    model: 'embed-model',
+    dimensions: 4,
+    batchSize: 8,
+    embeddingsEnabled: true
+  },
+  apiKeyConfigured: true,
+  keySource: 'stored',
+  fingerprint: 'fp',
+  activeIndex: null,
+  rebuildPending: false,
+  recordCount: 0,
+  embeddingCount: 0,
+  jobs: { pending: 0, failing: 0 },
+  lexicalBackend: 'fts5',
+  vectorBackend: 'sqlite-vec',
+  status: 'ready',
+  degradedReason: null
+}
+
 function setup(): {
   forget: ReturnType<typeof vi.fn>
+  getSettings: ReturnType<typeof vi.fn>
+  saveSettings: ReturnType<typeof vi.fn>
   invoke: (channel: string, ...args: unknown[]) => unknown
 } {
   const forget = vi.fn(async () => true)
-  registerMemoryHandlers({ memory: { forget } } as unknown as Services)
+  const getSettings = vi.fn(async () => state)
+  const saveSettings = vi.fn(async (): Promise<MemorySettingsSaveResult> => ({
+    saved: true,
+    state
+  }))
+  registerMemoryHandlers({
+    memory: { forget },
+    memorySettings: { getSettings, saveSettings }
+  } as unknown as Services)
   const invoke = (channel: string, ...args: unknown[]): unknown => {
     const handler = electron.handlers.get(channel)
     if (!handler) throw new Error(`No handler registered for ${channel}`)
     return handler({}, ...args)
   }
-  return { forget, invoke }
+  return { forget, getSettings, saveSettings, invoke }
 }
 
 beforeEach(() => {
@@ -35,9 +68,13 @@ beforeEach(() => {
 })
 
 describe('registerMemoryHandlers', () => {
-  it('registers only the user-only forget channel', () => {
+  it('registers forget plus memory settings read/save channels', () => {
     setup()
-    expect([...electron.handlers.keys()]).toEqual(['memory:forget'])
+    expect([...electron.handlers.keys()].sort()).toEqual([
+      'memory:forget',
+      'memory:getSettings',
+      'memory:saveSettings'
+    ])
   })
 
   it('forgets as the local user and returns the deleted flag', async () => {
@@ -55,5 +92,34 @@ describe('registerMemoryHandlers', () => {
     expect(() => invoke('memory:forget', { id: '   ' })).toThrow()
     expect(() => invoke('memory:forget', {})).toThrow()
     expect(forget).not.toHaveBeenCalled()
+  })
+
+  it('reads and saves memory settings with validated input', async () => {
+    const { getSettings, saveSettings, invoke } = setup()
+    await expect(invoke('memory:getSettings')).resolves.toBe(state)
+    expect(getSettings).toHaveBeenCalledTimes(1)
+    const input = {
+      settings: state.settings,
+      apiKey: 'write-only-key',
+      confirmRebuild: true,
+      extra: 'ignored'
+    }
+    await expect(invoke('memory:saveSettings', input)).resolves.toEqual({ saved: true, state })
+    expect(saveSettings).toHaveBeenCalledWith({
+      settings: state.settings,
+      apiKey: 'write-only-key',
+      confirmRebuild: true
+    })
+  })
+
+  it('rejects invalid memory settings input before calling the service', () => {
+    const { saveSettings, invoke } = setup()
+    expect(() =>
+      invoke('memory:saveSettings', { settings: { ...state.settings, dimensions: 0 } })
+    ).toThrow()
+    expect(() =>
+      invoke('memory:saveSettings', { apiKey: 'x', clearApiKey: true })
+    ).toThrow()
+    expect(saveSettings).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,7 @@
 import {
   memorySettingsSaveSchema,
   resolveMemorySettings,
+  type MemoryDegradedReason,
   type MemoryRecallStatus,
   type MemorySettingsSaveResult,
   type MemorySettingsState
@@ -26,8 +27,6 @@ export interface MemorySettingsServiceDeps {
   now?: () => number
   /** Drop queued jobs for other fingerprints after a provider change. */
   clearJobsExcept?: (fingerprint: string) => Promise<void>
-  /** Latest failed job message for degraded status. */
-  latestError?: (fingerprint: string) => Promise<string | null>
 }
 
 /**
@@ -74,18 +73,15 @@ export class MemorySettingsService {
     const rebuildPending = meta !== null && meta.fingerprint !== fingerprint
     const apiKeyConfigured = key.key !== null
     let status: MemoryRecallStatus = 'ready'
-    let degradedReason: string | null = null
+    let degradedReason: MemoryDegradedReason | null = null
     if (!settings.embeddingsEnabled) {
       status = 'disabled'
     } else if (!apiKeyConfigured) {
       status = 'degraded'
-      degradedReason =
-        'No embedding credential is configured. Semantic recall is using lexical search only.'
+      degradedReason = 'no-credential'
     } else if (jobs.failing > 0) {
       status = 'degraded'
-      degradedReason =
-        (await this.deps.latestError?.(fingerprint)) ??
-        'Embedding jobs are failing and will retry automatically.'
+      degradedReason = 'jobs-failing'
     } else if (rebuildPending) {
       status = 'rebuilding'
     }

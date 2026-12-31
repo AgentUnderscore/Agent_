@@ -16,6 +16,7 @@ import { useChatStore } from './chat-store'
 import { useProjectStore } from './project-store'
 import { useReadStore } from './read-store'
 import { useTeamStore } from './team-store'
+import { createMemoryActions } from './memory-actions'
 import { createSettingsActions } from './settings-actions'
 import { createStorageActions } from './storage-actions'
 import { createViewActions } from './view-actions'
@@ -88,6 +89,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
   storageLoading: false,
   storageLoadError: null,
   storageOperation: null,
+  memorySettings: null,
+  memorySettingsLoading: false,
+  memorySettingsLoadError: null,
+  memorySettingsSaving: false,
+  memorySettingsSaveError: null,
+  memorySettingsRevision: 0,
   sessionQuery: '',
   sessionFacets: EMPTY_SESSION_FACETS,
   sessionSort: 'recent',
@@ -467,6 +474,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   ...createViewActions(set),
   ...createSettingsActions(set, get),
   ...createStorageActions(set, get),
+  ...createMemoryActions(set, get),
   ...createChatActions(set, get),
   ...createAgentActions(set, get),
   ...createA2uiFeedActions(set),

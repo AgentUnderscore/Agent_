@@ -154,6 +154,7 @@ false-positive-prone until a second repo tunes it.
 | `agent.create` | `shell/create-agent-dialog.tsx` | `form` |
 | `conversation.start` | `shell/new-session-dialog.tsx` | `custom` — one-or-many agent picker |
 | `dialog.schedule` | `schedules/schedule-dialog.tsx` | `form` |
+| `memory.rebuild-consent` | `settings/memory-rebuild-dialog.tsx` | `confirm` |
 | `module.details` | `settings/module-dialog.tsx` | `detail` |
 | `project.create` | `settings/project-create-dialog.tsx` | `form` |
 | `project.delete` | `projects/project-delete-dialog.tsx` | `confirm` |

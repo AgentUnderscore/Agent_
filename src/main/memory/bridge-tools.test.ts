@@ -228,6 +228,27 @@ describe('buildMemoryTools', () => {
     )
   })
 
+  it('caps recall output so many long records cannot flood the tool result', async () => {
+    const { service, depsFor } = setup()
+    for (let index = 0; index < 5; index += 1) {
+      await service.remember(
+        { scope: 'session', kind: 'artifact', text: `many ${index} ${'z'.repeat(20_000)}` },
+        CHAT
+      )
+    }
+    const tools = buildMemoryTools(depsFor({ s1: CHAT }))
+    const result = await call(tools, 'memory_recall', { query: 'many', limit: 50 })
+    const hits = payload(result).hits as Array<{ record: { text: string }; truncated?: boolean }>
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits.length).toBeLessThan(5)
+    for (const hit of hits) {
+      expect(hit.truncated).toBe(true)
+      expect(hit.record.text.length).toBeLessThanOrEqual(8_012)
+    }
+    const [part] = result.content
+    expect(part?.type === 'text' ? part.text.length : 0).toBeLessThan(34_000)
+  })
+
   it('maps service validation failures to invalid_input and other faults to failed', async () => {
     const { depsFor } = setup()
     const validation = buildMemoryTools(
