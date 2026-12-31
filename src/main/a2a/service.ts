@@ -1,5 +1,6 @@
 import type { Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
+import { InMemoryTaskStore, type TaskStore } from '@a2a-js/sdk/server'
 import {
   a2aExposureSchema,
   a2aServerSettingsSchema,
@@ -15,8 +16,10 @@ import { resolveExposure, type ExposureDirectories, type ResolvedExposure } from
 import type { ExposureRuntime } from './runtime'
 import {
   createExposureRuntimeManager,
-  type ExposureRuntimeManager
+  type ExposureRuntimeManager,
+  type RuntimeShutdownOptions
 } from './runtime-manager'
+import { failRemovedExposures, failUnavailableExposures } from './task-recovery'
 import type { A2aOrchestrator } from './types'
 
 /** Dependencies for the A2A v1.0 server service. */
@@ -24,6 +27,16 @@ export interface A2aServerDeps {
   orchestrator: A2aOrchestrator
   directories: ExposureDirectories
   readSettings: () => Promise<A2aServerSettings>
+  /** Resolve the current bearer token from SecretStore; null when unset. */
+  readToken?: () => Promise<string | null>
+  /** Whether the currently configured token has a durable encrypted row. */
+  tokenPersisted?: () => Promise<boolean>
+  /** Whether the OS keychain can persist secrets in this run. */
+  secureStorageAvailable?: () => Promise<boolean>
+  /** Build the per-exposure task store; defaults to memory for focused tests. */
+  taskStoreFor?: (exposureId: string) => TaskStore
+  /** Exposure ids that still have persisted tasks, used to fail removed exposures. */
+  listStoredExposureIds?: () => Promise<string[]>
   now?: () => number
 }
 
@@ -60,11 +73,9 @@ function coerceSettings(input: unknown): A2aServerSettings {
       exposures.push(exposure.data)
     }
   }
-  const token = typeof raw.token === 'string' ? raw.token.trim().slice(0, 256) : ''
   return {
     enabled: raw.enabled === true,
     mode: raw.mode === 'lan' ? 'lan' : 'loopback',
-    ...(token ? { token } : {}),
     exposures
   }
 }
@@ -196,7 +207,10 @@ async function buildStatus(state: ServiceState): Promise<A2aServerStatus> {
   }
 }
 
-async function stopService(state: ServiceState): Promise<void> {
+async function stopService(
+  state: ServiceState,
+  nextExposureIds?: ReadonlySet<string>
+): Promise<void> {
   const http = state.http
   const server = state.server
   state.http = null
@@ -219,12 +233,30 @@ async function stopService(state: ServiceState): Promise<void> {
       }
     })
   }
+  const shutdownOptions: RuntimeShutdownOptions = nextExposureIds
+    ? {
+        preserveInputRequired: false,
+        failInputRequired: (runtime) =>
+          nextExposureIds.has(runtime.exposure.id)
+            ? null
+            : `Exposure "${runtime.exposure.id}" was removed`
+      }
+    : { preserveInputRequired: true }
   if (http) {
     if (http.shutdown) {
-      await http.shutdown().catch(() => undefined)
+      await http.shutdown(shutdownOptions).catch(() => undefined)
     } else {
       await Promise.allSettled(
-        [...http.runtimes.values()].map((runtime) => runtime.executor.abortAll())
+        [...http.runtimes.values()].map((runtime) =>
+          runtime.executor.abortAll(
+            nextExposureIds && !nextExposureIds.has(runtime.exposure.id)
+              ? {
+                  preserveInputRequired: false,
+                  failReason: `Exposure "${runtime.exposure.id}" was removed`
+                }
+              : { preserveInputRequired: !nextExposureIds }
+          )
+        )
       )
     }
     http.runtimes.clear()
@@ -237,50 +269,109 @@ async function stopService(state: ServiceState): Promise<void> {
   }
 }
 
-async function startService(
+function defaultTaskStore(): TaskStore {
+  return new InMemoryTaskStore()
+}
+
+async function readSecretState(state: ServiceState): Promise<{
+  tokenConfigured: boolean
+  tokenPersisted: boolean
+  secureStorageAvailable: boolean
+}> {
+  try {
+    const [token, persisted, secure] = await Promise.all([
+      state.deps.readToken ? state.deps.readToken() : Promise.resolve(null),
+      state.deps.tokenPersisted ? state.deps.tokenPersisted() : Promise.resolve(false),
+      state.deps.secureStorageAvailable
+        ? state.deps.secureStorageAvailable()
+        : Promise.resolve(true)
+    ])
+    const configured = typeof token === 'string' && token.trim().length > 0
+    return {
+      tokenConfigured: configured,
+      tokenPersisted: configured && persisted,
+      secureStorageAvailable: secure
+    }
+  } catch {
+    return { tokenConfigured: false, tokenPersisted: false, secureStorageAvailable: false }
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+async function loadNextSettings(
   state: ServiceState,
   explicit?: A2aServerSettings
-): Promise<void> {
-  await stopService(state)
-  let next: A2aServerSettings
-  if (explicit) {
-    next = coerceSettings(explicit)
-  } else {
-    try {
-      next = coerceSettings(await state.deps.readSettings())
-    } catch (error) {
-      state.loaded = true
-      state.error = error instanceof Error ? error.message : String(error)
-      return
-    }
+): Promise<A2aServerSettings | null> {
+  if (explicit) return coerceSettings(explicit)
+  try {
+    return coerceSettings(await state.deps.readSettings())
+  } catch (error) {
+    await stopService(state)
+    state.loaded = true
+    state.error = errorMessage(error)
+    return null
   }
-  state.settings = next
-  state.loaded = true
-  if (!next.enabled) return
-  if (next.mode === 'lan' && (!next.token || next.token.length < 16)) {
-    state.error = 'LAN mode requires a bearer token of at least 16 characters'
-    return
-  }
-  const resolvedList: Array<ResolvedExposure | null> = await Promise.all(
-    next.exposures.map(async (exposure) => {
+}
+
+async function resolveExposures(
+  directories: ExposureDirectories,
+  exposures: A2aExposure[]
+): Promise<Array<ResolvedExposure | null>> {
+  return Promise.all(
+    exposures.map(async (exposure) => {
       try {
-        return await resolveExposure(state.deps.directories, exposure)
+        return await resolveExposure(directories, exposure)
       } catch {
         return null
       }
     })
   )
-  const host = next.mode === 'lan' ? '0.0.0.0' : '127.0.0.1'
-  const publicHost = next.mode === 'lan' ? pickLanIpv4() : '127.0.0.1'
-  const httpState: A2aHttpState = {
+}
+
+function buildHttpState(next: A2aServerSettings, token: string): A2aHttpState {
+  return {
     runtimes: new Map(),
-    ...(next.token ? { token: next.token } : {}),
+    ...(token ? { token } : {}),
     exposureCount: next.exposures.length,
     exposureIds: next.exposures.map((exposure) => exposure.id),
-    loopbackOnly: next.mode === 'loopback' && !next.token,
+    loopbackOnly: next.mode === 'loopback' && !token,
     disposed: false
   }
+}
+
+async function startService(
+  state: ServiceState,
+  explicit?: A2aServerSettings
+): Promise<void> {
+  const next = await loadNextSettings(state, explicit)
+  if (!next) return
+  await stopService(state, new Set(next.exposures.map((exposure) => exposure.id)))
+  state.settings = next
+  state.loaded = true
+  const taskStoreFor = state.deps.taskStoreFor ?? defaultTaskStore
+  const storedIds = (await state.deps.listStoredExposureIds?.().catch(() => [])) ?? []
+  await failRemovedExposures(next.exposures, storedIds, taskStoreFor)
+  if (!next.enabled) return
+  let token: string
+  try {
+    token = (await state.deps.readToken?.())?.trim() ?? ''
+  } catch (error) {
+    state.error = errorMessage(error)
+    return
+  }
+  if (next.mode === 'lan' && token.length < 16) {
+    state.error = 'LAN mode requires a bearer token of at least 16 characters'
+    return
+  }
+  const resolvedList = await resolveExposures(state.deps.directories, next.exposures)
+  await failUnavailableExposures(next.exposures, resolvedList, taskStoreFor)
+  const httpState = buildHttpState(next, token)
   const server = createA2aHttpServer(httpState)
+  const host = next.mode === 'lan' ? '0.0.0.0' : '127.0.0.1'
+  const publicHost = next.mode === 'lan' ? pickLanIpv4() : '127.0.0.1'
   let active = true
   let manager: ExposureRuntimeManager | null = null
   try {
@@ -291,10 +382,11 @@ async function startService(
       baseUrl,
       directories: state.deps.directories,
       orchestrator: state.deps.orchestrator,
+      taskStoreFor,
       isActive: () => active && !httpState.disposed
     })
     httpState.resolveRuntime = (id) => manager!.resolve(id)
-    httpState.shutdown = () => manager!.shutdown()
+    httpState.shutdown = (options) => manager!.shutdown(options)
     for (const resolved of resolvedList) {
       if (resolved) await manager.sync(resolved.id, resolved)
     }
@@ -308,7 +400,7 @@ async function startService(
     state.error = undefined
   } catch (error) {
     active = false
-    state.error = error instanceof Error ? error.message : String(error)
+    state.error = errorMessage(error)
     httpState.disposed = true
     if (manager) await manager.shutdown().catch(() => undefined)
     httpState.runtimes.clear()
@@ -328,7 +420,11 @@ function enqueue(state: ServiceState, operation: () => Promise<void>): Promise<v
 async function readServiceState(state: ServiceState): Promise<A2aState> {
   await state.queue
   await ensureLoaded(state)
-  return { settings: state.settings, status: await buildStatus(state) }
+  return {
+    settings: state.settings,
+    status: await buildStatus(state),
+    ...(await readSecretState(state))
+  }
 }
 
 async function readServiceStatus(state: ServiceState): Promise<A2aServerStatus> {

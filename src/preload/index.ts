@@ -64,6 +64,7 @@ const api: DesktopApi = {
   },
   getA2aState: () => ipcRenderer.invoke('a2a:getState'),
   setA2aSettings: (input) => ipcRenderer.invoke('a2a:setSettings', input),
+  copyA2aToken: () => ipcRenderer.invoke('a2a:copyToken'),
   listRooms: () => ipcRenderer.invoke('rooms:list'),
   listRoomAdapters: () => ipcRenderer.invoke('rooms:adapters'),
   getRoomSnapshot: (roomId) => ipcRenderer.invoke('rooms:snapshot', { roomId }),

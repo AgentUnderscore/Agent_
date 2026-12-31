@@ -1,4 +1,9 @@
-import type { ExecutionEventBus, ResultManager, TaskStore } from '@a2a-js/sdk/server'
+import type {
+  ExecutionEventBus,
+  ExecutionEventBusManager,
+  ResultManager,
+  TaskStore
+} from '@a2a-js/sdk/server'
 import type { TaskState as RoomTaskState } from '../../shared/harness/domain'
 import type { ResolvedExposure } from './exposures'
 import type { A2aOrchestrator, A2aTaskMapping } from './types'
@@ -10,6 +15,16 @@ export interface ExposureExecutorDeps {
   pollMs?: number
   /** Task store used to persist out-of-band watcher updates after execute returns. */
   taskStore?: TaskStore
+  /** Bus manager shared with the request handler so restart CancelTask reaches the executor. */
+  eventBusManager?: ExecutionEventBusManager
+}
+
+/** How stop/apply treats an input-required task when a runtime is disposed. */
+export interface ExecutorAbortOptions {
+  /** Preserve suspended input-required tasks instead of canceling them. */
+  preserveInputRequired?: boolean
+  /** Persist input-required tasks as failed with this clear reason. */
+  failReason?: string
 }
 
 /** Mutable per-A2A-task control shared by execute calls and its watcher. */
@@ -21,6 +36,8 @@ export interface TaskControl {
   eventBus: ExecutionEventBus | null
   terminal: boolean
   canceled: boolean
+  /** Set when a suspending stop stops the watcher without changing task state. */
+  preserved: boolean
   taskEventPublished: boolean
   lastPublishedState: RoomTaskState | null
   handledPending: Set<string>

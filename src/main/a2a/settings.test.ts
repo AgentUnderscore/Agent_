@@ -28,36 +28,27 @@ describe('A2A server settings persistence', () => {
     })
   })
 
-  it('persists settings through setA2aServer and keeps them across other preferences', async () => {
+  it('persists token-free settings through setA2aServer and keeps them across preferences', async () => {
     const service = new SettingsService(await tempFile())
     const config: A2aServerSettings = {
       enabled: true,
       mode: 'loopback',
-      token: '  local-token  ',
       exposures: [{ id: 'researcher', kind: 'agent', targetId: 'bot-1' }]
     }
     const saved = await setA2aServer(service, config)
-    expect(saved.a2aServer).toEqual({
-      enabled: true,
-      mode: 'loopback',
-      token: 'local-token',
-      exposures: [{ id: 'researcher', kind: 'agent', targetId: 'bot-1' }]
-    })
+    expect(saved.a2aServer).toEqual(config)
     await service.setPreference({ showOpenCodeAgents: false })
     expect((await service.read()).a2aServer).toEqual(saved.a2aServer)
   })
 
-  it('rejects a LAN config with a short token without changing stored settings', async () => {
+  it('accepts stored LAN settings without a token so start reports the missing token', async () => {
     const service = new SettingsService(await tempFile())
-    await expect(
-      setA2aServer(service, {
-        enabled: true,
-        mode: 'lan',
-        token: 'short',
-        exposures: []
-      })
-    ).rejects.toThrow(/LAN mode requires a bearer token/)
-    expect((await service.read()).a2aServer?.enabled).toBe(false)
+    const saved = await setA2aServer(service, {
+      enabled: true,
+      mode: 'lan',
+      exposures: []
+    })
+    expect(saved.a2aServer).toEqual({ enabled: true, mode: 'lan', exposures: [] })
   })
 
   it('falls back only the a2aServer block when stored A2A settings are invalid', async () => {
@@ -68,7 +59,7 @@ describe('A2A server settings persistence', () => {
         version: 1,
         modules: {},
         terminalPalette: 'vivid',
-        a2aServer: { enabled: true, mode: 'lan', exposures: [] }
+        a2aServer: { enabled: true, mode: 'lan', exposures: [{ id: 'Bad', kind: 'agent', targetId: 'x' }] }
       }),
       'utf8'
     )
@@ -77,7 +68,7 @@ describe('A2A server settings persistence', () => {
     expect(read.a2aServer).toEqual({ enabled: false, mode: 'loopback', exposures: [] })
   })
 
-  it('normalizes stored a2aServer defaults and trims token on read', async () => {
+  it('reads legacy stored settings without exposing the plaintext token', async () => {
     const file = await tempFile()
     await writeFile(
       file,
@@ -97,7 +88,6 @@ describe('A2A server settings persistence', () => {
     expect(read.a2aServer).toEqual({
       enabled: true,
       mode: 'loopback',
-      token: 'stored-token',
       exposures: [{ id: 'launch', kind: 'team', targetId: 'team-1' }]
     })
   })

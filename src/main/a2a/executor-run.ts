@@ -125,7 +125,7 @@ export async function watchRoomTask(
     if (control.terminal || control.canceled) break
     await delay(pollMs, control.abort.signal)
   }
-  if (!control.terminal && !control.canceled && control.eventBus) {
+  if (!control.terminal && !control.canceled && !control.preserved && control.eventBus) {
     await finishWithState(control.eventBus, control, 'canceled', 'Task canceled.')
   }
   pulseControl(control)
@@ -210,11 +210,21 @@ async function answerPending(
 ): Promise<void> {
   const mapping = control.mapping
   if (!mapping) throw new Error('Task is not bound to a room')
-  const receipt = await deps.orchestrator.respond(
-    mapping.roomId,
-    pending.handle,
-    responseFor(pending, input)
-  )
+  let receipt: Awaited<ReturnType<ExposureExecutorDeps['orchestrator']['respond']>>
+  try {
+    receipt = await deps.orchestrator.respond(
+      mapping.roomId,
+      pending.handle,
+      responseFor(pending, input),
+      { resume: true }
+    )
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      message.startsWith('Runtime cannot resume') ? message : `Runtime cannot resume: ${message}`,
+      { cause: error }
+    )
+  }
   control.handledPending.add(pendingKey(pending, pending.handle))
   if (control.abort.signal.aborted || control.terminal) return
   if (!receipt || receipt.status !== 'accepted') {

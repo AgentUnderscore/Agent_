@@ -15,6 +15,7 @@ import {
 } from '@a2a-js/sdk/server'
 import { A2A_ERROR_CODE, ContentTypeNotSupportedError } from '@a2a-js/sdk/errors'
 import type { ExposureRuntime } from './runtime'
+import type { RuntimeShutdownOptions } from './runtime-manager'
 
 /** Mutable state the HTTP routes read for the current server run. */
 export interface A2aHttpState {
@@ -26,7 +27,7 @@ export interface A2aHttpState {
   /** Live runtime resolution/validation; falls back to runtimes map when absent. */
   resolveRuntime?: (id: string) => Promise<ExposureRuntime | null>
   /** Abort all runtimes, watchers and in-flight executes during stop/apply. */
-  shutdown?: () => Promise<void>
+  shutdown?: (options?: RuntimeShutdownOptions) => Promise<void>
   /** Tokenless loopback mode rejects non-loopback Host/Origin headers. */
   loopbackOnly: boolean
   /** Set once stop/apply begins so racing requests are rejected. */

@@ -7,11 +7,14 @@ import {
   type A2aTargetOption
 } from './a2a-server-model'
 
-/** When to use: holding the persisted baseline, editable draft and last status for A2A settings. */
+/** When to use: holding the persisted baseline, editable draft, last status and token metadata for A2A settings. */
 export interface A2aLoaded {
   baseline: A2aServerSettings
   draft: A2aSettingsDraft
   status: A2aServerStatus
+  tokenConfigured: boolean
+  tokenPersisted: boolean
+  secureStorageAvailable: boolean
   notice: boolean
   nextKey: number
 }
@@ -39,12 +42,15 @@ export interface DraftActionDeps {
 /** When to use: starting an empty A2A validation error set. */
 export const EMPTY_ERRORS: A2aDraftErrors = { rows: {} }
 
-/** When to use: replacing baseline, draft and status from an A2A state response. */
+/** When to use: replacing baseline, draft, status and token metadata from an A2A state response. */
 export function loadedFromState(state: A2aState, nextKey: number): A2aLoaded {
   return {
     baseline: state.settings,
     draft: draftFromSettings(state.settings, nextKey),
     status: state.status,
+    tokenConfigured: state.tokenConfigured,
+    tokenPersisted: state.tokenPersisted,
+    secureStorageAvailable: state.secureStorageAvailable,
     notice: false,
     nextKey: nextKey + state.settings.exposures.length
   }

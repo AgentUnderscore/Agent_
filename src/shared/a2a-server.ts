@@ -30,47 +30,62 @@ export const a2aExposuresSchema = z
     })
   })
 
-/** Effective A2A v1.0 server settings. */
+/**
+ * Effective A2A v1.0 server settings. The bearer token is never part of the
+ * stored shape; it lives in the encrypted SecretStore and is written separately.
+ */
 export interface A2aServerSettings {
   enabled: boolean
   mode: 'loopback' | 'lan'
-  token?: string
   exposures: A2aExposure[]
 }
 
-/** Persisted A2A v1.0 JSON-RPC server settings. */
+/**
+ * Persisted A2A v1.0 JSON-RPC server settings. LAN mode may be stored without
+ * a token so a migrated settings file stays LAN-enabled; the missing-token
+ * error is reported when the service starts.
+ */
 export const a2aServerSettingsSchema = z
   .object({
     enabled: z.boolean().default(false),
     mode: z.enum(['loopback', 'lan']).default('loopback'),
-    token: z.string().trim().max(256).optional(),
     exposures: a2aExposuresSchema.default([])
-  })
-  .superRefine((settings, context) => {
-    if (settings.mode === 'lan' && (!settings.token || settings.token.length < 16)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['token'],
-        message: 'LAN mode requires a bearer token of at least 16 characters'
-      })
-    }
   })
   .transform((settings): A2aServerSettings => ({
     enabled: settings.enabled,
     mode: settings.mode,
-    ...(settings.token ? { token: settings.token } : {}),
     exposures: settings.exposures
   }))
 
-/** Validate the IPC input that replaces the A2A server settings. */
-export const setA2aServerSchema = z.object({
-  settings: a2aServerSettingsSchema
-})
+/**
+ * Validate the IPC input that replaces A2A server settings plus an optional
+ * replacement token or clear flag. Omitting both preserves the stored token.
+ */
+export const setA2aServerSchema = z
+  .object({
+    settings: a2aServerSettingsSchema,
+    token: z.string().trim().max(256).optional(),
+    clearToken: z.boolean().optional()
+  })
+  .superRefine((input, context) => {
+    if (input.clearToken && input.token) {
+      context.addIssue({
+        code: 'custom',
+        path: ['clearToken'],
+        message: 'A replacement token and clearToken cannot be used together'
+      })
+    }
+  })
+  .transform((input) => ({
+    settings: input.settings,
+    ...(input.token ? { token: input.token } : {}),
+    ...(input.clearToken ? { clearToken: true } : {})
+  }))
 
 /** One configured A2A server exposure. */
 export type A2aExposure = z.infer<typeof a2aExposureSchema>
 
-/** Input for replacing A2A server settings. */
+/** Input for replacing A2A server settings and optionally its stored token. */
 export type SetA2aServerInput = z.output<typeof setA2aServerSchema>
 
 /** Live status of one configured exposure. */
@@ -98,10 +113,16 @@ export interface A2aServerStatus {
   exposures: A2aExposureStatus[]
 }
 
-/** Settings plus live status returned by the A2A IPC boundary. */
+/** Settings plus live status and token state returned by the A2A IPC boundary. */
 export interface A2aState {
   settings: A2aServerSettings
   status: A2aServerStatus
+  /** Whether a bearer token is available in main; the value is never returned. */
+  tokenConfigured: boolean
+  /** False when the token exists only in process memory (no OS keychain). */
+  tokenPersisted: boolean
+  /** Whether OS keychain encryption is available for persisted secrets. */
+  secureStorageAvailable: boolean
 }
 
 /** The disabled loopback default used when no A2A settings are stored yet. */

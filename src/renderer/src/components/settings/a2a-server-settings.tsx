@@ -1,20 +1,12 @@
 import { useState } from 'react'
 import { label } from '../../../../shared/labels'
-import {
-  HintText,
-  LabeledField,
-  MetaText,
-  Row,
-  SelectField,
-  Stack,
-  ToggleSwitch
-} from '@/components/common'
+import { LabeledField, MetaText, Row, SelectField, Stack, ToggleSwitch } from '@/components/common'
 import type { SelectOption } from '@/components/common/select-field'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { isA2aDraftDirty } from './a2a-server-model'
 import { A2aExposuresBlock } from './a2a-server-exposures'
+import { A2aTokenBlock } from './a2a-server-token'
 import { A2aStatusBlock } from './a2a-server-status'
 import { ErrorNote } from './updates-settings-rows'
 import { SettingsFocusSection, SettingsSaveActions } from './settings-section'
@@ -23,7 +15,6 @@ import { useA2aServer } from './use-a2a-server'
 type A2aController = ReturnType<typeof useA2aServer>
 type A2aLoaded = NonNullable<A2aController['loaded']>
 type Mode = A2aLoaded['draft']['mode']
-type CopySource = 'token' | 'url'
 type A2aReadyView = Omit<
   A2aController,
   | 'statusRef'
@@ -110,75 +101,36 @@ function ServerOptions({
   )
 }
 
-function TokenBlock({
-  baseId,
-  token,
-  tokenVisible,
-  error,
-  saving,
-  copyError,
-  onToggleVisible,
-  onChange,
-  onGenerate,
-  onCopy
+function ReadySaveActions({
+  view,
+  status,
+  dirty
 }: {
-  baseId: string
-  token: string
-  tokenVisible: boolean
-  error: string | undefined
-  saving: boolean
-  copyError: CopySource | null
-  onToggleVisible: () => void
-  onChange: (token: string) => void
-  onGenerate: () => void
-  onCopy: () => void
+  view: A2aReadyView
+  status: A2aLoaded['status']
+  dirty: boolean
 }): React.JSX.Element {
-  const hintId = `${baseId}-token-hint`
-  const errorId = `${baseId}-token-error`
-  const describedBy = [hintId, error ? errorId : null].filter(Boolean).join(' ')
   return (
-    <Stack gap={2}>
-      <LabeledField as="div" label={label('settings.a2a.token')}>
-        <Input
-          id={`${baseId}-token`}
-          type={tokenVisible ? 'text' : 'password'}
-          value={token}
-          disabled={saving}
-          aria-label={label('settings.a2a.token')}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </LabeledField>
-      <HintText id={hintId} className="p-0">
-        {label('settings.a2a.tokenHint')}
-      </HintText>
-      {error ? <ErrorNote id={errorId} text={error} /> : null}
-      {copyError === 'token' ? <ErrorNote text={label('settings.a2a.copyError')} /> : null}
+    <>
       <Row wrap>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={saving}
-          onClick={onToggleVisible}
-        >
-          {label(tokenVisible ? 'settings.a2a.hideToken' : 'settings.a2a.showToken')}
-        </Button>
-        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onGenerate}>
-          {label('settings.a2a.generateToken')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={saving || token.trim() === ''}
-          onClick={onCopy}
-        >
-          {label('settings.a2a.copyToken')}
-        </Button>
+        <SettingsSaveActions
+          saving={view.saving}
+          saveDisabled={
+            view.saving || view.discarding || view.refreshing || !dirty || !status.available
+          }
+          secondaryDisabled={view.saving || view.discarding || view.refreshing || !dirty}
+          secondaryBusy={view.discarding}
+          saveLabel={label('settings.a2a.save')}
+          savingLabel={label('settings.a2a.saving')}
+          secondaryLabel={label('settings.a2a.discard')}
+          onSave={view.save}
+          onSecondary={view.discardChanges}
+        />
       </Row>
-    </Stack>
+      {view.saveError !== null ? (
+        <ErrorNote text={label('settings.a2a.saveError')} detail={view.saveError} />
+      ) : null}
+    </>
   )
 }
 
@@ -223,9 +175,13 @@ function ReadyBody({
         onEnabled={view.changeEnabled}
         onMode={view.changeMode}
       />
-      <TokenBlock
+      <A2aTokenBlock
         baseId={view.baseId}
         token={draft.token}
+        tokenConfigured={loaded.tokenConfigured}
+        tokenPersisted={loaded.tokenPersisted}
+        secureStorageAvailable={loaded.secureStorageAvailable}
+        clearToken={draft.clearToken}
         tokenVisible={tokenVisible}
         error={view.errors.token}
         saving={locked}
@@ -233,7 +189,8 @@ function ReadyBody({
         onToggleVisible={onToggleToken}
         onChange={view.changeToken}
         onGenerate={view.generateToken}
-        onCopy={() => view.copyText(draft.token.trim(), 'token')}
+        onClear={view.clearStoredToken}
+        onCopy={view.copyStoredToken}
       />
       <Separator />
       <A2aExposuresBlock
@@ -251,24 +208,7 @@ function ReadyBody({
         onId={view.changeExposureId}
         onRemove={view.removeExposure}
       />
-      <Row wrap>
-        <SettingsSaveActions
-          saving={view.saving}
-          saveDisabled={
-            view.saving || view.discarding || view.refreshing || !dirty || !status.available
-          }
-          secondaryDisabled={view.saving || view.discarding || view.refreshing || !dirty}
-          secondaryBusy={view.discarding}
-          saveLabel={label('settings.a2a.save')}
-          savingLabel={label('settings.a2a.saving')}
-          secondaryLabel={label('settings.a2a.discard')}
-          onSave={view.save}
-          onSecondary={view.discardChanges}
-        />
-      </Row>
-      {view.saveError !== null ? (
-        <ErrorNote text={label('settings.a2a.saveError')} detail={view.saveError} />
-      ) : null}
+      <ReadySaveActions view={view} status={status} dirty={dirty} />
       <MetaText as="p" wrap>
         {label('settings.a2a.protocol')}
       </MetaText>
@@ -348,56 +288,9 @@ export function A2aServerSettings(): React.JSX.Element {
     loaded,
     activateRetry,
     announcement,
-    baseId,
-    errors,
-    agents,
-    teams,
-    changeEnabled,
-    changeMode,
-    changeToken,
-    generateToken,
-    addExposure,
-    changeExposureKind,
-    changeExposureTarget,
-    changeExposureId,
-    removeExposure,
-    saving,
-    discarding,
-    saveError,
-    save,
-    discardChanges,
-    refreshing,
-    refreshError,
-    refresh,
-    copyError,
-    copyText
+    ...view
   } = useA2aServer()
   const [tokenVisible, setTokenVisible] = useState(false)
-  const view: A2aReadyView = {
-    baseId,
-    errors,
-    agents,
-    teams,
-    changeEnabled,
-    changeMode,
-    changeToken,
-    generateToken,
-    addExposure,
-    changeExposureKind,
-    changeExposureTarget,
-    changeExposureId,
-    removeExposure,
-    saving,
-    discarding,
-    saveError,
-    save,
-    discardChanges,
-    refreshing,
-    refreshError,
-    refresh,
-    copyError,
-    copyText
-  }
   return (
     <A2aServerShell
       statusRef={statusRef}

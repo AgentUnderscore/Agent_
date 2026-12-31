@@ -1,10 +1,12 @@
+import { TaskState as SdkTaskState } from '@a2a-js/sdk'
+import type { Task as SdkTask } from '@a2a-js/sdk'
 import { ResultManager, ServerCallContext } from '@a2a-js/sdk/server'
 import type {
   AgentExecutor,
   ExecutionEventBus,
   RequestContext
 } from '@a2a-js/sdk/server'
-import { publishCanceled, publishExecutionFailure } from './executor-publish'
+import { finishWithState, publishCanceled, publishExecutionFailure } from './executor-publish'
 import {
   runFollowUp,
   runNewTask,
@@ -13,9 +15,13 @@ import {
 } from './executor-run'
 import {
   pulseControl,
+  type ExecutorAbortOptions,
   type ExposureExecutorDeps,
   type TaskControl
 } from './executor-types'
+import { exposureFingerprint } from './exposures'
+import { roomExposureBinding } from './room-binding'
+import { failedTask, listTasksByState } from './task-store'
 import type { A2aTaskMapping } from './types'
 
 function mappingFromMetadata(metadata: Record<string, unknown> | undefined): A2aTaskMapping | null {
@@ -38,6 +44,30 @@ function mappingFromMetadata(metadata: Record<string, unknown> | undefined): A2a
   }
 }
 
+function pendingKeyFromMetadata(
+  metadata: Record<string, unknown> | undefined,
+  fallbackHandle: string
+): string | null {
+  const value = metadata?.a2aPending
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  if (typeof record.kind !== 'string' || typeof record.id !== 'string') return null
+  const handle = typeof record.handle === 'string' ? record.handle : fallbackHandle
+  return `${handle}:${record.kind}:${record.id}`
+}
+
+function noopEventBus(): ExecutionEventBus {
+  const bus = {
+    publish: () => undefined,
+    on: () => bus,
+    off: () => bus,
+    once: () => bus,
+    removeAllListeners: () => bus,
+    finished: () => undefined
+  } as unknown as ExecutionEventBus
+  return bus
+}
+
 function createControl(
   taskId: string,
   contextId: string,
@@ -52,6 +82,7 @@ function createControl(
     eventBus,
     terminal: false,
     canceled: false,
+    preserved: false,
     taskEventPublished: false,
     lastPublishedState: null,
     handledPending: new Set(),
@@ -76,6 +107,60 @@ export class ExposureExecutor implements AgentExecutor {
 
   constructor(private readonly deps: ExposureExecutorDeps) {}
 
+  /**
+   * When to use: a rebuilt exposure runtime must resume watching preserved
+   * input-required tasks from its task store so out-of-band room answers and
+   * completion keep updating the persisted task.
+   */
+  async rehydrate(): Promise<void> {
+    if (this.disposed || !this.deps.taskStore) return
+    const tasks = await listTasksByState(
+      this.deps.taskStore,
+      SdkTaskState.TASK_STATE_INPUT_REQUIRED
+    )
+    const expectedFingerprint = exposureFingerprint(this.deps.exposure)
+    for (const task of tasks) {
+      if (this.disposed) return
+      const mapping = mappingFromMetadata(task.metadata)
+      if (!mapping || mapping.exposureId !== this.deps.exposure.id) {
+        await this.failStoredTask(task, 'Task is missing its room binding')
+        continue
+      }
+      const snapshot = this.deps.orchestrator.snapshot(mapping.roomId)
+      if (!snapshot) {
+        await this.failStoredTask(task, `Room not found: ${mapping.roomId}`)
+        continue
+      }
+      const binding = roomExposureBinding(snapshot.room)
+      if (!binding || binding.exposureId !== this.deps.exposure.id) {
+        await this.failStoredTask(task, 'Task room binding is missing')
+        continue
+      }
+      if (binding.fingerprint !== expectedFingerprint) {
+        await this.failStoredTask(
+          task,
+          `Exposure "${this.deps.exposure.id}" target changed; task cannot continue`
+        )
+        continue
+      }
+      const eventBus =
+        this.deps.eventBusManager?.createOrGetByTaskId(task.id) ?? noopEventBus()
+      const control = createControl(task.id, task.contextId, mapping, eventBus)
+      control.mirror = new ResultManager(this.deps.taskStore, new ServerCallContext())
+      control.mirrorActive = true
+      control.lastPublishedState = 'input-required'
+      control.taskEventPublished = true
+      control.pendingKey = pendingKeyFromMetadata(task.metadata, mapping.handle)
+      this.controls.set(task.id, control)
+      this.startWatcher(control)
+    }
+  }
+
+  private async failStoredTask(task: SdkTask, reason: string): Promise<void> {
+    if (!this.deps.taskStore) return
+    await this.deps.taskStore.save(failedTask(task, reason), new ServerCallContext())
+  }
+
   /** Run one A2A execution while tracking it so stop/apply can await settlement. */
   execute(requestContext: RequestContext, eventBus: ExecutionEventBus): Promise<void> {
     const running = this.runExecute(requestContext, eventBus).finally(() => {
@@ -95,6 +180,7 @@ export class ExposureExecutor implements AgentExecutor {
       control.abort.abort()
       control.terminal = true
       control.lastPublishedState = 'canceled'
+      if (control.mirror) control.mirrorActive = true
       pulseControl(control)
     }
     const mapping = control?.mapping ?? null
@@ -106,10 +192,11 @@ export class ExposureExecutor implements AgentExecutor {
   }
 
   /**
-   * Stop every task and watcher, cancel mapped room tasks, then await in-flight
-   * execute calls so a racing request cannot persist work after stop resolves.
+   * Stop every task and watcher, cancel mapped room tasks for active work,
+   * preserve or fail suspended input-required tasks per options, then await
+   * in-flight execute calls so a racing request cannot persist work after stop.
    */
-  async abortAll(): Promise<void> {
+  async abortAll(options: ExecutorAbortOptions = {}): Promise<void> {
     this.disposed = true
     const published: Array<Promise<void>> = []
     const cancellations: Array<Promise<unknown>> = []
@@ -120,9 +207,36 @@ export class ExposureExecutor implements AgentExecutor {
         this.controls.delete(taskId)
         continue
       }
+      if (control.lastPublishedState === 'input-required') {
+        if (options.failReason) {
+          if (control.mirror) control.mirrorActive = true
+          const bus = control.eventBus ?? noopEventBus()
+          published.push(finishWithState(bus, control, 'failed', options.failReason))
+        } else if (options.preserveInputRequired) {
+          control.preserved = true
+          pulseControl(control)
+        } else {
+          control.canceled = true
+          control.terminal = true
+          control.lastPublishedState = 'canceled'
+          if (control.mirror) control.mirrorActive = true
+          published.push(publishCanceled(control.eventBus ?? noopEventBus(), control))
+          if (control.mapping) {
+            cancellations.push(
+              this.deps.orchestrator
+                .cancelTask(control.mapping.roomId, control.mapping.roomTaskId)
+                .catch(() => [])
+            )
+          }
+          pulseControl(control)
+        }
+        this.controls.delete(taskId)
+        continue
+      }
       control.canceled = true
       control.terminal = true
       control.lastPublishedState = 'canceled'
+      if (control.mirror) control.mirrorActive = true
       publishPendingCanceled(control, published)
       if (control.mapping) {
         cancellations.push(
@@ -170,6 +284,7 @@ export class ExposureExecutor implements AgentExecutor {
     control.contextId = requestContext.contextId
     control.eventBus = eventBus
     control.mapping = mapping ?? control.mapping
+    control.preserved = false
     if (this.deps.taskStore && !control.mirror) {
       control.mirror = new ResultManager(this.deps.taskStore, new ServerCallContext())
     }

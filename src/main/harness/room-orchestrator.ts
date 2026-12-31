@@ -86,7 +86,7 @@ export class PeerRoomOrchestrator {
     const room = this.deps.rooms.get(roomId)
     if (!room) return null
     const participants: RoomParticipantView[] = room.participants.map((participant) => {
-      const busy = this.pool.isBusy(room.id, participant.handle)
+      const busy = this.pool.participantState(room.id, participant.handle).busy
       return {
         ...participant,
         busy,
@@ -127,9 +127,31 @@ export class PeerRoomOrchestrator {
     return this.tasks.cancelTask(roomId, taskId)
   }
 
-  /** Route an approval or question answer to a participant runtime session. */
-  respond(roomId: string, handle: string, response: RuntimeResponse): Promise<Receipt | null> {
-    return this.pool.respond(roomId, handle, response)
+  /**
+   * When to use: route an approval or question answer to a participant runtime;
+   * it first reopens the stored runtime after restart unless `resume: false`
+   * and fails with a clear runtime-cannot-resume error when no pending request
+   * matches.
+   */
+  async respond(
+    roomId: string,
+    handle: string,
+    response: RuntimeResponse,
+    options: { resume?: boolean } = {}
+  ): Promise<Receipt | null> {
+    let resumed = false
+    if (options.resume !== false) {
+      resumed = await this.pool.resume(roomId, handle)
+      if (resumed) this.tasks.restoreActive(roomId, handle)
+    }
+    const receipt = await this.pool.respond(roomId, handle, response)
+    if (resumed && (!receipt || receipt.status !== 'accepted')) {
+      const reason = receipt?.reason
+      throw new Error(
+        `Runtime cannot resume: stored runtime has no matching pending request${reason ? ` (${reason})` : ''}`
+      )
+    }
+    return receipt
   }
 
   /** Close live participant runtime sessions; persisted room state remains. */

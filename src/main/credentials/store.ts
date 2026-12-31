@@ -1,13 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { CredentialProfile, SaveCredentialInput } from '../../shared/oauth'
 import { JsonStore } from '../storage/json-store'
+import type { SecretCipher } from '../storage/secret-cipher'
 
-/** Encryption the store needs; injected so tests need no Electron. */
-export interface SecretCipher {
-  available(): Promise<boolean>
-  encrypt(text: string): Promise<Buffer>
-  decrypt(data: Buffer): Promise<string>
-}
+export type { SecretCipher } from '../storage/secret-cipher'
 
 /** One credential's metadata plus, when persisted, the encrypted secret. */
 interface StoredCredential {

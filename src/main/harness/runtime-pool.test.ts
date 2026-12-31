@@ -126,7 +126,7 @@ describe('RuntimePool open and close lifecycle', () => {
     expect(closeCount).toBe(1)
     expect(pool.resolve('runtime-1')).toBeNull()
     expect(store.listSessions()).toEqual([])
-    expect(pool.hasPendingTurn(room.id, 'p')).toBe(false)
+    expect(pool.participantState(room.id, 'p').pendingTurn).toBe(false)
   })
 
   it('waits for an in-flight open and closes the late session when close is called', async () => {
@@ -209,11 +209,11 @@ describe('RuntimePool open and close lifecycle', () => {
     await pool.open(room, room.participants[0]!)
 
     await expect(pool.send(room.id, 't', { text: 'first' })).rejects.toThrow('send exploded')
-    expect(pool.hasPendingTurn(room.id, 't')).toBe(false)
+    expect(pool.participantState(room.id, 't').pendingTurn).toBe(false)
 
     const accepted = await pool.send(room.id, 't', { text: 'second' })
     expect(accepted.receipt.status).toBe('accepted')
-    expect(pool.hasPendingTurn(room.id, 't')).toBe(true)
+    expect(pool.participantState(room.id, 't').pendingTurn).toBe(true)
   })
 
   it('strips reserved session metadata supplied by room participants', async () => {
@@ -266,6 +266,47 @@ describe('RuntimePool open and close lifecycle', () => {
     expect(captured[0]?.metadata).not.toHaveProperty('codexThreadId')
     expect(captured[0]?.metadata).not.toHaveProperty('threadId')
     expect(captured[0]?.metadata).not.toHaveProperty('opencodeSessionID')
+  })
+
+  it('restores the stored session binding when resume opens a different native session', async () => {
+    const { store, rooms, registry, pool } = setup()
+    let opens = 0
+    const adapter: RuntimeAdapter = {
+      id: 'resume-mismatch',
+      probe: async () => ({ available: true }),
+      capabilities: async () => ({ ...CAPS, resume: true }),
+      openSession: async (request) => {
+        opens += 1
+        const session = stubSession(`resume-${opens}`, () => undefined)
+        return {
+          ...session,
+          id: request.sessionId ?? `resume-${opens}`,
+          nativeRef: opens === 1 ? 'stored-native' : 'fresh-native'
+        }
+      }
+    }
+    registry.register(adapter)
+    const room = await rooms.create({
+      name: 'Resume room',
+      profileId: 'content',
+      participants: [{ name: 'Resumer', handle: 'r', adapterId: 'resume-mismatch' }]
+    })
+    await pool.open(room, room.participants[0]!)
+    const sessionId = rooms.get(room.id)!.participants[0]!.sessionId!
+    expect(store.getSession(sessionId)?.nativeRef).toBe('stored-native')
+    await pool.close()
+
+    const next = new RuntimePool({
+      registry,
+      sessions: store,
+      rooms,
+      onEvent: () => undefined
+    })
+    pools.push(next)
+    await expect(next.resume(room.id, 'r')).rejects.toThrow('did not reattach')
+    expect(store.getSession(sessionId)?.nativeRef).toBe('stored-native')
+    expect(next.resolve('fresh-native')).toBeNull()
+    expect(next.resolve(sessionId)).toBeNull()
   })
 
   it('reopens a runtime after its session reports closed', async () => {

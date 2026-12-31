@@ -10,7 +10,10 @@ const ID_MAX_LENGTH = 32
 const TARGET_MAX_LENGTH = 128
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 const TOKEN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
-const SAFE_ERROR_MESSAGES = new Set(['The experimental harness orchestrator is disabled'])
+const SAFE_ERROR_MESSAGES = new Set([
+  'The experimental harness orchestrator is disabled',
+  'LAN mode requires a bearer token of at least 16 characters'
+])
 
 /** When to use: turning an unknown A2A failure into a safe allowlisted detail or empty text. */
 export function safeA2aErrorDetail(error: unknown): string {
@@ -36,11 +39,14 @@ export interface A2aExposureDraft {
   idEdited: boolean
 }
 
-/** Editable copy of the persisted A2A server settings. */
+/** Editable copy of the persisted A2A server settings plus token edits. */
 export interface A2aSettingsDraft {
   enabled: boolean
   mode: A2aServerSettings['mode']
+  /** Write-only replacement token; blank preserves whatever main already stored. */
   token: string
+  /** When true, saving deletes the token stored in main. */
+  clearToken: boolean
   exposures: A2aExposureDraft[]
 }
 
@@ -62,7 +68,8 @@ export function draftFromSettings(settings: A2aServerSettings, firstKey = 1): A2
   return {
     enabled: settings.enabled,
     mode: settings.mode,
-    token: settings.token ?? '',
+    token: '',
+    clearToken: false,
     exposures: settings.exposures.map((exposure, index) => ({
       key: `r${firstKey + index}`,
       id: exposure.id,
@@ -79,13 +86,11 @@ export function blankExposureDraft(key: string): A2aExposureDraft {
   return { key, id: '', kind: 'agent', targetId: '', idEdited: false }
 }
 
-/** When to use: submitting the A2A settings draft to validation or persistence. */
+/** When to use: building the token-free persisted part of an A2A settings draft. */
 export function draftToSettings(draft: A2aSettingsDraft): A2aServerSettings {
-  const token = draft.token.trim()
   return {
     enabled: draft.enabled,
     mode: draft.mode,
-    ...(token ? { token } : {}),
     exposures: draft.exposures.map((row) => ({
       id: row.id.trim(),
       kind: row.kind,
@@ -111,14 +116,15 @@ function sameSettings(left: A2aServerSettings, right: A2aServerSettings): boolea
   return (
     left.enabled === right.enabled &&
     left.mode === right.mode &&
-    (left.token ?? '') === (right.token ?? '') &&
     sameExposures(left.exposures, right.exposures)
   )
 }
 
-/** When to use: checking whether the editable A2A settings differ from the baseline. */
+/** When to use: checking whether the editable A2A settings or token edits differ from the baseline. */
 export function isA2aDraftDirty(draft: A2aSettingsDraft, baseline: A2aServerSettings): boolean {
-  return !sameSettings(draftToSettings(draft), baseline)
+  return (
+    draft.clearToken || draft.token.trim() !== '' || !sameSettings(draftToSettings(draft), baseline)
+  )
 }
 
 /** When to use: suggesting an exposure ID from the chosen target's display name. */
@@ -191,13 +197,15 @@ export function validateA2aDraft(
   draft: A2aSettingsDraft,
   agents: A2aTargetOption[],
   teams: A2aTargetOption[],
-  teamsStale = false
+  teamsStale = false,
+  tokenConfigured = false
 ): A2aDraftErrors {
   const errors: A2aDraftErrors = { rows: {} }
   const token = draft.token.trim()
+  const preservesStoredToken = token === '' && !draft.clearToken && tokenConfigured
   if (token.length > TOKEN_MAX_LENGTH) {
     errors.token = label('settings.a2a.tokenTooLong')
-  } else if (draft.mode === 'lan' && token.length < TOKEN_MIN_LENGTH) {
+  } else if (draft.mode === 'lan' && !preservesStoredToken && token.length < TOKEN_MIN_LENGTH) {
     errors.token = label('settings.a2a.tokenInvalid')
   }
   if (draft.exposures.length > MAX_A2A_EXPOSURES) {

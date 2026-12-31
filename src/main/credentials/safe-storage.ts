@@ -1,5 +1,5 @@
 import { safeStorage } from 'electron'
-import type { SecretCipher } from './store'
+import type { SecretCipher } from '../storage/secret-cipher'
 
 /**
  * When to use: production wiring of the credential store. This is the only

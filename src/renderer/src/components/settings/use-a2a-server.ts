@@ -52,6 +52,7 @@ interface A2aServerController {
   changeMode: (mode: A2aSettingsDraft['mode']) => void
   changeToken: (token: string) => void
   generateToken: () => void
+  clearStoredToken: () => void
   addExposure: () => void
   changeExposureKind: (key: string, kind: A2aExposureDraft['kind']) => void
   changeExposureTarget: (key: string, targetId: string) => void
@@ -69,6 +70,7 @@ interface A2aServerController {
   refresh: () => Promise<void>
   copyError: CopySource | null
   copyText: (text: string, source: CopySource) => void
+  copyStoredToken: () => void
 }
 
 function useA2aAlive(): RefObject<boolean> {
@@ -210,6 +212,7 @@ function createServerFieldActions({ setLoaded, setErrors }: DraftActionDeps): {
   changeMode: (mode: A2aSettingsDraft['mode']) => void
   changeToken: (token: string) => void
   generateToken: () => void
+  clearStoredToken: () => void
 } {
   return {
     changeEnabled: (enabled) => updateDraft(setLoaded, (draft) => ({ ...draft, enabled })),
@@ -218,12 +221,16 @@ function createServerFieldActions({ setLoaded, setErrors }: DraftActionDeps): {
       setErrors(clearTokenError)
     },
     changeToken: (token) => {
-      updateDraft(setLoaded, (draft) => ({ ...draft, token }))
+      updateDraft(setLoaded, (draft) => ({ ...draft, token, clearToken: false }))
       setErrors(clearTokenError)
     },
     generateToken: () => {
       const token = generateA2aToken()
-      updateDraft(setLoaded, (draft) => ({ ...draft, token }))
+      updateDraft(setLoaded, (draft) => ({ ...draft, token, clearToken: false }))
+      setErrors(clearTokenError)
+    },
+    clearStoredToken: () => {
+      updateDraft(setLoaded, (draft) => ({ ...draft, token: '', clearToken: true }))
       setErrors(clearTokenError)
     }
   }
@@ -293,6 +300,7 @@ export function useA2aServer(): A2aServerController {
     refreshError: refreshState.refreshError,
     refresh: refreshState.refresh,
     copyError: copyState.copyError,
-    copyText: copyState.copyText
+    copyText: copyState.copyText,
+    copyStoredToken: copyState.copyStoredToken
   }
 }

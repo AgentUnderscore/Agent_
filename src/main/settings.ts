@@ -239,7 +239,7 @@ export async function setAcpProfiles(
   return settings.setPreference({ acpProfiles: profiles })
 }
 
-/** Persist normalized A2A server settings through the shared preference patch. */
+/** Persist normalized token-free A2A server settings through the shared preference patch. */
 export async function setA2aServer(
   settings: SettingsService,
   config: A2aServerSettings

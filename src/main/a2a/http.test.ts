@@ -50,7 +50,10 @@ const directories: ExposureDirectories = {
   }
 }
 
-async function startStack(settings: A2aServerSettings): Promise<Stack> {
+async function startStack(
+  settings: A2aServerSettings,
+  options: { token?: string | null } = {}
+): Promise<Stack> {
   const workspaceRoot = mkdtempSync(join(tmpdir(), 'a2a-http-'))
   dirs.push(workspaceRoot)
   const foundation = createHarnessFoundation(':memory:', {
@@ -60,7 +63,10 @@ async function startStack(settings: A2aServerSettings): Promise<Stack> {
   const service = new A2aServerService({
     orchestrator: foundation.orchestrator,
     directories,
-    readSettings: async () => settings
+    readSettings: async () => settings,
+    readToken: async () => options.token ?? null,
+    tokenPersisted: async () => Boolean(options.token),
+    secureStorageAvailable: async () => true
   })
   await service.start()
   const status = await service.getStatus()
@@ -346,12 +352,14 @@ describe('A2A HTTP boundary', () => {
 
   it('enforces bearer auth on loopback-token mode for card and RPC routes', async () => {
     const token = 'loopback-secret-token'
-    const { baseUrl } = await startStack({
-      enabled: true,
-      mode: 'loopback',
-      token,
-      exposures: [{ id: 'researcher', kind: 'agent', targetId: 'bot-1' }]
-    })
+    const { baseUrl } = await startStack(
+      {
+        enabled: true,
+        mode: 'loopback',
+        exposures: [{ id: 'researcher', kind: 'agent', targetId: 'bot-1' }]
+      },
+      { token }
+    )
     const cardUrl = `${baseUrl}/a2a/researcher/.well-known/agent-card.json`
     const unauth = await fetch(cardUrl)
     expect(unauth.status).toBe(401)

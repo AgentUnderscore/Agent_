@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ClientFactory,
   ClientFactoryOptions,
@@ -20,20 +20,35 @@ import type {
   Task as SdkTask
 } from '@a2a-js/sdk'
 import type { A2aServerSettings } from '../../shared/a2a-server'
+import type { RuntimeEvent } from '../../shared/harness/events'
+import type {
+  OpenSessionRequest,
+  Receipt,
+  RuntimeAdapter,
+  RuntimeCapabilities,
+  RuntimeInput,
+  RuntimeResponse,
+  RuntimeSession
+} from '../../shared/harness/runtime'
 import type { Team } from '../../shared/team-types'
 import type { Bot } from '../../shared/types'
 import { FakeRuntimeAdapter } from '../harness/fake-adapter'
 import type { FakeTurnScript } from '../harness/fake-script'
 import { createHarnessFoundation, type HarnessFoundation } from '../harness/foundation'
+import { RuntimeEventQueue } from '../harness/runtime-event-queue'
+import { openAppDatabase, type AppDatabase } from '../storage/database'
 import type { ExposureDirectories } from './exposures'
 import { A2aServerService } from './service'
+import { A2aTaskStore, listTaskExposureIds } from './task-store'
 
 interface Stack {
   foundation: HarnessFoundation
   service: A2aServerService
+  app: AppDatabase
   workspaceRoot: string
   getSettings: () => A2aServerSettings
   setSettings: (settings: A2aServerSettings) => void
+  setToken: (token: string | null) => void
 }
 
 const stacks: Stack[] = []
@@ -73,28 +88,41 @@ const directories: ExposureDirectories = {
 
 async function createStack(
   scripts: FakeTurnScript[],
-  settings: A2aServerSettings
+  settings: A2aServerSettings,
+  options: { token?: string | null } = {}
 ): Promise<Stack> {
   const workspaceRoot = mkdtempSync(join(tmpdir(), 'a2a-integration-'))
   dirs.push(workspaceRoot)
   const adapter = new FakeRuntimeAdapter({ id: 'opencode', scripts })
+  const app = openAppDatabase(':memory:')
   const foundation = createHarnessFoundation(':memory:', {
     workspaceRoot,
-    adapters: [adapter]
+    adapters: [adapter],
+    database: app
   })
   let stored = settings
+  let token = options.token ?? null
   const service = new A2aServerService({
     orchestrator: foundation.orchestrator,
     directories,
-    readSettings: async () => stored
+    readSettings: async () => stored,
+    readToken: async () => token,
+    tokenPersisted: async () => token !== null,
+    secureStorageAvailable: async () => true,
+    taskStoreFor: (exposureId) => new A2aTaskStore(app.db, exposureId),
+    listStoredExposureIds: async () => listTaskExposureIds(app.db)
   })
   const stack: Stack = {
     foundation,
     service,
+    app,
     workspaceRoot,
     getSettings: () => stored,
     setSettings: (next) => {
       stored = next
+    },
+    setToken: (next) => {
+      token = next
     }
   }
   stacks.push(stack)
@@ -102,11 +130,232 @@ async function createStack(
   return stack
 }
 
+async function createPersistentStack(options: {
+  databaseFile: string
+  workspaceRoot: string
+  adapter: RuntimeAdapter
+  settings: A2aServerSettings
+}): Promise<Stack> {
+  const app = openAppDatabase(options.databaseFile)
+  const foundation = createHarnessFoundation(options.databaseFile, {
+    workspaceRoot: options.workspaceRoot,
+    adapters: [options.adapter],
+    database: app
+  })
+  let stored = options.settings
+  let token: string | null = null
+  const service = new A2aServerService({
+    orchestrator: foundation.orchestrator,
+    directories,
+    readSettings: async () => stored,
+    readToken: async () => token,
+    tokenPersisted: async () => token !== null,
+    secureStorageAvailable: async () => true,
+    taskStoreFor: (exposureId) => new A2aTaskStore(app.db, exposureId),
+    listStoredExposureIds: async () => listTaskExposureIds(app.db)
+  })
+  const stack: Stack = {
+    foundation,
+    service,
+    app,
+    workspaceRoot: options.workspaceRoot,
+    getSettings: () => stored,
+    setSettings: (next) => {
+      stored = next
+    },
+    setToken: (next) => {
+      token = next
+    }
+  }
+  stacks.push(stack)
+  await service.start()
+  return stack
+}
+
+async function closeStack(stack: Stack): Promise<void> {
+  const index = stacks.indexOf(stack)
+  if (index >= 0) stacks.splice(index, 1)
+  await stack.service.stop()
+  await stack.foundation.orchestrator.close()
+  stack.foundation.close()
+  stack.app.close()
+}
+
+interface RestartSessionState {
+  id: string
+  pending: null | { id: string; title: string }
+  queue: RuntimeEventQueue | null
+  closed: boolean
+  turnId: string
+}
+
+/** Runtime adapter whose approval state survives session close for restart tests. */
+class RestartableAdapter implements RuntimeAdapter {
+  readonly id = 'opencode'
+  private readonly states = new Map<string, RestartSessionState>()
+  private turns = 0
+
+  constructor(private readonly options: { resume?: boolean; mode?: 'approval' | 'working' } = {}) {}
+
+  async probe(): Promise<{ available: boolean; version: string }> {
+    return { available: true, version: 'restart-test' }
+  }
+
+  async capabilities(): Promise<RuntimeCapabilities> {
+    return {
+      steer: true,
+      queue: true,
+      approvals: true,
+      questions: true,
+      resume: this.options.resume !== false,
+      modelSelection: false,
+      reasoningEffort: false,
+      fastMode: false,
+      modes: [],
+      configOptions: {},
+      compact: false,
+      fork: false,
+      diff: false,
+      streaming: 'coarse',
+      sandbox: 'host'
+    }
+  }
+
+  async openSession(request: OpenSessionRequest = {}): Promise<RuntimeSession> {
+    const id =
+      request.sessionId?.trim() ||
+      (typeof request.metadata?.nativeRef === 'string' ? request.metadata.nativeRef : randomUUID())
+    let state = this.states.get(id)
+    if (!state) {
+      state = { id, pending: null, queue: null, closed: false, turnId: 'turn-0' }
+      this.states.set(id, state)
+    }
+    const queue = new RuntimeEventQueue()
+    state.queue = queue
+    state.closed = false
+    return new RestartableSession(this, state, queue)
+  }
+
+  startTurn(state: RestartSessionState, queue: RuntimeEventQueue, input: RuntimeInput): Receipt {
+    this.turns += 1
+    state.turnId = `turn-${this.turns}`
+    const base = { sessionId: state.id, turnId: state.turnId, at: Date.now() }
+    queue.push({ ...base, type: 'turn.started', input: input.text })
+    if (this.options.mode !== 'working') {
+      state.pending = { id: 'approve-restart', title: 'Continue after restart?' }
+      queue.push({
+        ...base,
+        type: 'approval.requested',
+        approvalId: 'approve-restart',
+        title: 'Continue after restart?'
+      })
+    }
+    return {
+      commandId: randomUUID(),
+      status: 'accepted',
+      mode: 'queue',
+      attemptId: state.turnId
+    }
+  }
+
+  respond(state: RestartSessionState, queue: RuntimeEventQueue, response: RuntimeResponse): Receipt {
+    const base = { sessionId: state.id, turnId: state.turnId, at: Date.now() }
+    const commandId = randomUUID()
+    if (!state.pending) {
+      return {
+        commandId,
+        status: 'rejected',
+        mode: 'respond',
+        attemptId: state.turnId,
+        reason: 'No pending request'
+      }
+    }
+    if (response.kind !== 'approval' || response.approvalId !== state.pending.id) {
+      return {
+        commandId,
+        status: 'rejected',
+        mode: 'respond',
+        attemptId: state.turnId,
+        reason: 'Response does not match the pending request'
+      }
+    }
+    state.pending = null
+    queue.push({
+      ...base,
+      type: 'approval.answered',
+      approvalId: response.approvalId,
+      decision: response.decision
+    })
+    queue.push({ ...base, type: 'text.delta', delta: 'Resumed after restart' })
+    queue.push({ ...base, type: 'turn.ended', outcome: 'completed' })
+    return { commandId, status: 'accepted', mode: 'respond', attemptId: state.turnId }
+  }
+
+  close(state: RestartSessionState, queue: RuntimeEventQueue): void {
+    state.closed = true
+    if (state.queue === queue) state.queue = null
+    queue.end()
+  }
+}
+
+class RestartableSession implements RuntimeSession {
+  constructor(
+    private readonly adapter: RestartableAdapter,
+    private readonly state: RestartSessionState,
+    private readonly queue: RuntimeEventQueue
+  ) {}
+
+  get id(): string {
+    return this.state.id
+  }
+
+  get nativeRef(): string {
+    return this.state.id
+  }
+
+  async send(input: RuntimeInput): Promise<Receipt> {
+    return this.adapter.startTurn(this.state, this.queue, input)
+  }
+
+  async interrupt(): Promise<Receipt> {
+    return this.cancel()
+  }
+
+  async cancel(): Promise<Receipt> {
+    const base = { sessionId: this.state.id, turnId: this.state.turnId, at: Date.now() }
+    this.state.pending = null
+    this.queue.push({ ...base, type: 'turn.ended', outcome: 'canceled' })
+    return {
+      commandId: randomUUID(),
+      status: 'accepted',
+      mode: 'cancel',
+      attemptId: this.state.turnId
+    }
+  }
+
+  async respond(response: RuntimeResponse): Promise<Receipt> {
+    return this.adapter.respond(this.state, this.queue, response)
+  }
+
+  events(): AsyncIterable<RuntimeEvent> {
+    return this.queue.iterate()
+  }
+
+  async close(): Promise<void> {
+    this.adapter.close(this.state, this.queue)
+  }
+}
+
 afterEach(async () => {
   for (const stack of stacks.splice(0)) {
     await stack.service.stop()
     await stack.foundation.orchestrator.close()
     stack.foundation.close()
+    try {
+      stack.app.close()
+    } catch {
+      // A restart test may have closed its first database explicitly.
+    }
   }
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -510,7 +759,7 @@ describe('A2A v1.0 server integration', () => {
     })
   })
 
-  it('cancels room tasks and emits canceled to subscribers when the service stops', async () => {
+  it('preserves a suspended input-required task and its room task when the service stops', async () => {
     const stack = await createStack(
       [
         {
@@ -530,23 +779,17 @@ describe('A2A v1.0 server integration', () => {
     )
     const pending = (await client.sendMessage(sendRequest('Wait for input'))) as SdkTask
     expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
-    const stream = client.resubscribeTask(subscribeRequest(pending.id))
-    const first = await stream.next()
-    expect(first.value?.payload?.$case).toBe('task')
-    const next = stream.next()
     await stack.service.stop()
-    const canceled = await next
-    expect(canceled.value?.payload?.$case).toBe('statusUpdate')
-    if (canceled.value?.payload?.$case === 'statusUpdate') {
-      expect(canceled.value.payload.value.status?.state).toBe(
-        TaskState.TASK_STATE_CANCELED
-      )
-    }
+    const persisted = await new A2aTaskStore(stack.app.db, 'researcher').load(pending.id)
+    expect(persisted?.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    expect(persisted?.metadata?.a2aPending).toMatchObject({
+      kind: 'question',
+      id: 'q-stop',
+      handle: 'researcher'
+    })
     const room = stack.foundation.orchestrator.listRooms()[0]!
-    await waitFor(
-      () =>
-        stack.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state ===
-        'canceled'
+    expect(stack.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state).toBe(
+      'working'
     )
   })
 
@@ -863,9 +1106,9 @@ describe('A2A v1.0 server integration', () => {
       {
         enabled: true,
         mode: 'lan',
-        token,
         exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
-      }
+      },
+      { token }
     )
     const state = await stack.service.getState()
     expect(state.status.running).toBe(true)
@@ -910,16 +1153,31 @@ describe('A2A v1.0 server integration', () => {
     expect(artifactText(result)).toBe('Authorized result')
   })
 
-  it('rejects LAN mode without a token and loopback token mode still enforces auth', async () => {
-    const stack = await createStack([], {
-      enabled: true,
-      mode: 'lan',
-      token: 'short',
-      exposures: []
-    } as unknown as A2aServerSettings)
-    const state = await stack.service.getState()
+  it('rejects LAN mode without a sufficient token and loopback token mode still enforces auth', async () => {
+    const short = await createStack(
+      [],
+      { enabled: true, mode: 'lan', exposures: [] },
+      { token: 'short' }
+    )
+    const state = await short.service.getState()
     expect(state.status.running).toBe(false)
     expect(state.status.error).toContain('LAN mode requires a bearer token')
+
+    const loopback = await createStack(
+      [],
+      {
+        enabled: true,
+        mode: 'loopback',
+        exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+      },
+      { token: 'loopback-token-123456' }
+    )
+    const loopbackState = await loopback.service.getState()
+    expect(loopbackState.status.running).toBe(true)
+    const card = await fetch(
+      `${loopbackState.status.baseUrl}/a2a/researcher/.well-known/agent-card.json`
+    )
+    expect(card.status).toBe(401)
   })
 
   it('applies settings live, restarts on port, and stops cleanly', async () => {
@@ -932,10 +1190,10 @@ describe('A2A v1.0 server integration', () => {
     expect(first.status.running).toBe(true)
     const firstPort = first.status.port
 
+    stack.setToken('loop-token')
     await stack.service.apply({
       enabled: true,
       mode: 'loopback',
-      token: 'loop-token',
       exposures: [{ id: 'launch', kind: 'team', targetId: writerTeam.id }]
     })
     const second = await stack.service.getState()
@@ -959,5 +1217,396 @@ describe('A2A v1.0 server integration', () => {
       .then((response) => response.status)
       .catch(() => 0)
     expect(stoppedStatus).not.toBe(200)
+  })
+
+  it('resumes a preserved input-required task after restart and completes its follow-up', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'a2a-restart-'))
+    dirs.push(root)
+    const databaseFile = join(root, 'app.db')
+    const workspaceRoot = join(root, 'workspaces')
+    mkdirSync(workspaceRoot, { recursive: true })
+    const adapter = new RestartableAdapter()
+    const settings: A2aServerSettings = {
+      enabled: true,
+      mode: 'loopback',
+      exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+    }
+    const first = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const firstUrl = (await first.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      firstUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const pending = (await client.sendMessage(sendRequest('Start durable work'))) as SdkTask
+    expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    expect(pendingHandle(pending)).toBe('researcher')
+    await closeStack(first)
+
+    const second = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const secondUrl = (await second.service.getStatus()).baseUrl!
+    const resumedClient = await new ClientFactory().createFromUrl(
+      secondUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const loaded = await resumedClient.getTask(getRequest(pending.id))
+    expect(loaded.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    const done = (await resumedClient.sendMessage(
+      sendRequest('approve', { contextId: pending.contextId, taskId: pending.id })
+    )) as SdkTask
+    expect(done.status?.state).toBe(TaskState.TASK_STATE_COMPLETED)
+    expect(artifactText(done)).toContain('Resumed after restart')
+    const fetched = await resumedClient.getTask(getRequest(pending.id))
+    expect(fetched.status?.state).toBe(TaskState.TASK_STATE_COMPLETED)
+    const room = second.foundation.orchestrator.listRooms()[0]!
+    expect(second.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state).toBe(
+      'completed'
+    )
+  })
+
+  it('mirrors an out-of-band room answer through a watcher rehydrated after restart', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'a2a-restart-oob-'))
+    dirs.push(root)
+    const databaseFile = join(root, 'app.db')
+    const workspaceRoot = join(root, 'workspaces')
+    mkdirSync(workspaceRoot, { recursive: true })
+    const adapter = new RestartableAdapter()
+    const settings: A2aServerSettings = {
+      enabled: true,
+      mode: 'loopback',
+      exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+    }
+    const first = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const firstUrl = (await first.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      firstUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const pending = (await client.sendMessage(sendRequest('Wait after restart'))) as SdkTask
+    expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await closeStack(first)
+
+    const second = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const secondUrl = (await second.service.getStatus()).baseUrl!
+    const resumedClient = await new ClientFactory().createFromUrl(
+      secondUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const room = second.foundation.orchestrator.listRooms()[0]!
+    const receipt = await second.foundation.orchestrator.respond(room.id, 'researcher', {
+      kind: 'approval',
+      approvalId: 'approve-restart',
+      decision: 'approved'
+    })
+    expect(receipt?.status).toBe('accepted')
+    const done = await waitForSdkTask(
+      () => resumedClient.getTask(getRequest(pending.id)),
+      (task) => task.status?.state === TaskState.TASK_STATE_COMPLETED
+    )
+    expect(artifactText(done)).toContain('Resumed after restart')
+  })
+
+  it('cancels a rehydrated input-required task after restart and stops its watcher', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'a2a-restart-cancel-'))
+    dirs.push(root)
+    const databaseFile = join(root, 'app.db')
+    const workspaceRoot = join(root, 'workspaces')
+    mkdirSync(workspaceRoot, { recursive: true })
+    const adapter = new RestartableAdapter()
+    const settings: A2aServerSettings = {
+      enabled: true,
+      mode: 'loopback',
+      exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+    }
+    const first = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const firstUrl = (await first.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      firstUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const pending = (await client.sendMessage(sendRequest('Cancel after restart'))) as SdkTask
+    expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await closeStack(first)
+
+    const second = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const room = second.foundation.orchestrator.listRooms()[0]!
+    const snapshotSpy = vi.spyOn(second.foundation.orchestrator, 'snapshot')
+    await waitFor(() => snapshotSpy.mock.calls.length > 0)
+    const secondUrl = (await second.service.getStatus()).baseUrl!
+    const resumedClient = await new ClientFactory().createFromUrl(
+      secondUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const canceled = await resumedClient.cancelTask(cancelRequest(pending.id))
+    expect(canceled.status?.state).toBe(TaskState.TASK_STATE_CANCELED)
+    expect(second.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state).toBe(
+      'canceled'
+    )
+    const callsAfterCancel = snapshotSpy.mock.calls.length
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect(snapshotSpy.mock.calls.length).toBe(callsAfterCancel)
+    const fetched = await resumedClient.getTask(getRequest(pending.id))
+    expect(fetched.status?.state).toBe(TaskState.TASK_STATE_CANCELED)
+  })
+
+  it('fails preserved tasks whose exposure was removed while the app was closed', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'a2a-removed-closed-'))
+    dirs.push(root)
+    const databaseFile = join(root, 'app.db')
+    const workspaceRoot = join(root, 'workspaces')
+    mkdirSync(workspaceRoot, { recursive: true })
+    const adapter = new RestartableAdapter()
+    const first = await createPersistentStack({
+      databaseFile,
+      workspaceRoot,
+      adapter,
+      settings: {
+        enabled: true,
+        mode: 'loopback',
+        exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+      }
+    })
+    const firstUrl = (await first.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      firstUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const pending = (await client.sendMessage(sendRequest('Wait while closed'))) as SdkTask
+    expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await closeStack(first)
+
+    const second = await createPersistentStack({
+      databaseFile,
+      workspaceRoot,
+      adapter,
+      settings: { enabled: true, mode: 'loopback', exposures: [] }
+    })
+    const stored = await new A2aTaskStore(second.app.db, 'researcher').load(pending.id)
+    expect(stored?.status?.state).toBe(TaskState.TASK_STATE_FAILED)
+    expect(textStatus(stored!)).toContain('was removed')
+  })
+
+  it('preserves suspended tasks when a later exposure fails to start', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'a2a-startup-failure-'))
+    dirs.push(root)
+    const databaseFile = join(root, 'app.db')
+    const workspaceRoot = join(root, 'workspaces')
+    mkdirSync(workspaceRoot, { recursive: true })
+    const adapter = new RestartableAdapter()
+    const first = await createPersistentStack({
+      databaseFile,
+      workspaceRoot,
+      adapter,
+      settings: {
+        enabled: true,
+        mode: 'loopback',
+        exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+      }
+    })
+    const firstUrl = (await first.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      firstUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const pending = (await client.sendMessage(sendRequest('Survive startup error'))) as SdkTask
+    expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await closeStack(first)
+
+    const seed = openAppDatabase(databaseFile)
+    seed.db
+      .prepare(
+        `INSERT INTO a2a_tasks
+           (exposure_id, task_id, context_id, state, task_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run('broken', 'corrupt-task', 'ctx', 6, '{not-json', 1, 1)
+    seed.close()
+
+    const second = await createPersistentStack({
+      databaseFile,
+      workspaceRoot,
+      adapter,
+      settings: {
+        enabled: true,
+        mode: 'loopback',
+        exposures: [
+          { id: 'researcher', kind: 'agent', targetId: bot.id },
+          { id: 'broken', kind: 'agent', targetId: bot.id }
+        ]
+      }
+    })
+    const status = await second.service.getStatus()
+    expect(status.running).toBe(false)
+    expect(status.error).toBeTruthy()
+    const stored = await new A2aTaskStore(second.app.db, 'researcher').load(pending.id)
+    expect(stored?.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+  })
+
+  it('persists a follow-up as failed when the runtime cannot resume after restart', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'a2a-no-resume-'))
+    dirs.push(root)
+    const databaseFile = join(root, 'app.db')
+    const workspaceRoot = join(root, 'workspaces')
+    mkdirSync(workspaceRoot, { recursive: true })
+    const adapter = new RestartableAdapter({ resume: false })
+    const settings: A2aServerSettings = {
+      enabled: true,
+      mode: 'loopback',
+      exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+    }
+    const first = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const firstUrl = (await first.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      firstUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const pending = (await client.sendMessage(sendRequest('Start work'))) as SdkTask
+    expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await closeStack(first)
+
+    const second = await createPersistentStack({ databaseFile, workspaceRoot, adapter, settings })
+    const secondUrl = (await second.service.getStatus()).baseUrl!
+    const resumedClient = await new ClientFactory().createFromUrl(
+      secondUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const failed = (await resumedClient.sendMessage(
+      sendRequest('approve', { contextId: pending.contextId, taskId: pending.id })
+    )) as SdkTask
+    expect(failed.status?.state).toBe(TaskState.TASK_STATE_FAILED)
+    expect(textStatus(failed)).toContain('Runtime cannot resume')
+    const fetched = await resumedClient.getTask(getRequest(pending.id))
+    expect(fetched.status?.state).toBe(TaskState.TASK_STATE_FAILED)
+    expect(textStatus(fetched)).toContain('Runtime cannot resume')
+  })
+
+  it('mirrors an out-of-band answer through a rehydrated watcher after re-applying settings', async () => {
+    const settings: A2aServerSettings = {
+      enabled: true,
+      mode: 'loopback',
+      exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+    }
+    const stack = await createStack(
+      [
+        {
+          steps: [
+            { kind: 'approval', approvalId: 'approve-rehydrate', title: 'Approve after apply?' },
+            { kind: 'event', event: { type: 'text.delta', delta: 'Completed after rehydrate' } }
+          ]
+        }
+      ],
+      settings
+    )
+    const baseUrl = (await stack.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      baseUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const pending = (await client.sendMessage(sendRequest('Needs approval'))) as SdkTask
+    expect(pending.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await stack.service.apply(settings)
+    const nextUrl = (await stack.service.getStatus()).baseUrl!
+    const nextClient = await new ClientFactory().createFromUrl(
+      nextUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const room = stack.foundation.orchestrator.listRooms()[0]!
+    const receipt = await stack.foundation.orchestrator.respond(room.id, 'researcher', {
+      kind: 'approval',
+      approvalId: 'approve-rehydrate',
+      decision: 'approved'
+    })
+    expect(receipt?.status).toBe('accepted')
+    const done = await waitForSdkTask(
+      () => nextClient.getTask(getRequest(pending.id)),
+      (task) => task.status?.state === TaskState.TASK_STATE_COMPLETED
+    )
+    expect(artifactText(done)).toBe('Completed after rehydrate')
+  })
+
+  it('fails preserved tasks when their exposure is removed or retargeted on apply', async () => {
+    const settings: A2aServerSettings = {
+      enabled: true,
+      mode: 'loopback',
+      exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+    }
+    const removed = await createStack(
+      [{ steps: [{ kind: 'approval', approvalId: 'approve-removed', title: 'Hold' }] }],
+      settings
+    )
+    const removedUrl = (await removed.service.getStatus()).baseUrl!
+    const removedClient = await new ClientFactory().createFromUrl(
+      removedUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const removedTask = (await removedClient.sendMessage(
+      sendRequest('Hold for removal')
+    )) as SdkTask
+    expect(removedTask.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await removed.service.apply({ enabled: true, mode: 'loopback', exposures: [] })
+    const removedStored = await new A2aTaskStore(removed.app.db, 'researcher').load(
+      removedTask.id
+    )
+    expect(removedStored?.status?.state).toBe(TaskState.TASK_STATE_FAILED)
+    expect(JSON.stringify(removedStored)).toContain('was removed')
+
+    const retargeted = await createStack(
+      [{ steps: [{ kind: 'approval', approvalId: 'approve-retarget', title: 'Hold' }] }],
+      settings
+    )
+    const retargetedUrl = (await retargeted.service.getStatus()).baseUrl!
+    const retargetedClient = await new ClientFactory().createFromUrl(
+      retargetedUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const retargetedTask = (await retargetedClient.sendMessage(
+      sendRequest('Hold for retarget')
+    )) as SdkTask
+    expect(retargetedTask.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED)
+    await retargeted.service.apply({
+      enabled: true,
+      mode: 'loopback',
+      exposures: [{ id: 'researcher', kind: 'team', targetId: writerTeam.id }]
+    })
+    const retargetedStored = await new A2aTaskStore(retargeted.app.db, 'researcher').load(
+      retargetedTask.id
+    )
+    expect(retargetedStored?.status?.state).toBe(TaskState.TASK_STATE_FAILED)
+    expect(JSON.stringify(retargetedStored)).toContain('target changed')
+  })
+
+  it('persists a working task as canceled when the service stops', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'a2a-working-stop-'))
+    dirs.push(root)
+    const adapter = new RestartableAdapter({ mode: 'working' })
+    const stack = await createPersistentStack({
+      databaseFile: join(root, 'app.db'),
+      workspaceRoot: join(root, 'workspaces'),
+      adapter,
+      settings: {
+        enabled: true,
+        mode: 'loopback',
+        exposures: [{ id: 'researcher', kind: 'agent', targetId: bot.id }]
+      }
+    })
+    const baseUrl = (await stack.service.getStatus()).baseUrl!
+    const client = await new ClientFactory().createFromUrl(
+      baseUrl,
+      '/a2a/researcher/.well-known/agent-card.json'
+    )
+    const started = (await client.sendMessage(
+      sendRequest('Work forever', { returnImmediately: true })
+    )) as SdkTask
+    expect(started.status?.state).not.toBe(TaskState.TASK_STATE_CANCELED)
+    await waitFor(() => {
+      const room = stack.foundation.orchestrator.listRooms()[0]
+      return room ? stack.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state === 'working' : false
+    })
+    await stack.service.stop()
+    const persisted = await new A2aTaskStore(stack.app.db, 'researcher').load(started.id)
+    expect(persisted?.status?.state).toBe(TaskState.TASK_STATE_CANCELED)
+    const room = stack.foundation.orchestrator.listRooms()[0]!
+    expect(stack.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state).toBe(
+      'canceled'
+    )
   })
 })

@@ -161,5 +161,30 @@ export const APP_MIGRATIONS: Migration[] = [
         );
       `)
     }
+  },
+  {
+    version: 2,
+    name: 'a2a-tasks-and-secrets',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS a2a_tasks (
+          exposure_id TEXT NOT NULL,
+          task_id TEXT NOT NULL,
+          context_id TEXT NOT NULL,
+          state INTEGER NOT NULL,
+          task_json TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (exposure_id, task_id)
+        );
+        CREATE INDEX IF NOT EXISTS a2a_tasks_by_exposure_context
+          ON a2a_tasks(exposure_id, context_id);
+        CREATE TABLE IF NOT EXISTS secrets (
+          key TEXT PRIMARY KEY,
+          cipher TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `)
+    }
   }
 ]

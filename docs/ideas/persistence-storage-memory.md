@@ -709,6 +709,51 @@ plaintext in `settings.json`.
   file/repo has no plaintext; saved token survives restart when SafeStorage is
   available; memory fallback is explicit when not.
 
+#### Phase 2 implementation notes (2026-12-31)
+
+- Migration 2 `a2a-tasks-and-secrets` creates `a2a_tasks` (keyed by
+  `(exposure_id, task_id)` plus context index) and `secrets`. `SecretStore`
+  (`main/storage/secrets.ts`) encrypts each named value with the OS keychain via
+  `SafeStorageCipher` and stores ciphertext in `secrets`; when the cipher is
+  unavailable it keeps values in process memory only (`isPersisted` false) and
+  deletes any prior row for that key so an old ciphertext cannot reappear later.
+  `SecretCipher` moved to `main/storage/secret-cipher.ts` and is shared by the
+  existing `CredentialStore`.
+- `main/storage/a2a-token-migration.ts` runs once after app ready before IPC/A2A
+  start: it reads legacy `a2aServer.token`, stores it through `SecretStore`
+  (memory-only when no keychain), strips it from `settings.json`, and records
+  `legacy_imports` source `settings:a2aServer.token`.
+- Stored A2A settings are token-free and allow LAN without a token; the IPC write
+  envelope carries top-level `token` / `clearToken` (`SetA2aServerInput`), and
+  `A2aState` reports `tokenConfigured`, `tokenPersisted` and
+  `secureStorageAvailable`. `a2a:copyToken` writes the stored token to the OS
+  clipboard in main and never returns it. LAN minimum token length is enforced
+  at service start from `SecretStore`.
+- `A2aTaskStore` (`main/a2a/task-store.ts`) binds one exposure id per instance,
+  stores SDK task JSON plus mirrored columns, supports context/status/timestamp
+  filters (`statusTimestampAfter` is strict `>` and drops timestamp-less tasks),
+  stable `updated_at DESC, task_id ASC` ordering, base64url cursor page tokens,
+  `includeArtifacts`, and scoped load/list. The runtime manager builds a store
+  per exposure and passes it into `createExposureRuntime`.
+- Stop/apply/restart semantics: working tasks cancel their room task and persist
+  canceled; input-required tasks are preserved on quit and on same-exposure
+  apply (watcher stopped without canceling the room task), failed with a clear
+  reason when an exposure is removed, retargeted, unavailable or stopping.
+  Startup also fails suspended tasks whose exposure id disappeared while the app
+  was closed, and a failed startup shutdown preserves suspended tasks. New
+  runtimes rehydrate suspended tasks with a mirror/watcher sharing the request
+  handler's event-bus manager so `CancelTask` after restart reaches the executor
+  and cancels the room task. Follow-ups reopen a participant runtime from its
+  stored session through `RuntimePool.resume` (requires `capabilities.resume`
+  and the same native ref), restore the room's active task queue, and persist
+  the task failed with `Runtime cannot resume: ...` when resume cannot answer
+  the pending request. Out-of-band room answers use the same resume path.
+- Tests added/updated: `storage/secrets.test.ts`,
+  `storage/a2a-token-migration.test.ts`, `a2a/task-store.test.ts`,
+  `shared/a2a-server.test.ts`, `a2a/settings.test.ts`,
+  `ipc/handlers/a2a.test.ts`, plus A2A service/integration restart, retarget,
+  removal, non-resumable and working-stop cases.
+
 ### Phase 2b - MCP server secrets
 
 Outcome: MCP `environment`/`headers` values leave `settings.json` and resolve

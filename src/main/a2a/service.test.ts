@@ -1,19 +1,22 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir, type networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { A2aServerSettings } from '../../shared/a2a-server'
 import { BotRegistry } from '../bots/registry'
 import { FakeRuntimeAdapter } from '../harness/fake-adapter'
 import type { FakeTurnScript } from '../harness/fake-script'
 import { createHarnessFoundation, type HarnessFoundation } from '../harness/foundation'
+import { openAppDatabase, type AppDatabase } from '../storage/database'
 import { TeamRegistry } from '../teams/registry'
 import type { ExposureDirectories } from './exposures'
 import { A2aServerService, pickLanIpv4 } from './service'
+import { A2aTaskStore, listTaskExposureIds } from './task-store'
 
 interface TempWorld {
   root: string
   foundation: HarnessFoundation
+  database: AppDatabase
   bots: BotRegistry
   teams: TeamRegistry
 }
@@ -46,23 +49,29 @@ function createWorld(scripts: FakeTurnScript[] = []): TempWorld {
   writeFileSync(join(root, 'bots', 'bots.json'), JSON.stringify([bot]), 'utf8')
   const bots = new BotRegistry(join(root, 'bots'), async () => join(root, 'agent-workspace'))
   const teams = new TeamRegistry(join(root, 'teams.json'))
+  const database = openAppDatabase(':memory:')
   const foundation = createHarnessFoundation(':memory:', {
     workspaceRoot,
-    adapters: [new FakeRuntimeAdapter({ id: 'opencode', scripts })]
+    adapters: [new FakeRuntimeAdapter({ id: 'opencode', scripts })],
+    database
   })
-  const world = { root, foundation, bots, teams }
+  const world = { root, foundation, database, bots, teams }
   worlds.push(world)
   return world
 }
 
 function createService(
   world: TempWorld,
-  readSettings: () => Promise<A2aServerSettings>
+  readSettings: () => Promise<A2aServerSettings>,
+  readToken: () => Promise<string | null> = async () => null
 ): A2aServerService {
   const service = new A2aServerService({
     orchestrator: world.foundation.orchestrator,
     directories: { bots: world.bots, teams: world.teams },
-    readSettings
+    readSettings,
+    readToken,
+    taskStoreFor: (exposureId) => new A2aTaskStore(world.database.db, exposureId),
+    listStoredExposureIds: async () => listTaskExposureIds(world.database.db)
   })
   services.push(service)
   return service
@@ -73,6 +82,7 @@ afterEach(async () => {
   for (const world of worlds.splice(0)) {
     await world.foundation.orchestrator.close()
     world.foundation.close()
+    world.database.close()
   }
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -245,22 +255,26 @@ describe('A2aServerService', () => {
 
   it('reports LAN token validation errors instead of binding', async () => {
     const world = createWorld()
-    const service = createService(world, async () => ({
-      enabled: true,
-      mode: 'lan',
-      token: 'too-short',
-      exposures: []
-    }))
+    let token: string | null = 'too-short'
+    const service = createService(
+      world,
+      async () => ({ enabled: true, mode: 'lan', exposures: [] }),
+      async () => token
+    )
     await service.start()
     const state = await service.getState()
     expect(state.status.running).toBe(false)
     expect(state.status.error).toContain('LAN mode requires a bearer token')
     expect(state.status.baseUrl).toBeUndefined()
+    expect(state.tokenConfigured).toBe(true)
 
+    token = null
     await service.apply({ enabled: true, mode: 'lan', exposures: [] })
     const missing = await service.getStatus()
     expect(missing.running).toBe(false)
     expect(missing.error).toContain('LAN mode requires a bearer token')
+    const nextState = await service.getState()
+    expect(nextState.tokenConfigured).toBe(false)
   })
 
   it('reads settings lazily on getState and surfaces read failures as status errors', async () => {
@@ -359,12 +373,11 @@ describe('A2aServerService', () => {
     expect((await service.getStatus()).running).toBe(false)
   })
 
-  it('rejects a request racing stop and creates no room task after stop begins', async () => {
+  it('rejects a request racing stop and preserves an input-required room task', async () => {
     const world = createWorld([
       { steps: [{ kind: 'approval', approvalId: 'hold-race', title: 'Hold' }] }
     ])
-    let blockCancel = false
-    const cancelGate: { release?: () => void } = {}
+    const cancelTask = vi.fn(async () => [])
     const orchestrator = {
       listRooms: () => world.foundation.orchestrator.listRooms(),
       createRoom: (input: Parameters<typeof world.foundation.orchestrator.createRoom>[0]) =>
@@ -377,14 +390,8 @@ describe('A2aServerService', () => {
         handle: string,
         response: Parameters<typeof world.foundation.orchestrator.respond>[2]
       ) => world.foundation.orchestrator.respond(roomId, handle, response),
-      cancelTask: async (roomId: string, taskId: string) => {
-        if (blockCancel) {
-          await new Promise<void>((resolve) => {
-            cancelGate.release = resolve
-          })
-        }
-        return world.foundation.orchestrator.cancelTask(roomId, taskId)
-      }
+      cancelTask,
+      resumeParticipant: async () => false
     }
     const service = new A2aServerService({
       orchestrator,
@@ -421,13 +428,7 @@ describe('A2aServerService', () => {
     expect(firstJson.result?.task?.status?.state).toBe('TASK_STATE_INPUT_REQUIRED')
     const roomId = world.foundation.orchestrator.listRooms()[0]!.id
     const tasksBefore = world.foundation.orchestrator.snapshot(roomId)!.tasks.length
-    blockCancel = true
     const stopping = service.stop()
-    const started = Date.now()
-    while (!cancelGate.release) {
-      if (Date.now() - started > 3_000) throw new Error('Timed out waiting for stop cancellation')
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
     const racing = await fetch(`${baseUrl}/a2a/researcher`, {
       method: 'POST',
       headers,
@@ -436,14 +437,15 @@ describe('A2aServerService', () => {
       .then(async (response) => ({ status: response.status }))
       .catch(() => null)
     if (racing) expect([404, 503]).toContain(racing.status)
-    const release = cancelGate.release as () => void
-    release()
     await stopping
+    expect(cancelTask).not.toHaveBeenCalled()
     expect(world.foundation.orchestrator.listRooms()).toHaveLength(1)
-    expect(world.foundation.orchestrator.snapshot(roomId)!.tasks).toHaveLength(tasksBefore)
+    const snapshot = world.foundation.orchestrator.snapshot(roomId)!
+    expect(snapshot.tasks).toHaveLength(tasksBefore)
+    expect(snapshot.tasks[0]?.status.state).toBe('working')
   })
 
-  it('returns 404, reports unavailable and aborts the old runtime when a target is deleted', async () => {
+  it('returns 404, reports unavailable and fails suspended tasks when a target is deleted', async () => {
     const world = createWorld([
       { steps: [{ kind: 'approval', approvalId: 'hold-delete', title: 'Hold' }] }
     ])
@@ -460,9 +462,11 @@ describe('A2aServerService', () => {
       body: sendMessageBody(1, 'Start then delete')
     })
     const firstJson = (await first.json()) as {
-      result?: { task?: { status?: { state?: string } } }
+      result?: { task?: { id?: string; status?: { state?: string } } }
     }
     expect(firstJson.result?.task?.status?.state).toBe('TASK_STATE_INPUT_REQUIRED')
+    const taskId = firstJson.result?.task?.id
+    expect(taskId).toBeTruthy()
     const room = world.foundation.orchestrator.listRooms()[0]!
 
     writeFileSync(join(world.root, 'bots', 'bots.json'), '[]', 'utf8')
@@ -480,10 +484,10 @@ describe('A2aServerService', () => {
     expect(exposure).toMatchObject({ id: 'researcher', available: false })
     expect(exposure.cardUrl).toBeUndefined()
     expect(exposure.jsonRpcUrl).toBeUndefined()
-    await waitForCondition(
-      () =>
-        world.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state === 'canceled'
-    )
+    const failed = await new A2aTaskStore(world.database.db, 'researcher').load(taskId!)
+    expect(failed?.status?.state).toBe(4)
+    expect(JSON.stringify(failed)).toContain('unavailable')
+    expect(world.foundation.orchestrator.snapshot(room.id)?.tasks[0]?.status.state).toBe('working')
   })
 
   it('rebuilds the runtime card and executor when an exposed team is renamed or edited', async () => {
@@ -630,7 +634,8 @@ describe('A2aServerService', () => {
         response: Parameters<typeof world.foundation.orchestrator.respond>[2]
       ) => world.foundation.orchestrator.respond(roomId, handle, response),
       cancelTask: (roomId: string, taskId: string) =>
-        world.foundation.orchestrator.cancelTask(roomId, taskId)
+        world.foundation.orchestrator.cancelTask(roomId, taskId),
+      resumeParticipant: async () => false
     }
     const service = new A2aServerService({
       orchestrator,
@@ -676,7 +681,12 @@ describe('A2aServerService', () => {
       mode: 'loopback',
       exposures: [{ id: 'researcher', kind: 'agent', targetId: 'bot-1' }]
     }
-    const service = createService(world, async () => stored)
+    let token: string | null = null
+    const service = createService(
+      world,
+      async () => stored,
+      async () => token
+    )
     await service.start()
     const first = await service.getStatus()
     expect(first.running).toBe(true)
@@ -686,9 +696,9 @@ describe('A2aServerService', () => {
     stored = {
       enabled: true,
       mode: 'loopback',
-      token: 'new-token',
       exposures: [{ id: 'researcher', kind: 'agent', targetId: 'bot-1' }]
     }
+    token = 'new-token'
     await service.apply(stored)
     const second = await service.getStatus()
     expect(second.running).toBe(true)

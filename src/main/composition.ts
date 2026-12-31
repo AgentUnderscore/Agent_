@@ -57,12 +57,20 @@ import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 import { defaultUpdateChannel, type AppChannel } from '../shared/channel'
 import { createMcpWiring, wireBroker } from './mcp-wiring'
 import { openAppDatabase, type AppDatabase } from './storage/database'
+import { A2aTaskStore, listTaskExposureIds } from './a2a/task-store'
+import { A2A_TOKEN_SECRET_KEY, SecretStore } from './storage/secrets'
+import { SafeStorageCipher } from './credentials/safe-storage'
+import { migrateLegacyA2aToken } from './storage/a2a-token-migration'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
   channel: AppChannel
   /** The one migrated app SQLite connection; closed centrally during quit. */
   database: AppDatabase
+  /** Encrypted named secrets (A2A token, future MCP env/headers). */
+  secrets: SecretStore
+  /** Settles after the one-time startup migrations that need Electron ready. */
+  ready: Promise<void>
   registry: BotRegistry
   roles: RoleRegistry
   teams: TeamRegistry
@@ -173,7 +181,8 @@ function wireHarness(
   registry: BotRegistry,
   teams: TeamRegistry,
   storageRoot: string,
-  database: AppDatabase
+  database: AppDatabase,
+  secrets: SecretStore
 ): {
   foundation: HarnessFoundation | null
   acpAdapters: AcpProfileAdapters | undefined
@@ -208,7 +217,12 @@ function wireHarness(
         orchestrator: foundation.orchestrator,
         directories: { bots: registry, teams },
         readSettings: async () =>
-          (await settings.read()).a2aServer ?? defaultA2aServerSettings()
+          (await settings.read()).a2aServer ?? defaultA2aServerSettings(),
+        readToken: () => secrets.get(A2A_TOKEN_SECRET_KEY),
+        tokenPersisted: () => secrets.isPersisted(A2A_TOKEN_SECRET_KEY),
+        secureStorageAvailable: () => secrets.available(),
+        taskStoreFor: (exposureId) => new A2aTaskStore(database.db, exposureId),
+        listStoredExposureIds: async () => listTaskExposureIds(database.db)
       })
     : undefined
   return { foundation, acpAdapters, a2a }
@@ -225,6 +239,8 @@ function createToolbox(storageRoot: string): ToolboxService {
 interface ServiceParts {
   channel: AppChannel
   database: AppDatabase
+  secrets: SecretStore
+  ready: Promise<void>
   core: Core
   mcp: ReturnType<typeof createMcpWiring>
   updates: UpdateService
@@ -244,6 +260,8 @@ function assembleServices(parts: ServiceParts): Services {
   return {
     channel: parts.channel,
     database: parts.database,
+    secrets: parts.secrets,
+    ready: parts.ready,
     ...parts.core,
     ...parts.forks,
     credentials: parts.mcp.credentials,
@@ -268,11 +286,27 @@ function assembleServices(parts: ServiceParts): Services {
   }
 }
 
+function createSecrets(
+  database: AppDatabase,
+  storageRoot: string
+): { secrets: SecretStore; ready: Promise<void> } {
+  const secrets = new SecretStore(database.db, new SafeStorageCipher())
+  const ready = app.whenReady().then(async () => {
+    await migrateLegacyA2aToken({
+      settingsFile: join(storageRoot, 'settings.json'),
+      secrets,
+      db: database.db
+    })
+  })
+  return { secrets, ready }
+}
+
 function buildServices(
   channel: AppChannel,
   storageRoot: string,
   database: AppDatabase
 ): Services {
+  const { secrets, ready } = createSecrets(database, storageRoot)
   const core = createCore(storageRoot, channel)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
   const { credentials, adapterPort, broker, decisions } = createMcpWiring(
@@ -325,11 +359,14 @@ function buildServices(
     registry,
     teams,
     storageRoot,
-    database
+    database,
+    secrets
   )
   return assembleServices({
     channel,
     database,
+    secrets,
+    ready,
     core,
     mcp: { credentials, adapterPort, broker, decisions },
     updates,

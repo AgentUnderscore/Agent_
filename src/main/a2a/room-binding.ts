@@ -9,13 +9,17 @@ export interface ExposureRoomBinding {
 }
 
 /** Bound room metadata shape stored on rooms created by the A2A server. */
-interface A2aRoomMetadata {
+export interface A2aRoomMetadata {
   exposureId: string
   contextId: string
   fingerprint: string
 }
 
-function roomA2aMetadata(room: Room): A2aRoomMetadata | null {
+/**
+ * When to use: rehydrating a suspended A2A task needs the exposure and target
+ * fingerprint persisted on its bound room to detect retargeted exposures.
+ */
+export function roomExposureBinding(room: Room): A2aRoomMetadata | null {
   const value = room.metadata?.a2a
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
@@ -42,7 +46,7 @@ async function resolveExposureRoom(
 ): Promise<ExposureRoomBinding> {
   const fingerprint = exposureFingerprint(exposure)
   const existing = orchestrator.listRooms().find((room) => {
-    const meta = roomA2aMetadata(room)
+    const meta = roomExposureBinding(room)
     return (
       meta?.exposureId === exposure.id &&
       meta.contextId === contextId &&

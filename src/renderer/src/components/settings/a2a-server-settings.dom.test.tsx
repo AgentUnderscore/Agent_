@@ -6,7 +6,8 @@ import { label } from '../../../../shared/labels'
 import type {
   A2aServerSettings as A2aServerSettingsValue,
   A2aServerStatus,
-  A2aState
+  A2aState,
+  SetA2aServerInput
 } from '../../../../shared/a2a-server'
 import type { Team } from '../../../../shared/team-types'
 import type { Bot } from '../../../../shared/types'
@@ -30,13 +31,30 @@ function state(
   patch: {
     settings?: Partial<A2aServerSettingsValue>
     status?: Partial<A2aServerStatus>
+    tokenConfigured?: boolean
+    tokenPersisted?: boolean
+    secureStorageAvailable?: boolean
   } = {}
 ): A2aState {
   const nextSettings = settings(patch.settings)
   return {
     settings: nextSettings,
-    status: status({ mode: nextSettings.mode, ...patch.status })
+    status: status({ mode: nextSettings.mode, ...patch.status }),
+    tokenConfigured: patch.tokenConfigured ?? false,
+    tokenPersisted: patch.tokenPersisted ?? false,
+    secureStorageAvailable: patch.secureStorageAvailable ?? true
   }
+}
+
+function configuredState(
+  patch: {
+    settings?: Partial<A2aServerSettingsValue>
+    status?: Partial<A2aServerStatus>
+    tokenPersisted?: boolean
+    secureStorageAvailable?: boolean
+  } = {}
+): A2aState {
+  return state({ ...patch, tokenConfigured: true, tokenPersisted: patch.tokenPersisted ?? true })
 }
 
 function bot(id: string, name: string): Bot {
@@ -64,6 +82,7 @@ function deferred<T>(): {
 function installApi(): {
   getA2aState: ReturnType<typeof vi.fn>
   setA2aSettings: ReturnType<typeof vi.fn>
+  copyA2aToken: ReturnType<typeof vi.fn>
   listTeams: ReturnType<typeof vi.fn>
   getAcpProfiles: ReturnType<typeof vi.fn>
   setAcpProfiles: ReturnType<typeof vi.fn>
@@ -76,10 +95,14 @@ function installApi(): {
 } {
   const api = {
     getA2aState: vi.fn(async () => state()),
-    setA2aSettings: vi.fn(async (input: { settings: A2aServerSettingsValue }) => ({
+    setA2aSettings: vi.fn(async (input: SetA2aServerInput): Promise<A2aState> => ({
       settings: input.settings,
-      status: status({ mode: input.settings.mode })
+      status: status({ mode: input.settings.mode }),
+      tokenConfigured: input.token !== undefined,
+      tokenPersisted: input.token !== undefined,
+      secureStorageAvailable: true
     })),
+    copyA2aToken: vi.fn(async (): Promise<void> => undefined),
     listTeams: vi.fn(async () => [] as Team[]),
     getAcpProfiles: vi.fn(async () => []),
     setAcpProfiles: vi.fn(async (input: { profiles: unknown[] }) => input.profiles),
@@ -160,6 +183,18 @@ function retryButton(): HTMLButtonElement {
   return screen.getByRole('button', { name: label('settings.updates.retry') }) as HTMLButtonElement
 }
 
+function copyTokenButton(): HTMLButtonElement {
+  return screen.getByRole('button', {
+    name: label('settings.a2a.copyToken')
+  }) as HTMLButtonElement
+}
+
+function clearTokenButton(): HTMLButtonElement {
+  return screen.getByRole('button', {
+    name: label('settings.a2a.clearToken')
+  }) as HTMLButtonElement
+}
+
 function removeButton(id: string): HTMLButtonElement {
   return screen.getByRole('button', {
     name: label('settings.a2a.remove', { id })
@@ -228,10 +263,9 @@ describe('A2aServerSettings loading', () => {
     expect(discardButton().disabled).toBe(true)
     expect(screen.getByText(label('settings.a2a.protocol'))).toBeTruthy()
     expect(screen.getByText(label('settings.a2a.tokenHint'))).toBeTruthy()
-    expect(
-      (screen.getByRole('button', { name: label('settings.a2a.copyToken') }) as HTMLButtonElement)
-        .disabled
-    ).toBe(true)
+    expect(screen.getByText(label('settings.a2a.tokenNotConfigured'))).toBeTruthy()
+    expect(copyTokenButton().disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: label('settings.a2a.clearToken') })).toBeNull()
   })
 
   it('shows a load failure alert with Retry focus handoff', async () => {
@@ -324,7 +358,7 @@ describe('A2aServerSettings flag gating', () => {
     act(() => useAppStore.setState({ harnessOrchestrator: false }))
     expect(screen.queryByRole('region', { name: label('settings.a2a.title') })).toBeNull()
     await act(async () => {
-      stale.resolve(state({ settings: { token: 'stale-token-123456' } }))
+      stale.resolve(configuredState())
     })
 
     const fresh = deferred<A2aState>()
@@ -336,12 +370,13 @@ describe('A2aServerSettings flag gating', () => {
       expect(within(nextRegion).getByRole('status').textContent).toBe(label('settings.a2a.loading'))
     )
     await act(async () => {
-      fresh.resolve(state({ settings: { token: 'fresh-token-123456' } }))
+      fresh.resolve(configuredState())
     })
     await screen.findByText(label('settings.a2a.empty'))
     expect(
       (within(nextRegion).getByLabelText(label('settings.a2a.token')) as HTMLInputElement).value
-    ).toBe('fresh-token-123456')
+    ).toBe('')
+    expect(within(nextRegion).getByText(label('settings.a2a.tokenConfigured'))).toBeTruthy()
     expect(api.setA2aSettings).not.toHaveBeenCalled()
   })
 
@@ -587,10 +622,11 @@ describe('A2aServerSettings exposures', () => {
 describe('A2aServerSettings save and refresh', () => {
   it('keeps edits local until save and restores the baseline on discard', async () => {
     await renderReady({
-      value: state({ settings: { enabled: false, token: 'baseline-token-123' } })
+      value: configuredState({ settings: { enabled: false } })
     })
     expect(saveButton().disabled).toBe(true)
     expect(discardButton().disabled).toBe(true)
+    expect(tokenInput().value).toBe('')
 
     fireEvent.click(screen.getByRole('switch', { name: label('settings.a2a.enabled') }))
     fireEvent.change(tokenInput(), { target: { value: 'changed' } })
@@ -599,7 +635,8 @@ describe('A2aServerSettings save and refresh', () => {
     expect(discardButton().disabled).toBe(false)
 
     fireEvent.click(discardButton())
-    expect(tokenInput().value).toBe('baseline-token-123')
+    expect(tokenInput().value).toBe('')
+    expect(screen.getByText(label('settings.a2a.tokenPreserveHint'))).toBeTruthy()
     expect(
       screen
         .getByRole('switch', { name: label('settings.a2a.enabled') })
@@ -610,9 +647,8 @@ describe('A2aServerSettings save and refresh', () => {
   })
 
   it('locks editing and duplicate saves while pending, then applies returned stopped status', async () => {
-    const initial = state({
+    const initial = configuredState({
       settings: {
-        token: 'token-1234567890',
         exposures: [{ id: 'one', kind: 'agent', targetId: 'a1' }]
       }
     })
@@ -627,7 +663,6 @@ describe('A2aServerSettings save and refresh', () => {
       settings: {
         enabled: true,
         mode: 'loopback',
-        token: 'token-1234567890',
         exposures: [{ id: 'one', kind: 'agent', targetId: 'a1' }]
       }
     })
@@ -651,11 +686,10 @@ describe('A2aServerSettings save and refresh', () => {
     fireEvent.click(saving)
     expect(api.setA2aSettings).toHaveBeenCalledTimes(1)
 
-    const returned = state({
+    const returned = configuredState({
       settings: {
         enabled: true,
         mode: 'loopback',
-        token: 'returned-token-1234',
         exposures: [{ id: 'one', kind: 'agent', targetId: 'a1' }]
       },
       status: { available: true, running: false, mode: 'loopback', exposures: [] }
@@ -665,14 +699,14 @@ describe('A2aServerSettings save and refresh', () => {
     })
     const announcement = await screen.findByText(label('settings.a2a.saved'))
     expect(announcement.getAttribute('aria-live')).toBe('polite')
-    expect(tokenInput().value).toBe('returned-token-1234')
+    expect(tokenInput().value).toBe('')
     expect(screen.getByText(label('settings.a2a.stopped'))).toBeTruthy()
     expect(screen.queryByText(label('settings.a2a.running'))).toBeNull()
     expect(saveButton().disabled).toBe(true)
   })
 
   it('retains the draft and shows a localized error when save rejects', async () => {
-    await renderReady({ value: state({ settings: { token: 'token-1234567890' } }) })
+    await renderReady({ value: configuredState() })
     fireEvent.change(tokenInput(), { target: { value: 'changed-token-123456' } })
     api.setA2aSettings.mockRejectedValueOnce(new Error('permission denied'))
     fireEvent.click(saveButton())
@@ -687,7 +721,7 @@ describe('A2aServerSettings save and refresh', () => {
   })
 
   it('never echoes a token-bearing save error or returned status error', async () => {
-    await renderReady({ value: state({ settings: { token: 'token-1234567890' } }) })
+    await renderReady({ value: configuredState() })
     const nextToken = 'changed-secret-token-123456'
     fireEvent.change(tokenInput(), { target: { value: nextToken } })
     api.setA2aSettings.mockRejectedValueOnce(new Error(`save failed for ${nextToken}`))
@@ -700,8 +734,8 @@ describe('A2aServerSettings save and refresh', () => {
     expect(document.body.textContent).not.toContain(nextToken)
 
     api.setA2aSettings.mockResolvedValueOnce(
-      state({
-        settings: { enabled: true, token: nextToken },
+      configuredState({
+        settings: { enabled: true },
         status: {
           available: true,
           running: false,
@@ -718,11 +752,11 @@ describe('A2aServerSettings save and refresh', () => {
   })
 
   it('shows a returned server error without claiming the server is running', async () => {
-    await renderReady({ value: state({ settings: { token: 'token-1234567890' } }) })
+    await renderReady({ value: configuredState() })
     fireEvent.click(screen.getByRole('switch', { name: label('settings.a2a.enabled') }))
     api.setA2aSettings.mockResolvedValueOnce(
-      state({
-        settings: { enabled: true, token: 'token-1234567890' },
+      configuredState({
+        settings: { enabled: true },
         status: {
           available: true,
           running: false,
@@ -744,17 +778,15 @@ describe('A2aServerSettings save and refresh', () => {
   it('refreshes status without overwriting a dirty draft and shows the else-where notice', async () => {
     await renderReady({
       bots: [bot('a1', 'Research')],
-      value: state({
+      value: configuredState({
         settings: {
-          token: 'baseline-token-123',
           exposures: [{ id: 'mine', kind: 'agent', targetId: 'a1' }]
         }
       })
     })
     fireEvent.change(tokenInput(), { target: { value: 'draft-token-123456' } })
-    const returned = state({
+    const returned = configuredState({
       settings: {
-        token: 'other-token-123456',
         exposures: [{ id: 'other', kind: 'agent', targetId: 'a1' }]
       },
       status: {
@@ -780,8 +812,8 @@ describe('A2aServerSettings save and refresh', () => {
 
     api.getA2aState.mockResolvedValueOnce(returned)
     fireEvent.click(discardButton())
-    await waitFor(() => expect(tokenInput().value).toBe('other-token-123456'))
-    expect(removeButton('other')).toBeTruthy()
+    await waitFor(() => expect(removeButton('other')).toBeTruthy())
+    expect(tokenInput().value).toBe('')
     expect(
       screen.queryByRole('button', { name: label('settings.a2a.remove', { id: 'mine' }) })
     ).toBeNull()
@@ -793,18 +825,16 @@ describe('A2aServerSettings save and refresh', () => {
   it('keeps the warning and draft when discarding cannot refresh server truth', async () => {
     await renderReady({
       bots: [bot('a1', 'Research')],
-      value: state({
+      value: configuredState({
         settings: {
-          token: 'baseline-token-123',
           exposures: [{ id: 'mine', kind: 'agent', targetId: 'a1' }]
         }
       })
     })
     const draftToken = 'draft-token-123456'
     fireEvent.change(tokenInput(), { target: { value: draftToken } })
-    const returned = state({
+    const returned = configuredState({
       settings: {
-        token: 'other-token-123456',
         exposures: [{ id: 'other', kind: 'agent', targetId: 'a1' }]
       }
     })
@@ -825,13 +855,12 @@ describe('A2aServerSettings save and refresh', () => {
   it('replaces baseline and draft on a clean refresh and reports refresh failures', async () => {
     await renderReady({
       bots: [bot('a1', 'Research')],
-      value: state({ settings: { token: 'old-token-123456' } })
+      value: configuredState()
     })
-    const returned = state({
+    const returned = configuredState({
       settings: {
         enabled: true,
         mode: 'lan',
-        token: 'new-token-123456',
         exposures: [{ id: 'new', kind: 'agent', targetId: 'a1' }]
       },
       status: {
@@ -846,14 +875,14 @@ describe('A2aServerSettings save and refresh', () => {
     api.getA2aState.mockResolvedValueOnce(returned)
     fireEvent.click(refreshButton())
 
-    await waitFor(() => expect(tokenInput().value).toBe('new-token-123456'))
+    await waitFor(() => expect(removeButton('new')).toBeTruthy())
+    expect(tokenInput().value).toBe('')
     expect(
       screen
         .getByRole('switch', { name: label('settings.a2a.enabled') })
         .getAttribute('aria-checked')
     ).toBe('true')
     expect(screen.getByText(label('settings.a2a.running'))).toBeTruthy()
-    expect(removeButton('new')).toBeTruthy()
     expect(screen.queryByText(label('settings.a2a.changedElsewhere'))).toBeNull()
     expect(saveButton().disabled).toBe(true)
 
@@ -870,10 +899,9 @@ describe('A2aServerSettings save and refresh', () => {
   })
 
   it('sanitizes a token-bearing status error returned by refresh', async () => {
-    await renderReady({ value: state({ settings: { token: 'refresh-token-123456' } }) })
+    await renderReady({ value: configuredState() })
     api.getA2aState.mockResolvedValueOnce(
-      state({
-        settings: { token: 'refresh-token-123456' },
+      configuredState({
         status: {
           available: true,
           running: false,
@@ -892,9 +920,8 @@ describe('A2aServerSettings save and refresh', () => {
   it('refreshes team targets on Refresh status and blocks saving a removed target', async () => {
     await renderReady({
       teams: [team('t1', 'Delivery Team')],
-      value: state({
+      value: configuredState({
         settings: {
-          token: 'baseline-token-123',
           exposures: [{ id: 'delivery', kind: 'team', targetId: 't1' }]
         },
         status: {
@@ -917,9 +944,8 @@ describe('A2aServerSettings save and refresh', () => {
     expect(rowTarget(row).textContent).toContain('Delivery Team')
     fireEvent.change(tokenInput(), { target: { value: 'draft-token-123456' } })
 
-    const returned = state({
+    const returned = configuredState({
       settings: {
-        token: 'baseline-token-123',
         exposures: [{ id: 'delivery', kind: 'team', targetId: 't1' }]
       },
       status: {
@@ -964,9 +990,8 @@ describe('A2aServerSettings save and refresh', () => {
   it('keeps the draft and shows targetsError when refreshing team targets fails', async () => {
     await renderReady({
       teams: [team('t1', 'Delivery Team')],
-      value: state({
+      value: configuredState({
         settings: {
-          token: 'baseline-token-123',
           exposures: [{ id: 'delivery', kind: 'team', targetId: 't1' }]
         }
       })
@@ -975,9 +1000,8 @@ describe('A2aServerSettings save and refresh', () => {
     fireEvent.change(tokenInput(), { target: { value: 'draft-token-123456' } })
 
     api.getA2aState.mockResolvedValueOnce(
-      state({
+      configuredState({
         settings: {
-          token: 'baseline-token-123',
           exposures: [{ id: 'delivery', kind: 'team', targetId: 't1' }]
         }
       })
@@ -998,9 +1022,8 @@ describe('A2aServerSettings save and refresh', () => {
   it('blocks saving cached team targets while target refresh is stale, then unblocks on success', async () => {
     await renderReady({
       teams: [team('t1', 'Delivery Team')],
-      value: state({
+      value: configuredState({
         settings: {
-          token: 'baseline-token-123',
           exposures: [{ id: 'delivery', kind: 'team', targetId: 't1' }]
         },
         status: {
@@ -1022,9 +1045,8 @@ describe('A2aServerSettings save and refresh', () => {
     const row = exposureRows()[0] as HTMLElement
     fireEvent.change(tokenInput(), { target: { value: 'draft-token-123456' } })
 
-    const unavailable = state({
+    const unavailable = configuredState({
       settings: {
-        token: 'baseline-token-123',
         exposures: [{ id: 'delivery', kind: 'team', targetId: 't1' }]
       },
       status: {
@@ -1076,17 +1098,17 @@ describe('A2aServerSettings save and refresh', () => {
       settings: {
         enabled: false,
         mode: 'loopback',
-        token: 'draft-token-123456',
         exposures: [{ id: 'delivery', kind: 'team', targetId: 't1' }]
-      }
+      },
+      token: 'draft-token-123456'
     })
   })
 
   it('does not block a draft without team exposures when target refresh fails', async () => {
-    await renderReady({ value: state({ settings: { token: 'baseline-token-123' } }) })
+    await renderReady({ value: configuredState() })
     fireEvent.change(tokenInput(), { target: { value: 'draft-token-123456' } })
 
-    api.getA2aState.mockResolvedValueOnce(state({ settings: { token: 'baseline-token-123' } }))
+    api.getA2aState.mockResolvedValueOnce(configuredState())
     api.listTeams.mockRejectedValueOnce(new Error('teams offline'))
     fireEvent.click(refreshButton())
     await screen.findByText(label('settings.a2a.targetsError'))
@@ -1097,22 +1119,24 @@ describe('A2aServerSettings save and refresh', () => {
       settings: {
         enabled: false,
         mode: 'loopback',
-        token: 'draft-token-123456',
         exposures: []
-      }
+      },
+      token: 'draft-token-123456'
     })
   })
 })
 
 describe('A2aServerSettings token and status', () => {
-  it('masks the token, toggles Show/Hide with stable focus, generates and copies with announcements', async () => {
+  it('masks the write-only token, toggles Show/Hide with stable focus, and copies via main', async () => {
     const writeText = vi.fn(async () => undefined)
     installClipboard(writeText)
-    await renderReady({
-      value: state({ settings: { token: 'existing-token-1234' } })
-    })
+    await renderReady({ value: configuredState() })
 
     expect(tokenInput().type).toBe('password')
+    expect(tokenInput().value).toBe('')
+    expect(screen.getByText(label('settings.a2a.tokenConfigured'))).toBeTruthy()
+    expect(screen.getByText(label('settings.a2a.tokenPreserveHint'))).toBeTruthy()
+
     const toggle = screen.getByRole('button', { name: label('settings.a2a.showToken') })
     toggle.focus()
     fireEvent.click(toggle)
@@ -1124,22 +1148,135 @@ describe('A2aServerSettings token and status', () => {
     expect(tokenInput().type).toBe('password')
     expect(screen.getByRole('button', { name: label('settings.a2a.showToken') })).toBe(toggle)
 
-    fireEvent.click(screen.getByRole('button', { name: label('settings.a2a.generateToken') }))
-    const generated = tokenInput().value
-    expect(generated).toMatch(/^[A-Za-z0-9_-]{16,256}$/)
-    expect(generated).not.toBe('existing-token-1234')
-
-    fireEvent.click(screen.getByRole('button', { name: label('settings.a2a.copyToken') }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(generated))
+    expect(copyTokenButton().disabled).toBe(false)
+    fireEvent.click(copyTokenButton())
+    await waitFor(() => expect(api.copyA2aToken).toHaveBeenCalledTimes(1))
+    expect(writeText).not.toHaveBeenCalled()
     const copied = await screen.findByText(label('settings.a2a.copied'))
     expect(copied.getAttribute('aria-live')).toBe('polite')
-    expect(copied.textContent).not.toContain(generated)
 
-    writeText.mockRejectedValueOnce(new Error('denied'))
-    fireEvent.click(screen.getByRole('button', { name: label('settings.a2a.copyToken') }))
+    api.copyA2aToken.mockRejectedValueOnce(new Error('denied secret-token-123'))
+    fireEvent.click(copyTokenButton())
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toBe(label('settings.a2a.copyError'))
-    expect(alert.textContent).not.toContain(generated)
+    expect(alert.textContent).not.toContain('secret-token-123')
+  })
+
+  it('leaves the stored token untouched when the field stays blank', async () => {
+    await renderReady({ value: configuredState() })
+    fireEvent.click(screen.getByRole('switch', { name: label('settings.a2a.enabled') }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.setA2aSettings).toHaveBeenCalledTimes(1))
+    expect(api.setA2aSettings).toHaveBeenCalledWith({
+      settings: { enabled: true, mode: 'loopback', exposures: [] }
+    })
+    const input = api.setA2aSettings.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(Object.hasOwn(input, 'token')).toBe(false)
+    expect(Object.hasOwn(input, 'clearToken')).toBe(false)
+    expect(Object.hasOwn(input.settings as Record<string, unknown>, 'token')).toBe(false)
+  })
+
+  it('replaces the stored token on save and sends token outside settings', async () => {
+    await renderReady({ value: configuredState() })
+    fireEvent.change(tokenInput(), { target: { value: '  replacement-token-123456  ' } })
+    expect(copyTokenButton().disabled).toBe(true)
+    expect(screen.getByText(label('settings.a2a.tokenReplaceHint'))).toBeTruthy()
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.setA2aSettings).toHaveBeenCalledTimes(1))
+    expect(api.setA2aSettings).toHaveBeenCalledWith({
+      settings: { enabled: false, mode: 'loopback', exposures: [] },
+      token: 'replacement-token-123456'
+    })
+    const input = api.setA2aSettings.mock.calls[0]?.[0] as {
+      settings: Record<string, unknown>
+    }
+    expect(Object.hasOwn(input.settings, 'token')).toBe(false)
+  })
+
+  it('clears the stored token with an explicit control and resets the flag on discard', async () => {
+    await renderReady({ value: configuredState() })
+    fireEvent.click(clearTokenButton())
+    expect(screen.getByText(label('settings.a2a.tokenClearHint'))).toBeTruthy()
+    expect(clearTokenButton().disabled).toBe(true)
+    expect(saveButton().disabled).toBe(false)
+    expect(discardButton().disabled).toBe(false)
+
+    fireEvent.click(discardButton())
+    expect(screen.getByText(label('settings.a2a.tokenPreserveHint'))).toBeTruthy()
+    expect(screen.queryByText(label('settings.a2a.tokenClearHint'))).toBeNull()
+    expect(saveButton().disabled).toBe(true)
+
+    fireEvent.click(clearTokenButton())
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.setA2aSettings).toHaveBeenCalledTimes(1))
+    expect(api.setA2aSettings).toHaveBeenCalledWith({
+      settings: { enabled: false, mode: 'loopback', exposures: [] },
+      clearToken: true
+    })
+    const input = api.setA2aSettings.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(Object.hasOwn(input, 'token')).toBe(false)
+  })
+
+  it('resets pending clear when a replacement token is typed or generated', async () => {
+    await renderReady({ value: configuredState() })
+    fireEvent.click(clearTokenButton())
+    expect(screen.getByText(label('settings.a2a.tokenClearHint'))).toBeTruthy()
+    fireEvent.change(tokenInput(), { target: { value: 'typed-replacement-123456' } })
+    expect(screen.queryByText(label('settings.a2a.tokenClearHint'))).toBeNull()
+    expect(screen.getByText(label('settings.a2a.tokenReplaceHint'))).toBeTruthy()
+
+    fireEvent.click(clearTokenButton())
+    expect(screen.getByText(label('settings.a2a.tokenClearHint'))).toBeTruthy()
+    expect(tokenInput().value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: label('settings.a2a.generateToken') }))
+    expect(screen.queryByText(label('settings.a2a.tokenClearHint'))).toBeNull()
+    expect(screen.getByText(label('settings.a2a.tokenReplaceHint'))).toBeTruthy()
+    const generated = tokenInput().value
+    expect(generated).toMatch(/^[A-Za-z0-9_-]{16,256}$/)
+    expect(copyTokenButton().disabled).toBe(true)
+
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.setA2aSettings).toHaveBeenCalledTimes(1))
+    expect(api.setA2aSettings).toHaveBeenCalledWith({
+      settings: { enabled: false, mode: 'loopback', exposures: [] },
+      token: generated
+    })
+  })
+
+  it('shows keychain and session-only notices when secure storage is unavailable', async () => {
+    await renderReady({ value: state({ secureStorageAvailable: false }) })
+    expect(screen.getByText(label('settings.a2a.tokenMemoryFallback'))).toBeTruthy()
+    expect(screen.getByText(label('settings.a2a.tokenNotConfigured'))).toBeTruthy()
+    expect(screen.queryByText(label('settings.a2a.tokenSessionOnly'))).toBeNull()
+    expect(screen.queryByRole('button', { name: label('settings.a2a.clearToken') })).toBeNull()
+
+    cleanup()
+    await renderReady({
+      value: state({
+        tokenConfigured: true,
+        tokenPersisted: false,
+        secureStorageAvailable: false
+      })
+    })
+    expect(screen.getByText(label('settings.a2a.tokenConfigured'))).toBeTruthy()
+    expect(screen.getByText(label('settings.a2a.tokenMemoryFallback'))).toBeTruthy()
+    expect(screen.getByText(label('settings.a2a.tokenSessionOnly'))).toBeTruthy()
+    expect(tokenInput().value).toBe('')
+  })
+
+  it('updates token metadata on a dirty refresh without discarding the draft', async () => {
+    await renderReady({ value: configuredState() })
+    fireEvent.change(tokenInput(), { target: { value: 'draft-token-123456' } })
+    api.getA2aState.mockResolvedValueOnce(
+      state({ tokenConfigured: false, tokenPersisted: false, secureStorageAvailable: false })
+    )
+    fireEvent.click(refreshButton())
+
+    await screen.findByText(label('settings.a2a.changedElsewhere'))
+    expect(tokenInput().value).toBe('draft-token-123456')
+    expect(screen.getByText(label('settings.a2a.tokenNotConfigured'))).toBeTruthy()
+    expect(screen.getByText(label('settings.a2a.tokenMemoryFallback'))).toBeTruthy()
+    expect(screen.getByText(label('settings.a2a.stopped'))).toBeTruthy()
   })
 
   it('shows per-exposure URLs and availability from status without fabricating URLs', async () => {
@@ -1229,6 +1366,7 @@ describe('A2aServerSettings token and status', () => {
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:5000/exposures/research')
     )
+    expect(api.copyA2aToken).not.toHaveBeenCalled()
   })
 })
 
@@ -1236,10 +1374,9 @@ describe('A2aServerSettings validation accessibility', () => {
   it('marks invalid fields, links errors with describedby and alerts, and focuses the first invalid field', async () => {
     await renderReady({
       bots: [bot('a1', 'Research')],
-      value: state({
+      value: configuredState({
         settings: {
           mode: 'lan',
-          token: 'short',
           exposures: [{ id: 'Bad ID', kind: 'agent', targetId: 'a1' }]
         }
       })
@@ -1272,7 +1409,7 @@ describe('A2aServerSettings validation accessibility', () => {
   })
 
   it('shows the max-length token error for 257 characters and accepts 256', async () => {
-    await renderReady({ value: state({ settings: { token: '' } }) })
+    await renderReady({ value: state() })
     fireEvent.change(tokenInput(), { target: { value: 't'.repeat(257) } })
     fireEvent.click(saveButton())
 
@@ -1290,7 +1427,42 @@ describe('A2aServerSettings validation accessibility', () => {
     fireEvent.click(saveButton())
     await waitFor(() => expect(api.setA2aSettings).toHaveBeenCalledTimes(1))
     expect(api.setA2aSettings).toHaveBeenCalledWith({
-      settings: { enabled: false, mode: 'loopback', token: 't'.repeat(256), exposures: [] }
+      settings: { enabled: false, mode: 'loopback', exposures: [] },
+      token: 't'.repeat(256)
     })
+  })
+
+  it('allows LAN to preserve a stored token and rejects clearing it', async () => {
+    await renderReady({
+      value: configuredState({
+        settings: { mode: 'lan' },
+        status: { available: true, running: false, mode: 'lan' }
+      })
+    })
+    expect(tokenInput().value).toBe('')
+    expect(screen.getByText(label('settings.a2a.tokenPreserveHint'))).toBeTruthy()
+
+    const returned = configuredState({
+      settings: { enabled: true, mode: 'lan' },
+      status: { available: true, running: false, mode: 'lan' }
+    })
+    api.setA2aSettings.mockResolvedValueOnce(returned)
+    fireEvent.click(screen.getByRole('switch', { name: label('settings.a2a.enabled') }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.setA2aSettings).toHaveBeenCalledTimes(1))
+    expect(api.setA2aSettings).toHaveBeenCalledWith({
+      settings: { enabled: true, mode: 'lan', exposures: [] }
+    })
+
+    fireEvent.click(clearTokenButton())
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(document.activeElement).toBe(tokenInput()))
+    expect(tokenInput().getAttribute('aria-invalid')).toBe('true')
+    const describedIds = (tokenInput().getAttribute('aria-describedby') ?? '').split(/\s+/)
+    const tokenError = describedIds
+      .map((id) => document.getElementById(id))
+      .find((element) => element?.textContent === label('settings.a2a.tokenInvalid'))
+    expect(tokenError).toBeTruthy()
+    expect(api.setA2aSettings).toHaveBeenCalledTimes(1)
   })
 })

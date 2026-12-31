@@ -267,17 +267,30 @@ function installBrowserHumanAlerts(services: Services): void {
   })
 }
 
-app.whenReady().then(() => {
+async function settleStartupSecrets(): Promise<void> {
+  try {
+    await services.ready
+  } catch (error) {
+    console.error('[storage] startup secret migration failed', error)
+  }
+}
+
+function installRuntimeAlerts(): void {
+  services.a2ui.setNotifier(broadcast)
+  installUpdateAlerts(services)
+  installHarnessAlerts(services)
+  installBrowserHumanAlerts(services)
+}
+
+app.whenReady().then(async () => {
+  await settleStartupSecrets()
   electronApp.setAppUserModelId(channelAppId(channel))
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  services.a2ui.setNotifier(broadcast)
-  installUpdateAlerts(services)
-  installHarnessAlerts(services)
-  installBrowserHumanAlerts(services)
+  installRuntimeAlerts()
   services.supervisor.onEvent((event) => services.a2ui.observe(event))
   services.supervisor.onEvent(broadcast)
   services.supervisor.onEvent((event) => services.scheduler.ticker.observe(event))

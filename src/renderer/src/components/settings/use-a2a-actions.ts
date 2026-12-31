@@ -1,5 +1,6 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { label } from '../../../../shared/labels'
+import type { SetA2aServerInput } from '../../../../shared/a2a-server'
 import {
   applyIdEdit,
   applyKindChange,
@@ -213,7 +214,13 @@ export function useA2aSave({
     if (savingRef.current || !loaded || loaded.status.available === false) return
     setSaveError(null)
     setAnnouncement('')
-    const errors = validateA2aDraft(loaded.draft, agents, teams, targetsStale)
+    const errors = validateA2aDraft(
+      loaded.draft,
+      agents,
+      teams,
+      targetsStale,
+      loaded.tokenConfigured
+    )
     const first = firstInvalidField(errors, loaded.draft)
     if (first !== null) {
       setErrors(errors)
@@ -224,7 +231,12 @@ export function useA2aSave({
     savingRef.current = true
     setSaving(true)
     try {
-      const returned = await window.api.setA2aSettings({ settings: draftToSettings(loaded.draft) })
+      const token = loaded.draft.token.trim()
+      const input: SetA2aServerInput = {
+        settings: draftToSettings(loaded.draft),
+        ...(loaded.draft.clearToken ? { clearToken: true } : token ? { token } : {})
+      }
+      const returned = await window.api.setA2aSettings(input)
       if (!alive.current) return
       setLoaded(loadedFromState(returned, loaded.nextKey))
       setAnnouncement(label('settings.a2a.saved'))
@@ -327,7 +339,14 @@ export function useA2aRefresh({
         setLoaded((current) => {
           if (!current) return current
           if (isA2aDraftDirty(current.draft, current.baseline)) {
-            return { ...current, status: stateResult.value.status, notice: true }
+            return {
+              ...current,
+              status: stateResult.value.status,
+              tokenConfigured: stateResult.value.tokenConfigured,
+              tokenPersisted: stateResult.value.tokenPersisted,
+              secureStorageAvailable: stateResult.value.secureStorageAvailable,
+              notice: true
+            }
           }
           return loadedFromState(stateResult.value, current.nextKey)
         })
@@ -345,11 +364,15 @@ export function useA2aRefresh({
   return { refreshing, refreshError, setRefreshError, refresh }
 }
 
-/** When to use: copying A2A tokens or URLs with a polite outcome or copy-failure alert. */
+/** When to use: copying A2A URLs and the stored token with a polite outcome or copy-failure alert. */
 export function useA2aCopy(
   setAnnouncement: Dispatch<SetStateAction<string>>,
   alive: RefObject<boolean>
-): { copyError: CopySource | null; copyText: (text: string, source: CopySource) => void } {
+): {
+  copyError: CopySource | null
+  copyText: (text: string, source: CopySource) => void
+  copyStoredToken: () => void
+} {
   const [copyError, setCopyError] = useState<CopySource | null>(null)
 
   const copyText = (text: string, source: CopySource): void => {
@@ -368,5 +391,20 @@ export function useA2aCopy(
     }
   }
 
-  return { copyError, copyText }
+  const copyStoredToken = (): void => {
+    setCopyError(null)
+    setAnnouncement('')
+    const fail = (): void => {
+      if (alive.current) setCopyError('token')
+    }
+    try {
+      window.api.copyA2aToken().then(() => {
+        if (alive.current) setAnnouncement(label('settings.a2a.copied'))
+      }, fail)
+    } catch {
+      fail()
+    }
+  }
+
+  return { copyError, copyText, copyStoredToken }
 }

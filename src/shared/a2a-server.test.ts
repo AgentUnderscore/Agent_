@@ -15,18 +15,15 @@ describe('A2A server settings schema', () => {
     expect(a2aServerSettingsSchema.parse({})).toEqual(defaultA2aServerSettings())
   })
 
-  it('trims tokens and drops an empty loopback token', () => {
-    expect(
-      a2aServerSettingsSchema.parse({
-        enabled: true,
-        mode: 'loopback',
-        token: '  loop-secret  ',
-        exposures: []
-      })
-    ).toMatchObject({ token: 'loop-secret' })
-    const empty = a2aServerSettingsSchema.parse({ token: '   ' })
-    expect(empty.token).toBeUndefined()
-    expect('token' in empty).toBe(false)
+  it('never includes a token in stored/effective settings', () => {
+    const parsed = a2aServerSettingsSchema.parse({
+      enabled: true,
+      mode: 'loopback',
+      token: '  loop-secret  ',
+      exposures: []
+    })
+    expect(parsed).toEqual({ enabled: true, mode: 'loopback', exposures: [] })
+    expect('token' in parsed).toBe(false)
   })
 
   it('accepts a lowercase slug exposure and trims target ids', () => {
@@ -67,37 +64,45 @@ describe('A2A server settings schema', () => {
     ).toBe(false)
   })
 
-  it('requires a token of at least 16 characters only for LAN mode', () => {
-    expect(
-      a2aServerSettingsSchema.safeParse({ mode: 'lan', token: undefined }).success
-    ).toBe(false)
-    expect(
-      a2aServerSettingsSchema.safeParse({ mode: 'lan', token: 'short-token' }).success
-    ).toBe(false)
-    expect(
-      a2aServerSettingsSchema.safeParse({ mode: 'lan', token: 'x'.repeat(15) }).success
-    ).toBe(false)
-    expect(
-      a2aServerSettingsSchema.safeParse({ mode: 'lan', token: 'x'.repeat(16) }).success
-    ).toBe(true)
-    expect(a2aServerSettingsSchema.safeParse({ mode: 'loopback' }).success).toBe(true)
-    expect(
-      a2aServerSettingsSchema.safeParse({ mode: 'loopback', token: 'short' }).success
-    ).toBe(true)
-    expect(
-      a2aServerSettingsSchema.safeParse({ mode: 'loopback', token: 'x'.repeat(257) }).success
-    ).toBe(false)
+  it('allows stored LAN settings without a token so migrated settings stay LAN-enabled', () => {
+    const parsed = a2aServerSettingsSchema.parse({ mode: 'lan', token: 'short-token' })
+    expect(parsed).toEqual({ enabled: false, mode: 'lan', exposures: [] })
+    expect(a2aServerSettingsSchema.safeParse({ mode: 'loopback', token: 'x'.repeat(300) }).success).toBe(
+      true
+    )
   })
 
-  it('validates the IPC settings input envelope', () => {
+  it('validates the IPC settings envelope with separate token and clearToken fields', () => {
     const parsed = setA2aServerSchema.parse({
-      settings: { enabled: true, mode: 'loopback', exposures: [] }
+      settings: { enabled: true, mode: 'lan', exposures: [] },
+      token: '  replacement-token  '
     })
-    expect(parsed.settings).toEqual({ enabled: true, mode: 'loopback', exposures: [] })
+    expect(parsed).toEqual({
+      settings: { enabled: true, mode: 'lan', exposures: [] },
+      token: 'replacement-token'
+    })
+    expect(
+      setA2aServerSchema.parse({
+        settings: { enabled: true, mode: 'loopback', exposures: [] },
+        token: '   ',
+        clearToken: true
+      })
+    ).toEqual({
+      settings: { enabled: true, mode: 'loopback', exposures: [] },
+      clearToken: true
+    })
     expect(setA2aServerSchema.safeParse({}).success).toBe(false)
     expect(
       setA2aServerSchema.safeParse({
-        settings: { mode: 'lan', token: 'too-short', exposures: [] }
+        settings: { mode: 'loopback', exposures: [] },
+        token: 'x'.repeat(257)
+      }).success
+    ).toBe(false)
+    expect(
+      setA2aServerSchema.safeParse({
+        settings: { mode: 'loopback', exposures: [] },
+        token: 'new-token',
+        clearToken: true
       }).success
     ).toBe(false)
   })

@@ -46,7 +46,7 @@ import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
 import type { UpdateSettingsPatch, UpdateState } from './update'
 import type { HarnessId, HarnessSnapshot } from './harness'
 import type { AcpProfile, SetAcpProfilesInput } from './harness/acp'
-import type { A2aServerSettings, A2aState } from './a2a-server'
+import type { A2aState, SetA2aServerInput } from './a2a-server'
 import type { Task } from './harness/domain'
 import type { Receipt, RuntimeResponse } from './harness/runtime'
 import type {
@@ -172,7 +172,9 @@ export interface DesktopApi {
   /** Read the A2A v1.0 server settings and live exposure status. */
   getA2aState(): Promise<A2aState>
   /** Persist A2A server settings and apply them live; refuses when the orchestrator is off. */
-  setA2aSettings(input: { settings: A2aServerSettings }): Promise<A2aState>
+  setA2aSettings(input: SetA2aServerInput): Promise<A2aState>
+  /** Copy the stored A2A bearer token to the OS clipboard without returning it. */
+  copyA2aToken(): Promise<void>
   /** Experimental peer rooms; all refuse when the orchestrator flag is off. */
   listRooms(): Promise<Room[]>
   /** Registered runtime adapters with capabilities and optional models for room creation. */

@@ -229,7 +229,8 @@ export async function cancelTaskCascade(
     const hasRuntime = Boolean(
       participant && participant.kind === 'runtime' && participant.adapterId
     )
-    const pendingTurn = wasFront && hasRuntime && env.deps.runtime.hasPendingTurn(room.id, task.to)
+    const pendingTurn =
+      wasFront && hasRuntime && env.deps.runtime.participantState(room.id, task.to).pendingTurn
     if (pendingTurn) deferredFronts.push(task.to)
     else removeTask(env.state, room.id, task.to, task.id)
     appendTaskEvent(env, room.id, task)

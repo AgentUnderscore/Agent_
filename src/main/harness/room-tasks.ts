@@ -179,6 +179,21 @@ export class RoomTaskService {
     return { messages, taskIds, ...(failures.length > 0 ? { failures } : {}) }
   }
 
+  /**
+   * When to use: a participant runtime reopened after restart needs its
+   * persisted non-terminal room tasks back in the in-memory active queue so
+   * the resumed turn completes the right room task.
+   */
+  restoreActive(roomId: string, handle: string): void {
+    const key = keyOf(roomId, handle)
+    if ((this.env.state.active.get(key)?.length ?? 0) > 0) return
+    const tasks = this.env.deps.graph
+      .listTasks(roomId)
+      .filter((task) => task.to === handle && !TERMINAL_TASK_STATES.has(task.status.state))
+      .sort((left, right) => left.createdAt - right.createdAt)
+    if (tasks.length > 0) this.env.state.active.set(key, tasks.map((task) => task.id))
+  }
+
   /** Persist one runtime event and advance participant/task state on turn boundaries. */
   handleEvent(context: RuntimeEventContext, event: RuntimeEvent): Promise<void> {
     return handleRoomRuntimeEvent(this.env, context, event)

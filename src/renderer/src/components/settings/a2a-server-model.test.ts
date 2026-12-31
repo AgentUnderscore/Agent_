@@ -39,6 +39,7 @@ function draft(patch: Partial<A2aSettingsDraft> = {}): A2aSettingsDraft {
     enabled: false,
     mode: 'loopback',
     token: '',
+    clearToken: false,
     exposures: [{ key: 'r1', id: 'research', kind: 'agent', targetId: 'a1', idEdited: true }],
     ...patch
   }
@@ -49,45 +50,45 @@ function row(patch: Partial<A2aExposureDraft> = {}): A2aExposureDraft {
 }
 
 describe('A2A draft conversion', () => {
-  it('converts saved settings to a draft and back, omitting an empty token', () => {
+  it('converts saved settings to a draft and back with an empty write-only token', () => {
     const saved = settings({
       enabled: true,
       mode: 'lan',
-      token: 'token-1234567890',
       exposures: [{ id: 'research', kind: 'agent', targetId: 'a1' }]
     })
     const converted = draftFromSettings(saved, 5)
-    expect(converted.token).toBe('token-1234567890')
+    expect(converted.token).toBe('')
+    expect(converted.clearToken).toBe(false)
     expect(converted.exposures).toEqual([
       { key: 'r5', id: 'research', kind: 'agent', targetId: 'a1', idEdited: true }
     ])
     expect(draftToSettings(converted)).toEqual(saved)
 
-    const noToken = draftToSettings(draft({ token: '   ' }))
+    const noToken = draftToSettings(draft({ token: 'replacement-token-123', clearToken: true }))
     expect(Object.hasOwn(noToken, 'token')).toBe(false)
+    expect(Object.hasOwn(noToken, 'clearToken')).toBe(false)
   })
 
-  it('trims submitted values', () => {
+  it('trims submitted exposure values and never persists the draft token', () => {
     const submitted = draftToSettings(
       draft({
         token: '  token-1234567890  ',
         exposures: [{ key: 'r1', id: ' research ', kind: 'team', targetId: ' t1 ', idEdited: true }]
       })
     )
-    expect(submitted.token).toBe('token-1234567890')
+    expect(Object.hasOwn(submitted, 'token')).toBe(false)
     expect(submitted.exposures[0]).toEqual({ id: 'research', kind: 'team', targetId: 't1' })
   })
 
-  it('detects dirty drafts from meaningful fields only', () => {
+  it('detects dirty drafts from settings or token edits only', () => {
     const baseline = settings({
-      token: 'token-1234567890',
       exposures: [{ id: 'research', kind: 'agent', targetId: 'a1' }]
     })
-    expect(isA2aDraftDirty(draft({ token: 'token-1234567890' }), baseline)).toBe(false)
+    expect(isA2aDraftDirty(draft(), baseline)).toBe(false)
     expect(
       isA2aDraftDirty(
         draft({
-          token: '  token-1234567890  ',
+          token: '   ',
           exposures: [
             { key: 'other', id: ' research ', kind: 'agent', targetId: ' a1 ', idEdited: false }
           ]
@@ -95,11 +96,10 @@ describe('A2A draft conversion', () => {
         baseline
       )
     ).toBe(false)
-    expect(isA2aDraftDirty(draft({ enabled: true, token: 'token-1234567890' }), baseline)).toBe(
-      true
-    )
-    expect(isA2aDraftDirty(draft({ mode: 'lan', token: 'token-1234567890' }), baseline)).toBe(true)
-    expect(isA2aDraftDirty(draft({ token: 'token-other' }), baseline)).toBe(true)
+    expect(isA2aDraftDirty(draft({ enabled: true }), baseline)).toBe(true)
+    expect(isA2aDraftDirty(draft({ mode: 'lan' }), baseline)).toBe(true)
+    expect(isA2aDraftDirty(draft({ token: 'replacement-token-123' }), baseline)).toBe(true)
+    expect(isA2aDraftDirty(draft({ clearToken: true }), baseline)).toBe(true)
   })
 })
 
@@ -198,10 +198,13 @@ describe('A2A helpers', () => {
 
   it('allowlists only safe backend error details', () => {
     const disabled = 'The experimental harness orchestrator is disabled'
+    const lanToken = 'LAN mode requires a bearer token of at least 16 characters'
     expect(safeA2aErrorDetail(new Error(disabled))).toBe(disabled)
+    expect(safeA2aErrorDetail(new Error(lanToken))).toBe(lanToken)
     expect(safeA2aErrorDetail(new Error('failed for token secret-123456'))).toBe('')
     expect(safeA2aErrorDetail('unexpected failure')).toBe('')
     expect(safeA2aStatusDetail(disabled)).toBe(disabled)
+    expect(safeA2aStatusDetail(lanToken)).toBe(lanToken)
     expect(safeA2aStatusDetail('failed for token secret-123456')).toBeNull()
     expect(safeA2aStatusDetail(undefined)).toBeNull()
   })
@@ -254,6 +257,30 @@ describe('A2A validation', () => {
     expect(
       validateA2aDraft(draft({ mode: 'lan', token: ' '.repeat(300) }), AGENTS, TEAMS).token
     ).toBe(label('settings.a2a.tokenInvalid'))
+  })
+
+  it('lets LAN preserve a stored token but rejects a missing, cleared or short one', () => {
+    const blankLan = draft({ mode: 'lan', token: '' })
+    expect(validateA2aDraft(blankLan, AGENTS, TEAMS, false, false).token).toBe(
+      label('settings.a2a.tokenInvalid')
+    )
+    expect(validateA2aDraft(blankLan, AGENTS, TEAMS, false, true).token).toBeUndefined()
+
+    const clearedLan = draft({ mode: 'lan', token: '', clearToken: true })
+    expect(validateA2aDraft(clearedLan, AGENTS, TEAMS, false, true).token).toBe(
+      label('settings.a2a.tokenInvalid')
+    )
+
+    const shortReplacement = draft({ mode: 'lan', token: 'fifteen-chars!!' })
+    expect(validateA2aDraft(shortReplacement, AGENTS, TEAMS, false, true).token).toBe(
+      label('settings.a2a.tokenInvalid')
+    )
+
+    const replacement = draft({ mode: 'lan', token: 'sixteen-chars!!!' })
+    expect(validateA2aDraft(replacement, AGENTS, TEAMS, false, false).token).toBeUndefined()
+
+    const clearedLoopback = draft({ mode: 'loopback', token: '', clearToken: true })
+    expect(validateA2aDraft(clearedLoopback, AGENTS, TEAMS, false, true).token).toBeUndefined()
   })
 
   it('rejects missing or mismatched targets, invalid slugs and duplicate IDs', () => {

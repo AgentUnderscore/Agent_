@@ -1,4 +1,6 @@
+import type { TaskStore } from '@a2a-js/sdk/server'
 import type { A2aExposure } from '../../shared/a2a-server'
+import type { ExecutorAbortOptions } from './executor-types'
 import {
   exposureFingerprint,
   resolveExposure,
@@ -14,7 +16,17 @@ export interface ExposureRuntimeManagerOptions {
   baseUrl: string
   directories: ExposureDirectories
   orchestrator: A2aOrchestrator
+  /** Build a fresh exposure-scoped task store for each rebuilt runtime. */
+  taskStoreFor: (exposureId: string) => TaskStore
   isActive: () => boolean
+}
+
+/** How shutdown treats suspended input-required tasks per runtime. */
+export interface RuntimeShutdownOptions {
+  /** Preserve suspended tasks when no fail callback gives a reason. */
+  preserveInputRequired?: boolean
+  /** Return a failure reason to fail a runtime's input-required tasks, or null to preserve. */
+  failInputRequired?: (runtime: ExposureRuntime) => string | null
 }
 
 /** Live exposure runtime cache that validates and rebuilds runtimes by fingerprint. */
@@ -22,14 +34,30 @@ export interface ExposureRuntimeManager {
   resolve(id: string): Promise<ExposureRuntime | null>
   sync(id: string, resolved: ResolvedExposure): Promise<ExposureRuntime | null>
   invalidate(id: string): Promise<void>
-  shutdown(): Promise<void>
+  shutdown(options?: RuntimeShutdownOptions): Promise<void>
+}
+
+function abortOptions(
+  runtime: ExposureRuntime,
+  options?: RuntimeShutdownOptions
+): ExecutorAbortOptions {
+  if (!options) return { preserveInputRequired: true }
+  if (options.failInputRequired) {
+    const failReason = options.failInputRequired(runtime)
+    if (failReason) return { preserveInputRequired: false, failReason }
+    return { preserveInputRequired: true }
+  }
+  return { preserveInputRequired: options.preserveInputRequired === true }
 }
 
 function trackAbort(
   runtime: ExposureRuntime,
-  aborts: Set<Promise<void>>
+  aborts: Set<Promise<void>>,
+  options?: RuntimeShutdownOptions
 ): Promise<void> {
-  const abort = runtime.executor.abortAll().catch(() => undefined)
+  const abort = runtime.executor
+    .abortAll(abortOptions(runtime, options))
+    .catch(() => undefined)
   aborts.add(abort)
   void abort.finally(() => aborts.delete(abort))
   return abort
@@ -53,84 +81,111 @@ function enqueueTask<T>(
   return next
 }
 
-/**
- * When to use: the A2A HTTP server must serve live exposure cards/executors,
- * rebuilding when a target is renamed or edited and aborting removed targets.
- */
-export function createExposureRuntimeManager(
-  options: ExposureRuntimeManagerOptions
-): ExposureRuntimeManager {
-  const runtimes = new Map<string, ExposureRuntime>()
-  const exposuresById = new Map(options.exposures.map((exposure) => [exposure.id, exposure]))
-  const queues = new Map<string, Promise<void>>()
-  const aborts = new Set<Promise<void>>()
-  let shuttingDown = false
-  const active = (): boolean => !shuttingDown && options.isActive()
+class ExposureRuntimeCache implements ExposureRuntimeManager {
+  private readonly runtimes = new Map<string, ExposureRuntime>()
+  private readonly exposuresById: Map<string, A2aExposure>
+  private readonly queues = new Map<string, Promise<void>>()
+  private readonly aborts = new Set<Promise<void>>()
+  private shuttingDown = false
 
-  async function disposeUnlocked(id: string): Promise<void> {
-    const old = runtimes.get(id)
-    if (!old) return
-    runtimes.delete(id)
-    await trackAbort(old, aborts)
+  constructor(private readonly options: ExposureRuntimeManagerOptions) {
+    this.exposuresById = new Map(options.exposures.map((exposure) => [exposure.id, exposure]))
   }
 
-  async function syncUnlocked(
+  private active(): boolean {
+    return !this.shuttingDown && this.options.isActive()
+  }
+
+  private async disposeUnlocked(id: string, failReason: string): Promise<void> {
+    const old = this.runtimes.get(id)
+    if (!old) return
+    this.runtimes.delete(id)
+    await trackAbort(old, this.aborts, {
+      preserveInputRequired: false,
+      failInputRequired: () => failReason
+    })
+  }
+
+  private async syncUnlocked(
     id: string,
     resolved: ResolvedExposure
   ): Promise<ExposureRuntime | null> {
-    if (!active()) return null
-    const existing = runtimes.get(id)
+    if (!this.active()) return null
+    const existing = this.runtimes.get(id)
     if (existing && existing.fingerprint === exposureFingerprint(resolved)) return existing
-    if (existing) await disposeUnlocked(id)
-    if (!active()) return null
+    if (existing) {
+      await this.disposeUnlocked(id, `Exposure "${id}" target changed; task cannot continue`)
+    }
+    if (!this.active()) return null
     const runtime = createExposureRuntime({
       exposure: resolved,
-      baseUrl: options.baseUrl,
-      orchestrator: options.orchestrator
+      baseUrl: this.options.baseUrl,
+      orchestrator: this.options.orchestrator,
+      taskStore: this.options.taskStoreFor(id)
     })
-    runtimes.set(id, runtime)
+    await runtime.executor.rehydrate()
+    if (!this.active()) {
+      await trackAbort(runtime, this.aborts, {
+        preserveInputRequired: false,
+        failInputRequired: () => 'A2A server is stopping'
+      })
+      return null
+    }
+    this.runtimes.set(id, runtime)
     return runtime
   }
 
-  async function resolveUnlocked(id: string): Promise<ExposureRuntime | null> {
-    if (!active()) return null
-    const exposure = exposuresById.get(id)
+  private async resolveUnlocked(id: string): Promise<ExposureRuntime | null> {
+    if (!this.active()) return null
+    const exposure = this.exposuresById.get(id)
     if (!exposure) {
-      await disposeUnlocked(id)
+      await this.disposeUnlocked(id, `Exposure "${id}" was removed`)
       return null
     }
     let resolved: ResolvedExposure
     try {
-      resolved = await resolveExposure(options.directories, exposure)
+      resolved = await resolveExposure(this.options.directories, exposure)
     } catch {
-      await disposeUnlocked(id)
+      await this.disposeUnlocked(id, `Exposure "${id}" target is unavailable`)
       return null
     }
-    return syncUnlocked(id, resolved)
+    return this.syncUnlocked(id, resolved)
   }
 
-  return {
-    resolve(id) {
-      return enqueueTask(queues, id, () => resolveUnlocked(id))
-    },
-    sync(id, resolved) {
-      return enqueueTask(queues, id, () => syncUnlocked(id, resolved))
-    },
-    invalidate(id) {
-      return enqueueTask(queues, id, async () => {
-        await disposeUnlocked(id)
-      })
-    },
-    async shutdown() {
-      shuttingDown = true
-      const current = [...runtimes.values()]
-      runtimes.clear()
-      const tasks: Array<Promise<unknown>> = [
-        ...current.map((runtime) => trackAbort(runtime, aborts)),
-        ...aborts,
-        ...queues.values()
-      ]
-      await Promise.allSettled(tasks)
-    }
+  resolve(id: string): Promise<ExposureRuntime | null> {
+    return enqueueTask(this.queues, id, () => this.resolveUnlocked(id))
   }
+
+  sync(id: string, resolved: ResolvedExposure): Promise<ExposureRuntime | null> {
+    return enqueueTask(this.queues, id, () => this.syncUnlocked(id, resolved))
+  }
+
+  invalidate(id: string): Promise<void> {
+    return enqueueTask(this.queues, id, async () => {
+      await this.disposeUnlocked(id, `Exposure "${id}" target is unavailable`)
+    })
+  }
+
+  async shutdown(shutdownOptions?: RuntimeShutdownOptions): Promise<void> {
+    this.shuttingDown = true
+    const current = [...this.runtimes.values()]
+    this.runtimes.clear()
+    const tasks: Array<Promise<unknown>> = [
+      ...current.map((runtime) => trackAbort(runtime, this.aborts, shutdownOptions)),
+      ...this.aborts,
+      ...this.queues.values()
+    ]
+    await Promise.allSettled(tasks)
+  }
+}
+
+/**
+ * When to use: the A2A HTTP server must serve live exposure cards/executors,
+ * rebuilding when a target is renamed or edited and failing or preserving
+ * suspended tasks when an exposure changes.
+ */
+export function createExposureRuntimeManager(
+  options: ExposureRuntimeManagerOptions
+): ExposureRuntimeManager {
+  return new ExposureRuntimeCache(options)
 }

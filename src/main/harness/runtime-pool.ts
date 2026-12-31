@@ -230,6 +230,57 @@ export class RuntimePool {
     return context
   }
 
+  /**
+   * When to use: a follow-up or out-of-band answer targets a participant whose
+   * runtime closed with the previous app run. Reopens it from the stored
+   * session record only when the adapter advertises resume and reattaches the
+   * same native session; returns false when the runtime was already live.
+   */
+  async resume(roomId: string, handle: string): Promise<boolean> {
+    if (this.closed) throw new Error('Runtime pool is closed')
+    const key = participantKey(roomId, handle)
+    const existing = this.entries.get(key)
+    if (existing && !existing.closed && !runtimeEnded(existing.runtime)) return false
+    const room = this.options.rooms.get(roomId)
+    if (!room) throw new Error(`Runtime cannot resume: room not found (${roomId})`)
+    const participant = room.participants.find((item) => item.handle === handle)
+    if (!participant || participant.kind !== 'runtime' || !participant.adapterId) {
+      throw new Error(`Runtime cannot resume: participant ${handle} is not runtime-backed`)
+    }
+    const adapter = this.options.registry.require(participant.adapterId)
+    const sessionId = participant.sessionId
+    const stored = sessionId ? this.options.sessions.getSession(sessionId) : null
+    if (!stored?.nativeRef) {
+      throw new Error(`Runtime cannot resume: no stored session for ${handle}`)
+    }
+    const capabilities = await adapter.capabilities()
+    if (!capabilities.resume) {
+      throw new Error(
+        `Runtime cannot resume: adapter "${adapter.id}" does not support session resume`
+      )
+    }
+    const context = await this.open(room, participant)
+    const openedKey = participantKey(context.roomId, context.handle)
+    const opened = this.entries.get(openedKey)
+    const nativeRef = opened?.runtime.nativeRef ?? opened?.runtime.id
+    if (!opened || nativeRef !== stored.nativeRef) {
+      if (opened) {
+        opened.closed = true
+        this.entries.delete(openedKey)
+        this.sessionIndex.delete(opened.runtime.id)
+        if (opened.runtime.nativeRef) this.sessionIndex.delete(opened.runtime.nativeRef)
+        await opened.runtime.close().catch(() => undefined)
+      }
+      // openFresh persists the throwaway native ref before the mismatch check;
+      // restore the stored binding so the participant's original session survives.
+      this.options.sessions.saveSession(stored)
+      throw new Error(
+        `Runtime cannot resume: adapter "${adapter.id}" did not reattach the stored session`
+      )
+    }
+    return true
+  }
+
   /** Resolve the room participant that owns a native runtime session id. */
   resolve(nativeSessionId: string | undefined): RuntimeEventContext | null {
     if (!nativeSessionId) return null
@@ -295,15 +346,14 @@ export class RuntimePool {
     return receipt
   }
 
-  /** Whether a participant runtime still expects a turn boundary to settle. */
-  hasPendingTurn(roomId: string, handle: string): boolean {
+  /** Whether the participant runtime is busy and/or still expects a turn boundary. */
+  participantState(roomId: string, handle: string): { busy: boolean; pendingTurn: boolean } {
     const entry = this.entries.get(participantKey(roomId, handle))
-    return Boolean(entry && !entry.closed && entry.pendingTurns > 0)
-  }
-
-  /** Whether the participant runtime is currently running a turn. */
-  isBusy(roomId: string, handle: string): boolean {
-    return this.entries.get(participantKey(roomId, handle))?.busy ?? false
+    const open = Boolean(entry && !entry.closed)
+    return {
+      busy: open && entry!.busy,
+      pendingTurn: open && entry!.pendingTurns > 0
+    }
   }
 
   /** Answer a pending approval or question on a participant runtime. */
