@@ -60,27 +60,25 @@ export interface MemorySettingsController {
 
 function useMemoryDraftForm(
   initial: MemorySettingsState,
-  saving: boolean
+  saving: boolean,
+  clearSaveError: () => void
 ): {
   loaded: MemorySettingsState
   draft: MemorySettingsDraft
   errors: MemoryDraftErrors
   dirty: boolean
   valid: boolean
-  saveFailed: boolean
   changeField: (field: MemoryField, value: string) => void
   toggleSemantic: () => void
   toggleClearKey: () => void
   discard: () => void
   adopt: (state: MemorySettingsState) => void
   beginAttempt: () => void
-  markSaveFailed: () => void
 } {
   const [loaded, setLoaded] = useState(initial)
   const [draft, setDraft] = useState(() => draftFromMemorySettings(initial.settings))
   const [touched, setTouched] = useState<MemoryTouched>({})
   const [attempted, setAttempted] = useState(false)
-  const [saveFailed, setSaveFailed] = useState(false)
   const errors = visibleMemoryErrors(draft, touched, attempted)
   const dirty = isMemoryDraftDirty(draft, loaded.settings)
   const valid = Object.keys(memoryDraftErrors(draft)).length === 0
@@ -88,7 +86,6 @@ function useMemoryDraftForm(
     setDraft(draftFromMemorySettings(settings))
     setTouched({})
     setAttempted(false)
-    setSaveFailed(false)
   }
   const adopt = (state: MemorySettingsState): void => {
     setLoaded(state)
@@ -96,30 +93,28 @@ function useMemoryDraftForm(
   }
   const changeField = (field: MemoryField, value: string): void => {
     if (saving) return
+    clearSaveError()
     setDraft((current) => updateMemoryDraftField(current, field, value))
     setTouched((current) => (current[field] ? current : { ...current, [field]: true }))
-    setSaveFailed(false)
   }
   const toggleSemantic = (): void => {
     if (saving) return
+    clearSaveError()
     setDraft((current) => ({ ...current, embeddingsEnabled: !current.embeddingsEnabled }))
-    setSaveFailed(false)
   }
   const toggleClearKey = (): void => {
     if (saving) return
+    clearSaveError()
     setDraft(toggleMemoryClearKey)
-    setSaveFailed(false)
   }
   const discard = (): void => {
     if (saving) return
+    clearSaveError()
     resetDraft(loaded.settings)
   }
   const beginAttempt = (): void => {
+    clearSaveError()
     setAttempted(true)
-    setSaveFailed(false)
-  }
-  const markSaveFailed = (): void => {
-    setSaveFailed(true)
   }
   return {
     loaded,
@@ -127,14 +122,12 @@ function useMemoryDraftForm(
     errors,
     dirty,
     valid,
-    saveFailed,
     changeField,
     toggleSemantic,
     toggleClearKey,
     discard,
     adopt,
-    beginAttempt,
-    markSaveFailed
+    beginAttempt
   }
 }
 
@@ -165,12 +158,14 @@ function useMemoryConsent({
   save,
   onSaved,
   restoreFocus,
-  clearAnnouncement
+  clearAnnouncement,
+  clearSaveError
 }: {
   save: (input: MemorySettingsSaveInput) => Promise<MemorySettingsActionResult>
   onSaved: (state: MemorySettingsState) => void
   restoreFocus: () => void
   clearAnnouncement: () => void
+  clearSaveError: () => void
 }): {
   consent: MemoryRebuildAttempt | null
   consentPending: boolean
@@ -197,6 +192,7 @@ function useMemoryConsent({
   const confirmConsent = async (): Promise<void> => {
     if (consent === null || busy.current) return
     clearAnnouncement()
+    clearSaveError()
     busy.current = true
     setConsentPending(true)
     setConsentError(null)
@@ -227,7 +223,6 @@ interface MemorySaveOptions {
   saving: boolean
   consentOpen: boolean
   beginAttempt: () => void
-  markSaveFailed: () => void
   openConsent: (attempt: MemoryRebuildAttempt) => void
   onSaved: (state: MemorySettingsState) => void
   clearAnnouncement: () => void
@@ -248,7 +243,6 @@ function useMemorySaveFlow(options: MemorySaveOptions): {
     saving,
     consentOpen,
     beginAttempt,
-    markSaveFailed,
     openConsent,
     onSaved,
     clearAnnouncement
@@ -265,10 +259,7 @@ function useMemorySaveFlow(options: MemorySaveOptions): {
     busy.current = true
     const result = await save(input)
     busy.current = false
-    if (!result.ok) {
-      markSaveFailed()
-      return
-    }
+    if (!result.ok) return
     if (result.result.saved) {
       onSaved(result.result.state)
       return
@@ -294,17 +285,25 @@ export function useMemorySettings(
   initial: MemorySettingsState,
   saving: boolean,
   save: (input: MemorySettingsSaveInput) => Promise<MemorySettingsActionResult>,
+  saveFailed: boolean,
+  clearSaveError: () => void,
   setAnnouncement: (text: string) => void,
   focus: MemorySettingsFocus
 ): MemorySettingsController {
-  const form = useMemoryDraftForm(initial, saving)
+  const form = useMemoryDraftForm(initial, saving, clearSaveError)
   const { saveRef, restoreFocus } = focus
   const clearAnnouncement = (): void => setAnnouncement('')
   const onSaved = (state: MemorySettingsState): void => {
     form.adopt(state)
     setAnnouncement(label('settings.memory.saved'))
   }
-  const consent = useMemoryConsent({ save, onSaved, restoreFocus, clearAnnouncement })
+  const consent = useMemoryConsent({
+    save,
+    onSaved,
+    restoreFocus,
+    clearAnnouncement,
+    clearSaveError
+  })
   const flow = useMemorySaveFlow({
     save,
     loaded: form.loaded,
@@ -314,7 +313,6 @@ export function useMemorySettings(
     saving,
     consentOpen: consent.consent !== null,
     beginAttempt: form.beginAttempt,
-    markSaveFailed: form.markSaveFailed,
     openConsent: consent.openConsent,
     onSaved,
     clearAnnouncement
@@ -323,7 +321,7 @@ export function useMemorySettings(
     loaded: form.loaded,
     draft: form.draft,
     errors: form.errors,
-    saveFailed: form.saveFailed,
+    saveFailed,
     saving,
     disabled: saving || consent.consentPending,
     consent: consent.consent,

@@ -5,7 +5,7 @@ import { messageOf, type StoreGet, type StoreSet } from './store-utils'
 export function createMemoryActions(
   set: StoreSet,
   get: StoreGet
-): Pick<AppState, 'loadMemorySettings' | 'saveMemorySettings'> {
+): Pick<AppState, 'loadMemorySettings' | 'saveMemorySettings' | 'clearMemorySettingsSaveError'> {
   return {
     async loadMemorySettings() {
       if (get().memorySettingsLoading) return
@@ -19,7 +19,12 @@ export function createMemoryActions(
           ...(state.memorySettingsRevision === revisionAtStart ? { memorySettings } : {})
         }))
       } catch (error) {
-        set({ memorySettingsLoading: false, memorySettingsLoadError: messageOf(error) })
+        set((state) => ({
+          memorySettingsLoading: false,
+          ...(state.memorySettingsRevision === revisionAtStart
+            ? { memorySettingsLoadError: messageOf(error) }
+            : {})
+        }))
       }
     },
 
@@ -34,7 +39,8 @@ export function createMemoryActions(
           ...(result.saved
             ? {
                 memorySettings: result.state,
-                memorySettingsRevision: state.memorySettingsRevision + 1
+                memorySettingsRevision: state.memorySettingsRevision + 1,
+                memorySettingsLoadError: null
               }
             : {})
         }))
@@ -44,6 +50,10 @@ export function createMemoryActions(
         set({ memorySettingsSaving: false, memorySettingsSaveError: message })
         return { ok: false, error: message }
       }
+    },
+
+    clearMemorySettingsSaveError() {
+      set({ memorySettingsSaveError: null })
     }
   }
 }

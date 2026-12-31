@@ -28,7 +28,6 @@ const QUERY_MAX = 2_000
 const EXPIRES_AT_MAX = 8_640_000_000_000_000
 const HIT_TEXT_MAX = 8_000
 const RECALL_RESPONSE_MAX = 32_000
-const HIT_OVERHEAD = 200
 const KINDS: readonly MemoryKind[] = [
   'fact',
   'decision',
@@ -121,18 +120,39 @@ interface BoundedHit {
   truncated?: true
 }
 
+function hitWithText(record: MemoryRecord, rank: number, maxChars: number): BoundedHit {
+  const truncated = record.text.length > maxChars
+  const text = truncated ? `${record.text.slice(0, maxChars)}…[truncated]` : record.text
+  return {
+    record: truncated ? { ...record, text } : record,
+    rank,
+    ...(truncated ? { truncated: true as const } : {})
+  }
+}
+
 function boundedHits(hits: RecallHit[]): BoundedHit[] {
   const out: BoundedHit[] = []
-  let used = 0
   for (const hit of hits) {
-    const remaining = RECALL_RESPONSE_MAX - used - HIT_OVERHEAD
-    if (remaining <= 0) break
-    const cap = Math.min(HIT_TEXT_MAX, remaining)
-    const truncated = hit.record.text.length > cap
-    const text = truncated ? `${hit.record.text.slice(0, cap)}…[truncated]` : hit.record.text
-    const record = truncated ? { ...hit.record, text } : hit.record
-    out.push({ record, rank: hit.rank, ...(truncated ? { truncated: true as const } : {}) })
-    used += text.length + HIT_OVERHEAD
+    const maxChars = Math.min(hit.record.text.length, HIT_TEXT_MAX)
+    let candidate = hitWithText(hit.record, hit.rank, maxChars)
+    if (JSON.stringify({ hits: [...out, candidate] }).length > RECALL_RESPONSE_MAX) {
+      let low = 0
+      let high = maxChars - 1
+      let best: BoundedHit | null = null
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2)
+        const next = hitWithText(hit.record, hit.rank, mid)
+        if (JSON.stringify({ hits: [...out, next] }).length <= RECALL_RESPONSE_MAX) {
+          best = next
+          low = mid + 1
+        } else {
+          high = mid - 1
+        }
+      }
+      if (!best) break
+      candidate = best
+    }
+    out.push(candidate)
   }
   return out
 }

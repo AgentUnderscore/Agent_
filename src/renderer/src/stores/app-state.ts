@@ -46,8 +46,7 @@ export type StorageActionResult = { ok: true } | { ok: false; error: string | nu
 
 /** Outcome of one memory settings save action; a consent prompt counts as ok. */
 export type MemorySettingsActionResult =
-  | { ok: true; result: MemorySettingsSaveResult }
-  | { ok: false; error: string | null }
+  { ok: true; result: MemorySettingsSaveResult } | { ok: false; error: string | null }
 
 /** The reply the composer is quoting: which session, who said it, and the text. */
 export interface QuotedReply {
@@ -340,6 +339,8 @@ export interface AppState {
   loadMemorySettings(): Promise<void>
   /** Save memory provider settings/key; returns a rebuild consent prompt or saved state. */
   saveMemorySettings(input: MemorySettingsSaveInput): Promise<MemorySettingsActionResult>
+  /** Clear the last memory settings save failure after the next interaction. */
+  clearMemorySettingsSaveError(): void
   setSessionQuery(query: string): void
   setSessionFacets(facets: SessionFacets): void
   setSessionSort(sort: SessionSort): void

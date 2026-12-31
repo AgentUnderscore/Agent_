@@ -132,6 +132,37 @@ describe('app store memory settings', () => {
     expect(useAppStore.getState().memorySettingsLoading).toBe(false)
   })
 
+  it('ignores an older in-flight load failure after a save has already updated the state', async () => {
+    let failLoad!: (reason?: unknown) => void
+    api.getMemorySettings.mockReturnValueOnce(
+      new Promise<MemorySettingsState>((_resolve, reject) => {
+        failLoad = reject
+      })
+    )
+    const loading = useAppStore.getState().loadMemorySettings()
+    const savedState = state({ status: 'ready', fingerprint: 'saved-before-failure' })
+    api.saveMemorySettings.mockResolvedValueOnce({ saved: true, state: savedState })
+    await useAppStore.getState().saveMemorySettings({ apiKey: 'key' })
+    expect(useAppStore.getState().memorySettingsRevision).toBe(1)
+
+    failLoad(new Error('stale load failed'))
+    await loading
+    expect(useAppStore.getState().memorySettingsLoadError).toBeNull()
+    expect(useAppStore.getState().memorySettings).toEqual(savedState)
+    expect(useAppStore.getState().memorySettingsLoading).toBe(false)
+  })
+
+  it('clears an earlier load error when a save succeeds', async () => {
+    api.getMemorySettings.mockRejectedValueOnce(new Error('load down'))
+    await useAppStore.getState().loadMemorySettings()
+    expect(useAppStore.getState().memorySettingsLoadError).toBe('load down')
+    const savedState = state({ status: 'ready', fingerprint: 'saved-after-error' })
+    api.saveMemorySettings.mockResolvedValueOnce({ saved: true, state: savedState })
+    await useAppStore.getState().saveMemorySettings({ apiKey: 'key' })
+    expect(useAppStore.getState().memorySettingsLoadError).toBeNull()
+    expect(useAppStore.getState().memorySettings).toEqual(savedState)
+  })
+
   it('records save failures, blocks concurrent saves and keeps the error across remounts', async () => {
     let finish!: (result: MemorySettingsSaveResult) => void
     api.saveMemorySettings.mockImplementationOnce(
@@ -155,5 +186,7 @@ describe('app store memory settings', () => {
     expect(failed).toEqual({ ok: false, error: 'save rejected' })
     expect(useAppStore.getState().memorySettingsSaveError).toBe('save rejected')
     expect(useAppStore.getState().memorySettingsSaving).toBe(false)
+    useAppStore.getState().clearMemorySettingsSaveError()
+    expect(useAppStore.getState().memorySettingsSaveError).toBeNull()
   })
 })

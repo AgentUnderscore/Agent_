@@ -43,16 +43,28 @@ function MemorySettingsLoaded({
   state,
   saving,
   save,
+  saveFailed,
+  clearSaveError,
   setAnnouncement,
   focus
 }: {
   state: MemorySettingsState
   saving: boolean
   save: (input: MemorySettingsSaveInput) => Promise<MemorySettingsActionResult>
+  saveFailed: boolean
+  clearSaveError: () => void
   setAnnouncement: (text: string) => void
   focus: MemorySettingsFocus
 }): React.JSX.Element {
-  const controller = useMemorySettings(state, saving, save, setAnnouncement, focus)
+  const controller = useMemorySettings(
+    state,
+    saving,
+    save,
+    saveFailed,
+    clearSaveError,
+    setAnnouncement,
+    focus
+  )
   const { loaded, draft, errors, consent } = controller
   return (
     <>
@@ -114,9 +126,11 @@ export function MemorySettings(): React.JSX.Element {
   const loadingState = useAppStore((state) => state.memorySettingsLoading)
   const loadError = useAppStore((state) => state.memorySettingsLoadError)
   const saving = useAppStore((state) => state.memorySettingsSaving)
+  const saveError = useAppStore((state) => state.memorySettingsSaveError)
   const revision = useAppStore((state) => state.memorySettingsRevision)
   const loadMemorySettings = useAppStore((state) => state.loadMemorySettings)
   const saveMemorySettings = useAppStore((state) => state.saveMemorySettings)
+  const clearSaveError = useAppStore((state) => state.clearMemorySettingsSaveError)
   const focusRef = useRef<HTMLDivElement | null>(null)
   const focus = useMemorySettingsFocus(focusRef)
   const [announcement, setAnnouncement] = useState('')
@@ -151,6 +165,8 @@ export function MemorySettings(): React.JSX.Element {
           state={memorySettings}
           saving={saving}
           save={saveMemorySettings}
+          saveFailed={saveError !== null}
+          clearSaveError={clearSaveError}
           setAnnouncement={setAnnouncement}
           focus={focus}
         />

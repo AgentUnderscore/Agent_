@@ -285,6 +285,38 @@ describe('Memory settings loading and page composition', () => {
       }
     })
   })
+
+  it('shows a save failure that happened away from the page after remount and clears it on edit', async () => {
+    await renderLoaded()
+    changeField('settings.memory.model', 'will-fail')
+    const pendingSave = deferred<MemorySettingsSaveResult>()
+    api.saveMemorySettings.mockReturnValueOnce(pendingSave.promise)
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.saveMemorySettings).toHaveBeenCalledTimes(1))
+    expect(useAppStore.getState().memorySettingsSaving).toBe(true)
+
+    cleanup()
+    api.getMemorySettings.mockResolvedValueOnce(memoryState())
+    render(<MemorySettingsPage />)
+    const model = (await screen.findByLabelText(label('settings.memory.model'))) as HTMLInputElement
+    expect(model.value).toBe(BASE_SETTINGS.model)
+    expect(model.disabled).toBe(true)
+
+    await act(async () => {
+      pendingSave.reject(new Error('save failed while away'))
+    })
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(label('settings.memory.saveError'))
+    expect(input('settings.memory.model').disabled).toBe(false)
+    expect(input('settings.memory.model').value).toBe(BASE_SETTINGS.model)
+    expect(saveButton().disabled).toBe(true)
+    expect(discardButton().disabled).toBe(true)
+
+    changeField('settings.memory.model', 'retry-model')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(saveButton().disabled).toBe(false)
+    expect(useAppStore.getState().memorySettingsSaveError).toBeNull()
+  })
 })
 
 describe('Memory settings editing, validation and save', () => {

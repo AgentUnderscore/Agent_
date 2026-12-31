@@ -246,7 +246,30 @@ describe('buildMemoryTools', () => {
       expect(hit.record.text.length).toBeLessThanOrEqual(8_012)
     }
     const [part] = result.content
-    expect(part?.type === 'text' ? part.text.length : 0).toBeLessThan(34_000)
+    expect(part?.type === 'text' ? part.text.length : 0).toBeLessThanOrEqual(32_000)
+  })
+
+  it('bounds the serialized response for quote and newline heavy records', async () => {
+    const { service, depsFor } = setup()
+    const escaped = `escapes ${'"\\\n\t'.repeat(3_000)}`
+    await service.remember(
+      { scope: 'session', kind: 'artifact', text: escaped },
+      CHAT
+    )
+    await service.remember(
+      { scope: 'session', kind: 'artifact', text: `escapes second ${escaped}` },
+      CHAT
+    )
+    const tools = buildMemoryTools(depsFor({ s1: CHAT }))
+    const result = await call(tools, 'memory_recall', { query: 'escapes', limit: 50 })
+    const [part] = result.content
+    expect(part?.type).toBe('text')
+    const raw = part?.type === 'text' ? part.text : ''
+    expect(raw.length).toBeGreaterThan(0)
+    expect(raw.length).toBeLessThanOrEqual(32_000)
+    const hits = (JSON.parse(raw) as { hits: Array<{ record: { text: string } }> }).hits
+    expect(hits.length).toBeGreaterThan(0)
+    for (const hit of hits) expect(hit.record.text).toContain('escapes')
   })
 
   it('maps service validation failures to invalid_input and other faults to failed', async () => {
