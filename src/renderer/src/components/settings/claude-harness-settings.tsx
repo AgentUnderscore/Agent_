@@ -13,9 +13,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useHarnessStore, type HarnessAction, type HarnessError } from '@/stores/harness-store'
 import { ErrorNote } from './updates-settings-rows'
-import { SettingsSection } from './settings-section'
+import { InfoRow, SettingsSection } from './settings-section'
 import { harnessCopy, type HarnessSectionConfig } from './harness-settings-config'
-import { InfoRow, InstallHelp, VersionSection } from './harness-settings-parts'
+import { InstallHelp, VersionSection } from './harness-settings-parts'
 
 const CLAUDE_CONFIG: HarnessSectionConfig = {
   id: 'claude',

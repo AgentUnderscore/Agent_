@@ -5,6 +5,11 @@ import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import type { AcpProfile } from '../shared/harness/acp'
 import {
+  a2aServerSettingsSchema,
+  defaultA2aServerSettings,
+  type A2aServerSettings
+} from '../shared/a2a-server'
+import {
   DEFAULT_UPDATE_SETTINGS,
   resolveUpdateSettings,
   type UpdateChannel,
@@ -33,6 +38,7 @@ const defaults = (defaultUpdateChannel: UpdateChannel): Settings => ({
   mcpDisabled: [],
   presetTeamMode: {},
   installedPresets: [],
+  a2aServer: defaultA2aServerSettings(),
   updates: { ...DEFAULT_UPDATE_SETTINGS, channel: defaultUpdateChannel }
 })
 
@@ -51,7 +57,16 @@ export class SettingsService {
   }
 
   async read(): Promise<Settings> {
-    const parsed = settingsSchema.safeParse(await this.store.read())
+    const raw = await this.store.read()
+    let parsed = settingsSchema.safeParse(raw)
+    if (!parsed.success && raw && typeof raw === 'object') {
+      // A bad A2A block falls back alone instead of discarding every preference.
+      const retry = settingsSchema.safeParse({
+        ...(raw as unknown as Record<string, unknown>),
+        a2aServer: defaultA2aServerSettings()
+      })
+      if (retry.success) parsed = retry
+    }
     if (!parsed.success) return defaults(this.defaultUpdateChannel)
     // Screen settings are validated separately so one bad screen field falls
     // back to screen defaults instead of discarding every unrelated preference.
@@ -71,6 +86,7 @@ export class SettingsService {
       imagesRoot: parsed.data.imagesRoot,
       claudePath: parsed.data.claudePath,
       ...(parsed.data.acpProfiles !== undefined ? { acpProfiles: parsed.data.acpProfiles } : {}),
+      a2aServer: parsed.data.a2aServer ?? defaultA2aServerSettings(),
       terminalPalette: parsed.data.terminalPalette ?? 'pastel',
       thinkingTextSize: parsed.data.thinkingTextSize ?? 'small',
       toolTextSize: parsed.data.toolTextSize ?? 'small',
@@ -172,6 +188,7 @@ export class SettingsService {
         | 'showOpenCodeAgents'
         | 'claudePath'
         | 'acpProfiles'
+        | 'a2aServer'
         | 'autoPaidFallback'
         | 'terminalPalette'
         | 'thinkingTextSize'
@@ -220,4 +237,13 @@ export async function setAcpProfiles(
   profiles: AcpProfile[]
 ): Promise<Settings> {
   return settings.setPreference({ acpProfiles: profiles })
+}
+
+/** Persist normalized A2A server settings through the shared preference patch. */
+export async function setA2aServer(
+  settings: SettingsService,
+  config: A2aServerSettings
+): Promise<Settings> {
+  const parsed = a2aServerSettingsSchema.parse(config)
+  return settings.setPreference({ a2aServer: parsed })
 }

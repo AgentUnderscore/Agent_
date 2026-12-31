@@ -15,6 +15,7 @@ import { a2uiChooserThresholdSchema, type A2uiChooserThreshold } from './a2ui-se
 import type { ScreenSettings } from './screen-settings'
 import type { UpdateSettings } from './update'
 import { acpProfilesSchema, type AcpProfile } from './harness/acp'
+import { a2aServerSettingsSchema, type A2aServerSettings } from './a2a-server'
 
 /** The terminal ANSI palette: the muted default or the vivid alternative. */
 export type TerminalPalette = 'pastel' | 'vivid'
@@ -40,6 +41,8 @@ export interface Settings {
   claudePath?: string
   /** External ACP agent launch profiles; absent means discover local agents. */
   acpProfiles?: AcpProfile[]
+  /** A2A v1.0 JSON-RPC server exposure settings; absent means disabled loopback. */
+  a2aServer?: A2aServerSettings
   /** Terminal ANSI palette; absent means the pastel default. */
   terminalPalette?: TerminalPalette
   /** Size of the Thinking header and notes in agent replies; absent means small. */
@@ -90,6 +93,7 @@ export const settingsSchema = z.object({
   imagesRoot: z.string().trim().min(1).max(1024).optional(),
   claudePath: z.string().trim().min(1).max(1024).optional(),
   acpProfiles: acpProfilesSchema.optional(),
+  a2aServer: a2aServerSettingsSchema.optional(),
   terminalPalette: z.enum(['pastel', 'vivid']).optional(),
   thinkingTextSize: replyTextSizeSchema.optional(),
   toolTextSize: replyTextSizeSchema.optional(),

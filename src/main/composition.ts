@@ -58,6 +58,8 @@ import { createElectronUpdateBackend } from './updates/backend'
 import { UpdateService } from './updates/service'
 import type { HarnessService } from './harness/service'
 import type { HarnessFoundation } from './harness/foundation'
+import { A2aServerService } from './a2a/service'
+import { defaultA2aServerSettings } from '../shared/a2a-server'
 import type { HostToolRegistry } from './harness/host-tools'
 import type { DelegateBridge } from './harness/delegate-bridge'
 import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
@@ -127,6 +129,8 @@ export interface Services {
   harnessOrchestrator?: HarnessFoundation
   /** Keeps room ACP adapters synchronized with the user's profile settings. */
   acpAdapters?: AcpProfileAdapters
+  /** A2A v1.0 JSON-RPC server; present only with the harness orchestrator. */
+  a2a?: A2aServerService
   /** Registers the peer-room delegate tool with OpenCode; present only when opted in. */
   delegateBridge?: DelegateBridge
   /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
@@ -355,13 +359,19 @@ function createUpdates(settings: SettingsService, channel: AppChannel): UpdateSe
   return updates
 }
 
-/** Create the opt-in orchestrator and its ACP profile adapter controller. */
+/** Create the opt-in orchestrator, ACP adapter controller and A2A server. */
 function wireHarness(
   port: OpenCodePort,
   hostTools: HostToolRegistry,
   settings: SettingsService,
-  orchestrator: { current: PeerRoomOrchestrator | null }
-): { foundation: HarnessFoundation | null; acpAdapters: AcpProfileAdapters | undefined } {
+  orchestrator: { current: PeerRoomOrchestrator | null },
+  registry: BotRegistry,
+  teams: TeamRegistry
+): {
+  foundation: HarnessFoundation | null
+  acpAdapters: AcpProfileAdapters | undefined
+  a2a: A2aServerService | undefined
+} {
   const foundation = createHarnessOrchestrator(
     port,
     createDelegatePort(() => orchestrator.current),
@@ -384,7 +394,15 @@ function wireHarness(
       console.warn('[acp] profile discovery failed', error)
     })
   }
-  return { foundation, acpAdapters }
+  const a2a = foundation
+    ? new A2aServerService({
+        orchestrator: foundation.orchestrator,
+        directories: { bots: registry, teams },
+        readSettings: async () =>
+          (await settings.read()).a2aServer ?? defaultA2aServerSettings()
+      })
+    : undefined
+  return { foundation, acpAdapters, a2a }
 }
 
 /** Tool storage beside the app's other data. */
@@ -447,7 +465,7 @@ export function createServices(channel: AppChannel): Services {
   })
   review.bind(scheduling.scheduler)
   wireBroker(broker, core.mcpConfig)
-  const harness = wireHarness(port, bridges.hostTools, settings, orchestratorRef)
+  const harness = wireHarness(port, bridges.hostTools, settings, orchestratorRef, registry, teams)
   return {
     channel,
     ...core,
@@ -469,6 +487,7 @@ export function createServices(channel: AppChannel): Services {
     workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
     workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
     ...(harness.foundation ? { harnessOrchestrator: harness.foundation } : {}),
-    ...(harness.acpAdapters ? { acpAdapters: harness.acpAdapters } : {})
+    ...(harness.acpAdapters ? { acpAdapters: harness.acpAdapters } : {}),
+    ...(harness.a2a ? { a2a: harness.a2a } : {})
   }
 }

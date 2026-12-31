@@ -16,7 +16,7 @@ import {
   type AcpDraftErrors,
   type AcpProfileDraft
 } from './acp-profiles-model'
-import { useRetryFocus } from './retry-focus'
+import { useSettingsLoadState } from './settings-load-state'
 
 /** Open editor state for one ACP profile draft. */
 export interface AcpEditorState {
@@ -40,11 +40,18 @@ export function useAcpProfileLoad(): {
   retryRef: RefObject<HTMLButtonElement | null>
   activateRetry: () => void
 } {
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [baseline, setBaseline] = useState<AcpProfile[]>([])
   const [profiles, setProfiles] = useState<AcpProfile[]>([])
-  const [attempt, setAttempt] = useState(0)
+  const {
+    loading,
+    loadError,
+    attempt,
+    setLoading,
+    setLoadError,
+    statusRef,
+    retryRef,
+    activateRetry
+  } = useSettingsLoadState()
 
   useEffect(() => {
     let active = true
@@ -65,17 +72,8 @@ export function useAcpProfileLoad(): {
     return () => {
       active = false
     }
-  }, [attempt])
+  }, [attempt, setLoading, setLoadError])
 
-  const retry = (): void => {
-    if (loading) return
-    setLoading(true)
-    setLoadError(null)
-    setAttempt((value) => value + 1)
-  }
-
-  const showRetry = loadError !== null && !loading
-  const { statusRef, retryRef, activateRetry } = useRetryFocus(loading, showRetry, retry)
   return {
     loading,
     loadError,

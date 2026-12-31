@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { MAX_ACP_PROFILES, sameAcpProfiles, type AcpProfileDraft } from './acp-profiles-model'
 import { ErrorNote } from './updates-settings-rows'
-import { SettingsSection } from './settings-section'
+import { SettingsFocusSection, SettingsSaveActions } from './settings-section'
 import {
   useAcpEditor,
   useAcpProfileLoad,
@@ -220,7 +220,9 @@ function AcpProfileList({
               disabled={disabled}
               onClick={() => onRemove(profile.id)}
             >
-              <span className="min-w-0">{label('harnesses.acp.remove', { name: profile.name })}</span>
+              <span className="min-w-0">
+                {label('harnesses.acp.remove', { name: profile.name })}
+              </span>
             </Button>
           </Row>
         </li>
@@ -263,25 +265,17 @@ function AcpActions({
         >
           {label('harnesses.acp.add')}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          disabled={saving || editorOpen || !dirty}
-          aria-busy={saving || undefined}
-          onClick={() => void onSave()}
-        >
-          {saving ? label('harnesses.acp.saving') : label('harnesses.acp.save')}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={saving || editorOpen || !dirty}
-          aria-busy={saving || undefined}
-          onClick={onCancelChanges}
-        >
-          {label('harnesses.acp.cancelChanges')}
-        </Button>
+        <SettingsSaveActions
+          saving={saving}
+          saveDisabled={saving || editorOpen || !dirty}
+          secondaryDisabled={saving || editorOpen || !dirty}
+          secondaryBusy={saving}
+          saveLabel={label('harnesses.acp.save')}
+          savingLabel={label('harnesses.acp.saving')}
+          secondaryLabel={label('harnesses.acp.cancelChanges')}
+          onSave={onSave}
+          onSecondary={onCancelChanges}
+        />
       </div>
       {atLimit ? <HintText className="p-0">{label('harnesses.acp.limit')}</HintText> : null}
     </Stack>
@@ -422,46 +416,40 @@ export function AcpProfilesSettings(): React.JSX.Element {
   const dirty = !sameAcpProfiles(profiles, baseline)
   const ready = !loading && loadError === null
   return (
-    <div className="@container/acp">
-      <SettingsSection title={label('harnesses.acp.title')}>
-        <div
-          ref={statusRef}
-          tabIndex={-1}
-          aria-label={label('harnesses.acp.title')}
-          className="flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          {loading ? (
-            <MetaText as="p" role="status" wrap>
-              {label('harnesses.acp.loading')}
-            </MetaText>
-          ) : null}
-          {!loading && loadError !== null ? (
-            <AcpLoadFailure error={loadError} retryRef={retryRef} onRetry={activateRetry} />
-          ) : null}
-          {ready ? (
-            <AcpProfilesBody
-              profiles={profiles}
-              editor={editor}
-              saving={saving}
-              saveError={saveError}
-              dirty={dirty}
-              nameInputRef={nameInputRef}
-              addButtonRef={addButtonRef}
-              registerRowAction={registerRowAction}
-              onOpenEditor={openEditor}
-              onChangeDraft={changeDraft}
-              onApply={applyEditor}
-              onCancelEdit={cancelEdit}
-              onRemove={removeProfile}
-              onSave={save}
-              onCancelChanges={cancelChanges}
-            />
-          ) : null}
-        </div>
-        <div aria-live="polite" aria-atomic="true" className="sr-only">
-          {announcement}
-        </div>
-      </SettingsSection>
-    </div>
+    <SettingsFocusSection
+      title={label('harnesses.acp.title')}
+      containerClass="@container/acp"
+      focusRef={statusRef}
+      stacked
+      announcement={announcement}
+    >
+      {loading ? (
+        <MetaText as="p" role="status" wrap>
+          {label('harnesses.acp.loading')}
+        </MetaText>
+      ) : null}
+      {!loading && loadError !== null ? (
+        <AcpLoadFailure error={loadError} retryRef={retryRef} onRetry={activateRetry} />
+      ) : null}
+      {ready ? (
+        <AcpProfilesBody
+          profiles={profiles}
+          editor={editor}
+          saving={saving}
+          saveError={saveError}
+          dirty={dirty}
+          nameInputRef={nameInputRef}
+          addButtonRef={addButtonRef}
+          registerRowAction={registerRowAction}
+          onOpenEditor={openEditor}
+          onChangeDraft={changeDraft}
+          onApply={applyEditor}
+          onCancelEdit={cancelEdit}
+          onRemove={removeProfile}
+          onSave={save}
+          onCancelChanges={cancelChanges}
+        />
+      ) : null}
+    </SettingsFocusSection>
   )
 }

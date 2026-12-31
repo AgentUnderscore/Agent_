@@ -4,24 +4,8 @@ import { MetaText, Row, Stack, WrapText } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { useHarnessStore, type HarnessAction, type HarnessError } from '@/stores/harness-store'
 import { ErrorNote } from './updates-settings-rows'
-import { SettingsSection } from './settings-section'
+import { InfoRow, SettingsSection } from './settings-section'
 import type { HarnessCopy, HarnessSectionConfig } from './harness-settings-config'
-
-/** When to use: showing one labelled value row inside a harness settings section. */
-export function InfoRow({
-  title,
-  children
-}: {
-  title: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="grid gap-1 @[480px]/harness:grid-cols-[10rem_1fr] @[480px]/harness:items-baseline @[480px]/harness:gap-3">
-      <span className="text-muted-foreground">{title}</span>
-      <WrapText as="span">{children}</WrapText>
-    </div>
-  )
-}
 
 function healthText(status: HarnessStatus, copy: HarnessCopy): string {
   if (status.health === 'checking') return label(copy.checking)

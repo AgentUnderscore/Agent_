@@ -743,6 +743,97 @@ Acceptance:
   the card, run a task, stream status, complete with artifact, cancel; unauthenticated remote
   access refused; gates green.
 
+#### Slice 6 implementation notes (2026-12-31)
+
+- **SDK and transport:** `@a2a-js/sdk@1.3.0` is installed as an exact dependency. No
+  Express dependency was added: `main/a2a/http.ts` is a raw `node:http` server using the
+  SDK's `JsonRpcTransportHandler`, `DefaultRequestHandler`, `InMemoryTaskStore`,
+  `SSE_HEADERS`, `formatSSEEvent`, `formatSSEErrorEvent`, `defaultServerCallContextBuilder`,
+  `Extensions.parseServiceParameter` and `validateVersion`. Streaming uses SSE; other
+  calls return JSON. Request bodies are capped at 5 MB, and content-type/parse/protocol
+  failures return JSON-RPC error envelopes.
+- **Routes:** per exposure `<base>/a2a/<id>/.well-known/agent-card.json` (GET) and
+  `<base>/a2a/<id>` (POST, trailing slash accepted). `/.well-known/agent-card.json` is
+  served at the root only when exactly one exposure is configured. Unknown exposures return
+  404 with `{ error: 'Exposure not found' }`.
+- **Cards and capabilities:** each card is a v1.0 `AgentCard` with one
+  `supportedInterfaces` entry (`JSONRPC`, protocol `1.0`, exposure URL), one skill derived
+  from the exposed agent/team, `streaming: true`, `pushNotifications: false`,
+  `extendedAgentCard: false`, and text/plain default input/output modes. Push-notification
+  config methods return the SDK's unsupported error; no gRPC binding is served.
+- **Settings and defaults:** `shared/a2a-server.ts` defines `A2aServerSettings`
+  (`enabled: false`, `mode: 'loopback'`, optional bearer token, at most 20 exposures with
+  unique lowercase slug ids of 1–32 chars matching `^[a-z0-9][a-z0-9-]*$`). LAN mode requires
+  a token of at least 16 characters (max 256). Settings live at `Settings.a2aServer`;
+  absent means the disabled loopback default. Invalid stored blocks are isolated during
+  read normalization.
+- **Auth and binding:** loopback listens on `127.0.0.1`; LAN listens on `0.0.0.0` and
+  advertises a non-internal IPv4, preferring RFC1918 private addresses, then any other
+  non-APIPA candidate (which may be public), and finally falling back to `127.0.0.1`.
+  When a token is set, every card and RPC route requires `Authorization: Bearer <token>`
+  compared with `timingSafeEqual`. Tokenless loopback rejects non-loopback `Host` and
+  cross-origin `Origin` headers (DNS-rebinding guard). Lifecycle `start`/`stop`/`apply`
+  calls are serialized through a promise queue.
+- **Exposures and rooms:** `agent` exposures map the bot to an `opencode` room participant
+  with `metadata.botID` (and model when configured); `team` exposures map ordered members
+  (`agent` → bot participant, `opencode` → agent-id participant) with the first participant
+  as coordinator. `(exposureId, contextId, fingerprint)` binds to a persisted room with
+  `metadata.a2a = { exposureId, contextId, fingerprint }`, profile `content`; lookup+create
+  is single-flighted. The fingerprint hashes the resolved target identity and ordered
+  participants, so retargeting an exposure or editing a team creates a distinct room while
+  leaving the old room untouched. Routes and status resolve exposures live through a
+  fingerprint-keyed runtime cache: a rename/team/member edit rebuilds the card and executor,
+  while a deleted/missing target returns 404 for card/JSON-RPC, reports the exposure
+  unavailable without URLs, and aborts the stale runtime.
+- **Task mapping:** A2A tasks use the SDK task store and metadata mapping
+  `{ a2a: { exposureId, roomId, roomTaskId, handle } }`. `SendMessage` posts a room task to
+  the coordinator; the executor watches the room snapshot every 100 ms (the orchestrator
+  exposes only `snapshot()`) and publishes coarse submitted/working/artifact/terminal
+  updates. When a room approval/question appears it publishes `input-required` with an
+  `a2aPending` metadata payload (including the owning participant `handle`) and keeps a
+  suspended watcher polling so an answer from the Rooms UI or room completion/cancellation
+  still publishes working/terminal updates (mirrored into the SDK task store) even without
+  another A2A request. Pending approvals/questions are scanned across every room participant
+  session in the mapped task tree; the next message on the same task is routed to the
+  owning participant handle (approval text matching `^(approve|approved|allow|yes|ok|true)$`
+  approves, anything else denies; question text is the answer). A follow-up with no pending
+  request resyncs from the snapshot and either reconciles a terminal room task or resumes
+  polling an active one; follow-ups clear `a2aPending`. `CancelTask` cancels the mapped room
+  task and stops its watcher; service stop/apply rejects racing requests, aborts watchers
+  and polls, awaits in-flight `execute()` calls, cancels mapped room tasks and emits canceled
+  terminals for suspended tasks. Pending floors are per participant task in the root task
+  tree so queued tasks do not inherit an earlier task's prompt while delegated member
+  prompts are not dropped by later parent task events.
+- **IPC, boot and Settings UI:** `a2a:getState` / `a2a:setSettings` (preload/API
+  `getA2aState()` / `setA2aSettings({ settings })`) persist through
+  `setA2aServer` and apply live; when the harness orchestrator flag is off the state
+  reports `available: false` with `The experimental harness orchestrator is disabled` and
+  writes reject. The service starts at boot when the orchestrator foundation exists and
+  stops during app quit. Settings > Harnesses adds a flag-gated A2A server section below
+  ACP profiles: enable switch, loopback/LAN mode, masked bearer token with
+  generate/show-copy actions, exposure rows with target pickers and slug validation, live
+  server/exposure status with copyable card and JSON-RPC URLs, and protocol-limit text.
+- **Known limitations:** updates are coarse (no token deltas); the task store is
+  in-memory per running server, so A2A task follow-up does not survive a service restart
+  (rooms and context bindings persist); one bearer token protects all routes; approval
+  parsing is text-based as above. **Security follow-up:** the shared bearer token is
+  currently stored in plaintext in `settings.json` under `Settings.a2aServer.token`; moving
+  it to the encrypted CredentialStore/SafeStorage (with settings/preload/UI changes) is
+  deferred so this slice does not half-migrate it.
+- **Tests and acceptance:** offline tests in `shared/a2a-server.test.ts`,
+  `main/a2a/*.test.ts`, `main/ipc/handlers/a2a.test.ts` cover schema/settings,
+  exposure resolution/fingerprints, card/HTTP/auth/streaming including early disconnect and
+  loopback Host/Origin checks, lifecycle serialization and LAN address selection, room-binding
+  single-flight and retargeting, participant-scoped pending attribution, suspended-watcher
+  out-of-band updates, follow-up resync without pending, watcher cancel cleanup, live runtime
+  rebuild/delete/abort, in-flight stop draining, executor abort/cancel/metadata cleanup, IPC,
+  and an integration suite using the real `@a2a-js/sdk` client against a fake `opencode`
+  runtime: card discovery, SendMessage/SendStreamingMessage, GetTask/ListTasks, CancelTask,
+  approval/question `input-required` follow-ups, out-of-band room answers, team member
+  approval routing, context room reuse/retargeting, token auth, and unavailable exposures.
+  The second Agent_ `remote-a2a` participant in the acceptance line is intentionally deferred
+  to Slice 5 (remote participants); server-side external SDK compatibility is proven now.
+
 ### Slice 7 — Sandbox and workspace providers (expansion)
 
 Deliverables (incremental; not all in one go):

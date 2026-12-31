@@ -1,4 +1,16 @@
-import { Title } from '@/components/common'
+import { Title, WrapText } from '@/components/common'
+import { Button } from '@/components/ui/button'
+
+const FOCUS_BODY_CLASS =
+  'min-w-0 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+const FOCUS_STACK_CLASS =
+  'flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+
+const INFO_ROW_CLASS = {
+  harness:
+    'grid gap-1 @[480px]/harness:grid-cols-[10rem_1fr] @[480px]/harness:items-baseline @[480px]/harness:gap-3',
+  a2a: 'grid gap-1 @[480px]/a2a:grid-cols-[10rem_1fr] @[480px]/a2a:items-baseline @[480px]/a2a:gap-3'
+} as const
 
 /**
  * Bordered section card shared by the settings pages: a title above a short
@@ -19,5 +31,116 @@ export function SettingsSection({
       </Title>
       <div className="flex flex-col gap-2 text-sm">{children}</div>
     </section>
+  )
+}
+
+/**
+ * When to use: framing a settings section that owns a container query and a focusable status region.
+ * @primitive Focusable settings section wrapper.
+ */
+export function SettingsFocusSection({
+  title,
+  containerClass,
+  focusRef,
+  stacked = false,
+  announcement,
+  children
+}: {
+  title: string
+  containerClass: string
+  focusRef: React.RefObject<HTMLDivElement | null>
+  stacked?: boolean
+  announcement?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className={containerClass}>
+      <SettingsSection title={title}>
+        <div
+          ref={focusRef}
+          tabIndex={-1}
+          aria-label={title}
+          className={stacked ? FOCUS_STACK_CLASS : FOCUS_BODY_CLASS}
+        >
+          {children}
+        </div>
+        {announcement !== undefined ? (
+          <div aria-live="polite" aria-atomic="true" className="sr-only">
+            {announcement}
+          </div>
+        ) : null}
+      </SettingsSection>
+    </div>
+  )
+}
+
+/**
+ * When to use: rendering the save and secondary (discard or cancel) buttons of an editable settings section.
+ * @primitive Settings save and secondary action buttons.
+ */
+export function SettingsSaveActions({
+  saving,
+  saveDisabled,
+  secondaryDisabled,
+  secondaryBusy = false,
+  saveLabel,
+  savingLabel,
+  secondaryLabel,
+  onSave,
+  onSecondary
+}: {
+  saving: boolean
+  saveDisabled: boolean
+  secondaryDisabled: boolean
+  secondaryBusy?: boolean
+  saveLabel: string
+  savingLabel: string
+  secondaryLabel: string
+  onSave: () => Promise<void> | void
+  onSecondary: () => Promise<void> | void
+}): React.JSX.Element {
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        disabled={saveDisabled}
+        aria-busy={saving || undefined}
+        onClick={() => void onSave()}
+      >
+        {saving ? savingLabel : saveLabel}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={secondaryDisabled}
+        aria-busy={secondaryBusy || undefined}
+        onClick={() => void onSecondary()}
+      >
+        {secondaryLabel}
+      </Button>
+    </>
+  )
+}
+
+/**
+ * When to use: showing one labelled value row inside a settings section.
+ * @primitive Labelled settings info row.
+ */
+export function InfoRow({
+  title,
+  container = 'harness',
+  children
+}: {
+  title: string
+  container?: keyof typeof INFO_ROW_CLASS
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className={INFO_ROW_CLASS[container]}>
+      <span className="text-muted-foreground">{title}</span>
+      <WrapText as="span">{children}</WrapText>
+    </div>
   )
 }

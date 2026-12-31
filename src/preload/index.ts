@@ -62,6 +62,8 @@ const api: DesktopApi = {
       ipcRenderer.removeListener('harness:stateChanged', handler)
     }
   },
+  getA2aState: () => ipcRenderer.invoke('a2a:getState'),
+  setA2aSettings: (input) => ipcRenderer.invoke('a2a:setSettings', input),
   listRooms: () => ipcRenderer.invoke('rooms:list'),
   listRoomAdapters: () => ipcRenderer.invoke('rooms:adapters'),
   getRoomSnapshot: (roomId) => ipcRenderer.invoke('rooms:snapshot', { roomId }),

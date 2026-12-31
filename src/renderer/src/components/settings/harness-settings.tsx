@@ -10,13 +10,14 @@ import {
 import { MetaText, Stack } from '@/components/common'
 import { useAppStore } from '@/stores/app-store'
 import { useHarnessStore } from '@/stores/harness-store'
+import { A2aServerSettings } from './a2a-server-settings'
 import { AcpProfilesSettings } from './acp-profiles-settings'
 import { ClaudeHarnessSections } from './claude-harness-settings'
 import { HARNESS_SETTINGS_HEADING_ID } from './harness-focus'
 import { harnessCopy, type HarnessSectionConfig } from './harness-settings-config'
-import { InfoRow, VersionSection } from './harness-settings-parts'
+import { VersionSection } from './harness-settings-parts'
 import { useRetryFocus } from './retry-focus'
-import { SettingsSection } from './settings-section'
+import { InfoRow, SettingsSection } from './settings-section'
 
 const OPENCODE_CONFIG: HarnessSectionConfig = {
   id: 'opencode',
@@ -63,6 +64,7 @@ export function HarnessSettings(): React.JSX.Element {
   const codexError = useHarnessStore((state) => state.errors.codex)
   const claudeError = useHarnessStore((state) => state.errors.claude)
   const loading = useHarnessStore((state) => state.loading)
+  const harnessOrchestrator = useAppStore((state) => state.harnessOrchestrator)
   const showRetry = snapshot === null && loadError !== null && !loading
   const { statusRef, retryRef, activateRetry } = useRetryFocus(loading, showRetry, () => {
     void useHarnessStore.getState().retryLoad()
@@ -115,6 +117,7 @@ export function HarnessSettings(): React.JSX.Element {
           />
         ) : null}
         <AcpProfilesSettings />
+        {harnessOrchestrator ? <A2aServerSettings /> : null}
       </Stack>
     </div>
   )

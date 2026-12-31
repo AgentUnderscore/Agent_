@@ -292,6 +292,9 @@ app.whenReady().then(() => {
   createWindow()
   void services.updates.start()
   void services.harnesses.start()
+  void services.a2a?.start().catch((error: unknown) => {
+    console.error('[a2a] server failed to start', error)
+  })
 
   // A second launch decided the folder was taken and exited; bring this window
   // forward so the click that started it does something visible.
@@ -320,21 +323,39 @@ app.whenReady().then(() => {
 
 let harnessShutdownComplete = false
 
-/** Close peer-room runtimes (including Codex process trees) before the app exits. */
+/** Stop the A2A server, then close peer-room runtimes before the app exits. */
 function closeHarnessOrchestrator(): Promise<void> | null {
   const foundation = services.harnessOrchestrator
-  if (!foundation) return null
-  return foundation.orchestrator.close().finally(() => {
-    foundation.store.close()
-    harnessShutdownComplete = true
-  })
+  const a2a = services.a2a
+  if (!foundation && !a2a) return null
+  return (async () => {
+    try {
+      await a2a?.stop().catch((error: unknown) => {
+        console.error('[a2a] server failed to stop', error)
+      })
+      if (foundation) {
+        await foundation.orchestrator.close().catch((error: unknown) => {
+          console.error('[harness] orchestrator close failed', error)
+        })
+      }
+    } finally {
+      try {
+        foundation?.store.close()
+      } catch (error) {
+        console.error('[harness] store close failed', error)
+      }
+      harnessShutdownComplete = true
+    }
+  })()
 }
 
 app.on('before-quit', (event) => {
   const orchestratorClose = harnessShutdownComplete ? null : closeHarnessOrchestrator()
   if (orchestratorClose) {
     event.preventDefault()
-    void orchestratorClose.finally(() => app.quit())
+    void orchestratorClose
+      .catch((error: unknown) => console.error('[harness] shutdown failed', error))
+      .finally(() => app.quit())
   }
   background?.markQuitting()
   services.scheduler.ticker.stop()
