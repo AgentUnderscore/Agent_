@@ -16,6 +16,7 @@ import {
   type UpdateSettings
 } from '../shared/update'
 import { JsonStore } from './storage/json-store'
+import { SettingsWriteQueue } from './storage/settings-write-queue'
 
 const defaults = (defaultUpdateChannel: UpdateChannel): Settings => ({
   version: 1,
@@ -46,6 +47,7 @@ const defaults = (defaultUpdateChannel: UpdateChannel): Settings => ({
 export class SettingsService {
   private readonly store: JsonStore<Settings>
   private readonly defaultUpdateChannel: UpdateChannel
+  private readonly updates: SettingsWriteQueue<Settings>
   /** Main uses this to add or remove the tray after the preference changes. */
   onKeepRunningInTray: ((enabled: boolean) => void) | undefined
   /** Main uses this to reschedule automatic update checks after the preference changes. */
@@ -54,6 +56,10 @@ export class SettingsService {
   constructor(file: string, defaultUpdateChannel: UpdateChannel = 'stable') {
     this.defaultUpdateChannel = defaultUpdateChannel
     this.store = new JsonStore(file, () => defaults(defaultUpdateChannel))
+    this.updates = new SettingsWriteQueue(
+      () => this.read(),
+      (next) => this.store.write(next)
+    )
   }
 
   async read(): Promise<Settings> {
@@ -113,79 +119,74 @@ export class SettingsService {
   }
 
   async setModule(id: string, enabled: boolean): Promise<Settings> {
-    const current = await this.read()
-    const next: Settings = { ...current, modules: { ...current.modules, [id]: enabled } }
-    await this.store.write(next)
-    return next
+    return this.updates.run((current) => ({
+      ...current,
+      modules: { ...current.modules, [id]: enabled }
+    }))
   }
 
   async setAvatarPackEnabled(id: string, enabled: boolean): Promise<Settings> {
-    const current = await this.read()
-    const disabled = new Set(current.disabledAvatarPacks)
-    if (enabled) disabled.delete(id)
-    else disabled.add(id)
-    const next: Settings = {
-      ...current,
-      disabledAvatarPacks: [...disabled],
-      ...(enabled
-        ? {}
-        : {
-            defaultAvatarPack:
-              current.defaultAvatarPack === id ? undefined : current.defaultAvatarPack
-          })
-    }
-    await this.store.write(next)
-    return next
+    return this.updates.run((current) => {
+      const disabled = new Set(current.disabledAvatarPacks)
+      if (enabled) disabled.delete(id)
+      else disabled.add(id)
+      return {
+        ...current,
+        disabledAvatarPacks: [...disabled],
+        ...(enabled
+          ? {}
+          : {
+              defaultAvatarPack:
+                current.defaultAvatarPack === id ? undefined : current.defaultAvatarPack
+            })
+      }
+    })
   }
 
   async setDefaultAvatarPack(id: string): Promise<Settings> {
-    const next: Settings = { ...(await this.read()), defaultAvatarPack: id }
-    await this.store.write(next)
-    return next
+    return this.updates.run((current) => ({ ...current, defaultAvatarPack: id }))
   }
 
   async setDefaultAvatarBackground(color: string | null): Promise<Settings> {
-    const next: Settings = { ...(await this.read()), defaultAvatarBackground: color }
-    await this.store.write(next)
-    return next
+    return this.updates.run((current) => ({ ...current, defaultAvatarBackground: color }))
   }
 
   /** Change the global model defaults and the free/paid starting mode. */
   async setAgentDefaults(input: SetAgentDefaultsInput): Promise<Settings> {
-    const current = await this.read()
-    const next: Settings = { ...current }
-    if (input.freeModel === null) delete next.defaultFreeModel
-    else if (input.freeModel) next.defaultFreeModel = input.freeModel
-    if (input.paidModel === null) delete next.defaultPaidModel
-    else if (input.paidModel) next.defaultPaidModel = input.paidModel
-    if (input.spendMode) next.defaultSpendMode = input.spendMode
-    await this.store.write(next)
-    return next
+    return this.updates.run((current) => {
+      const next: Settings = { ...current }
+      if (input.freeModel === null) delete next.defaultFreeModel
+      else if (input.freeModel) next.defaultFreeModel = input.freeModel
+      if (input.paidModel === null) delete next.defaultPaidModel
+      else if (input.paidModel) next.defaultPaidModel = input.paidModel
+      if (input.spendMode) next.defaultSpendMode = input.spendMode
+      return next
+    })
   }
 
   /** Set or clear the parent folder for new workspaces. */
   async setWorkspaceRoot(root: string | null): Promise<Settings> {
-    const current = await this.read()
-    const next: Settings = { ...current }
-    const trimmed = root?.trim()
-    if (trimmed) next.workspaceRoot = trimmed
-    else delete next.workspaceRoot
-    await this.store.write(next)
-    return next
+    return this.updates.run((current) => {
+      const next: Settings = { ...current }
+      const trimmed = root?.trim()
+      if (trimmed) next.workspaceRoot = trimmed
+      else delete next.workspaceRoot
+      return next
+    })
   }
 
   /** Set or clear the folder generated images are saved to. */
   async setImagesRoot(root: string | null): Promise<Settings> {
-    const current = await this.read()
-    const next: Settings = { ...current }
     const trimmed = root?.trim()
     if (trimmed && !isAbsolute(trimmed)) {
       throw new Error('Images folder must be an absolute path')
     }
-    if (trimmed) next.imagesRoot = trimmed
-    else delete next.imagesRoot
-    await this.store.write(next)
-    return next
+    return this.updates.run((current) => {
+      const next: Settings = { ...current }
+      if (trimmed) next.imagesRoot = trimmed
+      else delete next.imagesRoot
+      return next
+    })
   }
 
   /** Persist one or two small preferences and notify listeners. */
@@ -215,8 +216,7 @@ export class SettingsService {
       >
     >
   ): Promise<Settings> {
-    const next: Settings = { ...(await this.read()), ...patch }
-    await this.store.write(next)
+    const next = await this.updates.run((current) => ({ ...current, ...patch }))
     if (patch.keepRunningInTray !== undefined) {
       this.onKeepRunningInTray?.(patch.keepRunningInTray)
     }

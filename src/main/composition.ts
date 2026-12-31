@@ -57,6 +57,8 @@ import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 import { defaultUpdateChannel, type AppChannel } from '../shared/channel'
 import { createMcpWiring, wireBroker } from './mcp-wiring'
 import { openAppDatabase, type AppDatabase } from './storage/database'
+import type { SessionForkRepository } from './storage/domain-ports'
+import { migrateLegacyDomains } from './storage/domain-storage'
 import { A2aTaskStore, listTaskExposureIds } from './a2a/task-store'
 import { A2A_TOKEN_SECRET_KEY, SecretStore } from './storage/secrets'
 import { SafeStorageCipher } from './credentials/safe-storage'
@@ -154,9 +156,10 @@ const osFiles: OsFileApi = {
  */
 function createSessionForks(
   port: OpenCodePort,
-  storageRoot: string
+  storageRoot: string,
+  repository?: SessionForkRepository
 ): Pick<Services, 'forks' | 'forkService'> {
-  const forks = new SessionForkStore(join(storageRoot, 'session-forks.json'))
+  const forks = new SessionForkStore(join(storageRoot, 'session-forks.json'), repository)
   return { forks, forkService: new ForkService(port, forks) }
 }
 
@@ -306,7 +309,8 @@ function buildServices(
   database: AppDatabase
 ): Services {
   const { secrets, ready } = createSecrets(database, storageRoot)
-  const core = createCore(storageRoot, channel, secrets)
+  const domains = migrateLegacyDomains(database.db, storageRoot)
+  const core = createCore(storageRoot, channel, secrets, domains)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
   const { credentials, adapterPort, broker, decisions } = createMcpWiring(
     settings,
@@ -331,6 +335,7 @@ function buildServices(
     teams,
     images,
     storageRoot,
+    ...(domains.a2ui ? { a2uiRepository: domains.a2ui } : {}),
     getOrchestrator: () => orchestratorRef.current
   })
   const terminal = createTerminal({
@@ -375,7 +380,7 @@ function buildServices(
     terminal,
     chat: { bridges, port, chatRunner, supervisor },
     harness,
-    forks: createSessionForks(port, storageRoot),
+    forks: createSessionForks(port, storageRoot, domains.forks ?? undefined),
     harnesses: createHarnesses(supervisor, port, settings)
   })
 }

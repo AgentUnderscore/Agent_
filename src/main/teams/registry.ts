@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { CreateTeamInput } from '../../shared/team-contracts'
 import type { Team, TeamMember } from '../../shared/team-types'
-import { JsonStore } from '../storage/json-store'
+import type { TeamRepository } from '../storage/domain-ports'
+import { JsonTeamRepository } from '../storage/json-domain-adapters'
 
 /** A partial update to a team. */
 export interface TeamPatch {
@@ -12,14 +13,14 @@ export interface TeamPatch {
 
 /** Store reusable teams: a named roster plus the brief it works from. */
 export class TeamRegistry {
-  private readonly store: JsonStore<Team[]>
+  private readonly repository: TeamRepository
 
-  constructor(file: string) {
-    this.store = new JsonStore(file, () => [])
+  constructor(file: string, repository?: TeamRepository) {
+    this.repository = repository ?? new JsonTeamRepository(file)
   }
 
   async list(): Promise<Team[]> {
-    return this.store.read()
+    return this.repository.list()
   }
 
   async get(id: string): Promise<Team | undefined> {
@@ -27,7 +28,6 @@ export class TeamRegistry {
   }
 
   async create(input: CreateTeamInput & { presetID?: string }): Promise<Team> {
-    const teams = await this.list()
     const now = Date.now()
     const team: Team = {
       id: randomUUID(),
@@ -38,7 +38,7 @@ export class TeamRegistry {
       createdAt: now,
       updatedAt: now
     }
-    await this.store.write([...teams, team])
+    await this.repository.save(team)
     return team
   }
 
@@ -52,16 +52,14 @@ export class TeamRegistry {
     if (patch.brief !== undefined) next.brief = patch.brief.trim()
     if (patch.members !== undefined) next.members = patch.members
 
-    const updated = [...teams]
-    updated[index] = next
-    await this.store.write(updated)
+    await this.repository.save(next)
     return next
   }
 
   async remove(id: string): Promise<Team[]> {
     const teams = await this.list()
     const next = teams.filter((team) => team.id !== id)
-    await this.store.write(next)
+    await this.repository.remove(id)
     return next
   }
 }

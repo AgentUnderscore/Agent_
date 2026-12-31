@@ -14,6 +14,7 @@ import type { ProjectRegistry } from './projects/registry'
 import type { RoleRegistry } from './roles/registry'
 import type { ScheduleProposalService } from './schedules/proposals'
 import type { SettingsService } from './settings'
+import type { A2uiFeedRepository } from './storage/domain-ports'
 import type { TeamRegistry } from './teams/registry'
 import type { ToolboxService } from './tools/service'
 import type { ImagesFolderResolver } from './workspaces/images'
@@ -35,6 +36,8 @@ export interface ChatStackDeps {
   images: ImagesFolderResolver
   /** App-managed storage root for the A2UI feed and other app files. */
   storageRoot: string
+  /** SQLite A2UI feed repository when the domain marker exists; JSON otherwise. */
+  a2uiRepository?: A2uiFeedRepository
   getOrchestrator: () => PeerRoomOrchestrator | null
 }
 
@@ -76,7 +79,10 @@ export function createChatStack(deps: ChatStackDeps): ChatStack {
     deps.settings,
     deps.decisions,
     join(deps.storageRoot, 'a2ui.json'),
-    delegatePort ? { delegate: delegatePort } : {}
+    {
+      ...(delegatePort ? { delegate: delegatePort } : {}),
+      ...(deps.a2uiRepository ? { a2uiRepository: deps.a2uiRepository } : {})
+    }
   )
   const port = bridges.port
   const chatRunner = createChatRunner({

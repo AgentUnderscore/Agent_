@@ -593,6 +593,19 @@ describe('SettingsService ACP profiles', () => {
     expect(next.acpProfiles).toEqual(profiles)
     expect((await service.read()).acpProfiles).toEqual(profiles)
   })
+
+  it('serializes concurrent preference writes so neither patch is lost', async () => {
+    const service = new SettingsService(await tempFile())
+    const [first, second] = await Promise.all([
+      service.setPreference({ showOpenCodeAgents: false }),
+      service.setPreference({ keepRunningInTray: true })
+    ])
+    expect(first.showOpenCodeAgents).toBe(false)
+    expect(second.keepRunningInTray).toBe(true)
+    const read = await service.read()
+    expect(read.showOpenCodeAgents).toBe(false)
+    expect(read.keepRunningInTray).toBe(true)
+  })
 })
 
 describe('SettingsService claude path', () => {

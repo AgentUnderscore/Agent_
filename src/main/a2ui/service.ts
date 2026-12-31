@@ -10,7 +10,8 @@ import {
 } from '../../shared/a2ui-channel'
 import type { AppEvent } from '../../shared/events'
 import type { PromptOptions } from '../../shared/prompt-types'
-import { JsonStore } from '../storage/json-store'
+import type { A2uiFeedRepository, A2uiFeedSnapshot } from '../storage/domain-ports'
+import { JsonA2uiFeedRepository } from '../storage/json-domain-adapters'
 
 /** Sends one prompt to the session that owns an A2UI surface. */
 export type A2uiPromptSender = (
@@ -22,12 +23,6 @@ export type A2uiPromptSender = (
 /** Pushes an A2UI feed change to the renderer. */
 export type A2uiNotifier = (event: AppEvent) => void
 
-interface A2uiFeedFile {
-  version: 1
-  surfaces: A2uiSurfaceRecord[]
-  actions: A2uiActionRecord[]
-}
-
 interface FeedState {
   surfaces: A2uiSurfaceRecord[]
   actions: A2uiActionRecord[]
@@ -35,7 +30,7 @@ interface FeedState {
 
 interface ServiceInternals {
   state: FeedState
-  store: JsonStore<A2uiFeedFile>
+  store: A2uiFeedRepository
   loaded: Promise<void> | null
   writes: Promise<void>
   notifier: A2uiNotifier | null
@@ -82,25 +77,30 @@ function prune(state: FeedState): void {
 }
 
 async function ensureLoaded(s: ServiceInternals): Promise<void> {
-  if (!s.loaded) {
-    s.loaded = s.store.read().then((data) => {
-      s.state.surfaces = Array.isArray(data.surfaces) ? data.surfaces : []
-      s.state.actions = Array.isArray(data.actions) ? data.actions : []
-    })
+  if (s.loaded) return s.loaded
+  const load = s.store.load().then((data) => {
+    s.state.surfaces = Array.isArray(data.surfaces) ? data.surfaces : []
+    s.state.actions = Array.isArray(data.actions) ? data.actions : []
+  })
+  s.loaded = load
+  try {
+    await load
+  } catch (error) {
+    // A failed load must not poison every later call until restart.
+    if (s.loaded === load) s.loaded = null
+    throw error
   }
-  return s.loaded
 }
 
 /** Write the feed atomically, chaining writes and never failing the caller on disk errors. */
 function persist(s: ServiceInternals): Promise<void> {
-  const snapshot: A2uiFeedFile = {
-    version: 1,
+  const snapshot: A2uiFeedSnapshot = {
     surfaces: s.state.surfaces,
     actions: s.state.actions
   }
   const next = s.writes
     .catch(() => undefined)
-    .then(() => s.store.write(snapshot))
+    .then(() => s.store.save(snapshot))
     .catch((error) => {
       console.warn(`[a2ui] could not persist feed: ${messageOf(error)}`)
     })
@@ -219,7 +219,7 @@ function buildActionRecord(
  */
 export class A2uiService {
   state: FeedState = { surfaces: [], actions: [] }
-  store: JsonStore<A2uiFeedFile>
+  store: A2uiFeedRepository
   loaded: Promise<void> | null = null
   writes: Promise<void> = Promise.resolve()
   notifier: A2uiNotifier | null = null
@@ -233,13 +233,10 @@ export class A2uiService {
     file: string,
     send: A2uiPromptSender,
     now: () => number = () => Date.now(),
-    makeID: () => string = randomUUID
+    makeID: () => string = randomUUID,
+    repository?: A2uiFeedRepository
   ) {
-    this.store = new JsonStore<A2uiFeedFile>(file, () => ({
-      version: 1,
-      surfaces: [],
-      actions: []
-    }))
+    this.store = repository ?? new JsonA2uiFeedRepository(file)
     this.send = send
     this.now = now
     this.makeID = makeID

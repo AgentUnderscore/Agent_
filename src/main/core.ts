@@ -11,6 +11,7 @@ import { McpRegistry } from './mcp/registry'
 import { ProjectRegistry } from './projects/registry'
 import { RoleRegistry } from './roles/registry'
 import { SettingsService } from './settings'
+import type { DomainStores } from './storage/domain-storage'
 import type { SecretStore } from './storage/secrets'
 import { TeamRegistry } from './teams/registry'
 import { imagesFolderOf, type ImagesFolderResolver } from './workspaces/images'
@@ -50,11 +51,16 @@ function workspaceFolderForChannel(channel: AppChannel): string {
   return folderName(title)
 }
 
-/** The settings store, folder layout and registries every other service depends on. */
+/**
+ * The settings store, folder layout and registries every other service depends
+ * on; each registry uses its SQLite repository when the domain marker exists
+ * and falls back to the legacy JSON store otherwise.
+ */
 export function createCore(
   storageRoot: string,
   channel: AppChannel,
-  secrets: Pick<SecretStore, 'get' | 'set'>
+  secrets: Pick<SecretStore, 'get' | 'set'>,
+  domains: DomainStores
 ): Core {
   const settings = new SettingsService(
     join(storageRoot, 'settings.json'),
@@ -66,11 +72,22 @@ export function createCore(
     workspaceFolderForChannel(channel)
   )
   const images = imagesFolderOf({ settings, locations })
-  const registry = new BotRegistry(join(storageRoot, 'bots'), () => locations.agentParent(), images)
-  const roles = new RoleRegistry(join(storageRoot, 'roles.json'))
-  const teams = new TeamRegistry(join(storageRoot, 'teams.json'))
-  const projects = new ProjectRegistry(join(storageRoot, 'projects.json'))
-  const chats = new ChatRegistry(new ChatStore(join(storageRoot, 'chats')), images)
+  const registry = new BotRegistry(
+    join(storageRoot, 'bots'),
+    () => locations.agentParent(),
+    images,
+    domains.bots ?? undefined
+  )
+  const roles = new RoleRegistry(join(storageRoot, 'roles.json'), domains.roles ?? undefined)
+  const teams = new TeamRegistry(join(storageRoot, 'teams.json'), domains.teams ?? undefined)
+  const projects = new ProjectRegistry(
+    join(storageRoot, 'projects.json'),
+    domains.projects ?? undefined
+  )
+  const chats = new ChatRegistry(
+    new ChatStore(join(storageRoot, 'chats'), domains.chats ?? undefined),
+    images
+  )
   const discovery = new McpDiscovery(settings, join(app.getPath('home'), '.config', 'opencode'))
   const materializer = new McpMaterializer({
     settings,

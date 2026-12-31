@@ -126,6 +126,119 @@ const HARNESS_ADOPTION: Record<string, Array<[string, string]>> = {
   ]
 }
 
+const DOMAIN_SCHEMA = `
+CREATE TABLE IF NOT EXISTS bots (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  workspace TEXT NOT NULL,
+  role_id TEXT NOT NULL,
+  preset_id TEXT,
+  model_json BLOB,
+  profile_json BLOB NOT NULL,
+  appearance_json BLOB,
+  position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bots_by_position ON bots(position);
+CREATE TABLE IF NOT EXISTS roles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  icon_role TEXT NOT NULL,
+  instructions TEXT NOT NULL,
+  tool_policy_json BLOB NOT NULL,
+  permission_rules_json BLOB,
+  skill_ids_json BLOB NOT NULL,
+  builtin INTEGER NOT NULL,
+  position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS roles_by_position ON roles(position);
+CREATE TABLE IF NOT EXISTS teams (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  brief TEXT NOT NULL,
+  preset_id TEXT,
+  members_json BLOB NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS teams_by_position ON teams(position);
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  folder TEXT NOT NULL,
+  brief TEXT NOT NULL,
+  teams_json BLOB,
+  agents_json BLOB,
+  participants_json BLOB NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS projects_by_position ON projects(position);
+CREATE TABLE IF NOT EXISTS chats (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  workspace TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  brief TEXT,
+  teams_json BLOB,
+  project_id TEXT,
+  project_team_id TEXT,
+  project_team_name TEXT,
+  custom_roster INTEGER,
+  participants_json BLOB NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chats_by_position ON chats(position);
+CREATE INDEX IF NOT EXISTS chats_by_session ON chats(session_id);
+CREATE INDEX IF NOT EXISTS chats_by_project ON chats(project_id);
+CREATE INDEX IF NOT EXISTS chats_by_bot ON chats(bot_id);
+CREATE TABLE IF NOT EXISTS session_forks (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  fork_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('history', 'briefing')),
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_forks_by_source ON session_forks(source_id, seq);
+CREATE INDEX IF NOT EXISTS session_forks_by_fork ON session_forks(fork_id);
+CREATE TABLE IF NOT EXISTS a2ui_surfaces (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  session_id TEXT NOT NULL,
+  title TEXT,
+  messages_json BLOB NOT NULL,
+  surface_ids_json BLOB NOT NULL,
+  component_count INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS a2ui_surfaces_by_session ON a2ui_surfaces(session_id, seq);
+CREATE TABLE IF NOT EXISTS a2ui_actions (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  session_id TEXT NOT NULL,
+  surface_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  context_json BLOB NOT NULL,
+  source_component_id TEXT,
+  timestamp TEXT,
+  user_message TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'failed')),
+  error TEXT,
+  prompt_text TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS a2ui_actions_by_session ON a2ui_actions(session_id, seq);
+`
+
 function existingColumns(db: DatabaseSync, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>
   return new Set(rows.map((row) => row.name))
@@ -185,6 +298,13 @@ export const APP_MIGRATIONS: Migration[] = [
           updated_at INTEGER NOT NULL
         );
       `)
+    }
+  },
+  {
+    version: 3,
+    name: 'domain-repositories',
+    up(db) {
+      db.exec(DOMAIN_SCHEMA)
     }
   }
 ]

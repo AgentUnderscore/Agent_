@@ -43,17 +43,26 @@ describe('openAppDatabase', () => {
         'harness_rooms',
         'harness_room_events',
         'a2a_tasks',
-        'secrets'
+        'secrets',
+        'bots',
+        'roles',
+        'teams',
+        'projects',
+        'chats',
+        'session_forks',
+        'a2ui_surfaces',
+        'a2ui_actions'
       ])
     )
-    expect(database.applied).toEqual([1, 2])
+    expect(database.applied).toEqual([1, 2, 3])
     expect(
       database.db
         .prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version')
         .all() as unknown as unknown[]
     ).toEqual([
       { version: 1, name: 'harness-baseline', applied_at: 1234 },
-      { version: 2, name: 'a2a-tasks-and-secrets', applied_at: 1234 }
+      { version: 2, name: 'a2a-tasks-and-secrets', applied_at: 1234 },
+      { version: 3, name: 'domain-repositories', applied_at: 1234 }
     ])
     expect((database.db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys).toBe(1)
     expect(
@@ -75,13 +84,13 @@ describe('openAppDatabase', () => {
     first.close()
 
     const reopened = openAppDatabase(file)
-    expect(reopened.applied).toEqual([1, 2])
+    expect(reopened.applied).toEqual([1, 2, 3])
     expect(
       reopened.db.prepare("SELECT name FROM harness_rooms WHERE id = 'r1'").get()
     ).toEqual({ name: 'Room' })
     expect(
       reopened.db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()
-    ).toEqual({ count: 2 })
+    ).toEqual({ count: 3 })
     reopened.close()
   })
 
@@ -130,7 +139,7 @@ describe('openAppDatabase', () => {
     expect(
       database.db.prepare("SELECT id, task_id FROM harness_inbox WHERE id = 'i1'").get()
     ).toEqual({ id: 'i1', task_id: null })
-    expect(database.applied).toEqual([1, 2])
+    expect(database.applied).toEqual([1, 2, 3])
     database.close()
   })
 
@@ -169,6 +178,26 @@ describe('openAppDatabase', () => {
       }>
     ).map((row) => row.name)
     expect(indexes).toContain('a2a_tasks_by_exposure_context')
+    database.close()
+  })
+
+  it('creates domain tables with JSONB BLOB columns and query indexes', () => {
+    const database = openAppDatabase(tempDb())
+    const botColumns = (
+      database.db.prepare('PRAGMA table_info(bots)').all() as unknown as Array<{
+        name: string
+        type: string
+      }>
+    )
+    expect(botColumns.find((column) => column.name === 'profile_json')?.type).toBe('BLOB')
+    const chatIndexes = (
+      database.db.prepare("PRAGMA index_list('chats')").all() as unknown as Array<{
+        name: string
+      }>
+    ).map((row) => row.name)
+    expect(chatIndexes).toEqual(
+      expect.arrayContaining(['chats_by_session', 'chats_by_project', 'chats_by_bot'])
+    )
     database.close()
   })
 

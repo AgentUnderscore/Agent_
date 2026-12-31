@@ -24,13 +24,16 @@ import { ScheduleBridge } from './schedules/bridge'
 import { buildScheduleTools } from './schedules/bridge-tools'
 import type { ScheduleProposalService } from './schedules/proposals'
 import type { SettingsService } from './settings'
+import type { A2uiFeedRepository } from './storage/domain-ports'
 import { ToolboxBridge } from './tools/bridge'
 import { buildBridgeTools } from './tools/bridge-tools'
 import type { ToolboxService } from './tools/service'
 
-/** Optional experimental bridges wired only when the harness orchestrator is enabled. */
+/** Optional experimental bridges and repository overrides wired by composition. */
 export interface McpBridgeOptions {
   delegate?: DelegateSessionPort
+  /** SQLite A2UI feed repository when the domain marker exists; JSON otherwise. */
+  a2uiRepository?: A2uiFeedRepository
 }
 
 /** When to use: the client-MCP bridges and port produced by main composition. */
@@ -98,8 +101,12 @@ export function createMcpBridges(
   // registered for the directory before an action prompt reaches OpenCode.
   const bridgedPort = withMcpBridges(adapterPort, bridges)
   const port = withBrowserSessionTeardown(bridgedPort, browser)
-  const a2ui = new A2uiService(a2uiFile, (sessionID, text, options) =>
-    port.prompt(sessionID, text, options)
+  const a2ui = new A2uiService(
+    a2uiFile,
+    (sessionID, text, options) => port.prompt(sessionID, text, options),
+    undefined,
+    undefined,
+    options.a2uiRepository
   )
   return {
     toolboxBridge,

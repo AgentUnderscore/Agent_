@@ -6,7 +6,8 @@ import type { CreateProjectInput } from '../../shared/project-contracts'
 import type { Project, ProjectTeamRef } from '../../shared/project-types'
 import { initializeWorkspaceRepo } from '../workspaces/git'
 import { workspaceFolder } from '../workspaces/locations'
-import { JsonStore } from '../storage/json-store'
+import type { ProjectRepository } from '../storage/domain-ports'
+import { JsonProjectRepository } from '../storage/json-domain-adapters'
 
 /** A partial update to a project. */
 export interface ProjectPatch {
@@ -38,14 +39,14 @@ async function requireProjectParent(parent: string): Promise<string> {
 
 /** Store projects: a folder plus the roster and brief that run inside it. */
 export class ProjectRegistry {
-  private readonly store: JsonStore<Project[]>
+  private readonly repository: ProjectRepository
 
-  constructor(file: string) {
-    this.store = new JsonStore(file, () => [])
+  constructor(file: string, repository?: ProjectRepository) {
+    this.repository = repository ?? new JsonProjectRepository(file)
   }
 
   async list(): Promise<Project[]> {
-    return this.store.read()
+    return this.repository.list()
   }
 
   async get(id: string): Promise<Project | undefined> {
@@ -53,7 +54,6 @@ export class ProjectRegistry {
   }
 
   async create(input: CreateProjectInput): Promise<Project> {
-    const projects = await this.list()
     const id = randomUUID()
     let folder: string
     if (input.newFolder) {
@@ -78,7 +78,7 @@ export class ProjectRegistry {
       createdAt: now,
       updatedAt: now
     }
-    await this.store.write([...projects, project])
+    await this.repository.save(project)
     return project
   }
 
@@ -94,9 +94,7 @@ export class ProjectRegistry {
     if (patch.teams !== undefined) next.teams = patch.teams.length ? patch.teams : undefined
     if (patch.agents !== undefined) next.agents = patch.agents.length ? patch.agents : undefined
 
-    const updated = [...projects]
-    updated[index] = next
-    await this.store.write(updated)
+    await this.repository.save(next)
     return next
   }
 
@@ -106,16 +104,14 @@ export class ProjectRegistry {
     const index = projects.findIndex((project) => project.id === id)
     if (index === -1) throw new Error('Project not found')
     const project: Project = { ...projects[index], participants, updatedAt: Date.now() }
-    const updated = [...projects]
-    updated[index] = project
-    await this.store.write(updated)
+    await this.repository.save(project)
     return project
   }
 
   async remove(id: string): Promise<Project[]> {
     const projects = await this.list()
     const next = projects.filter((project) => project.id !== id)
-    await this.store.write(next)
+    await this.repository.remove(id)
     return next
   }
 }

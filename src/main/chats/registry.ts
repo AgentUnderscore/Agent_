@@ -10,7 +10,7 @@ import { initializeWorkspaceRepo } from '../workspaces/git'
 import { imagesRule, type ImagesFolderResolver } from '../workspaces/images'
 import { workspaceFolder } from '../workspaces/locations'
 import { writePlanAgent } from '../workspaces/plan-agent'
-import type { ChatStore } from './store'
+import type { ChatStorage } from './store'
 
 /** Record fields a roster replacement can set alongside the participants. */
 export interface RosterMeta {
@@ -164,12 +164,12 @@ async function writeChatAgents(file: string, content: string): Promise<void> {
 /** Store chats and materialise their workspace into callable agents. */
 export class ChatRegistry {
   constructor(
-    private readonly store: ChatStore,
+    private readonly store: ChatStorage,
     private readonly images?: ImagesFolderResolver
   ) {}
 
   async list(): Promise<Chat[]> {
-    return this.store.read()
+    return this.store.list()
   }
 
   async create(
@@ -230,8 +230,7 @@ export class ChatRegistry {
       createdAt: Date.now(),
       updatedAt: Date.now()
     }
-    const chats = await this.store.read()
-    await this.store.write([...chats, chat])
+    await this.store.save(chat)
     return chat
   }
 
@@ -251,23 +250,21 @@ export class ChatRegistry {
     /** True when the roster is not the team's own, so project sync leaves it alone. */
     customRoster?: boolean
   }): Promise<Chat> {
-    const chats = await this.store.read()
-    const index = chats.findIndex((chat) => chat.sessionID === input.sessionID)
+    const chats = await this.store.list()
+    const existing = chats.find((chat) => chat.sessionID === input.sessionID)
     const now = Date.now()
-    if (index !== -1) {
+    if (existing) {
       const chat: Chat = {
-        ...chats[index],
+        ...existing,
         workspace: input.workspace,
         projectID: input.projectID,
         projectTeamID: input.teamID,
         projectTeamName: input.teamName,
         participants: input.participants,
-        customRoster: input.customRoster ?? chats[index].customRoster,
+        customRoster: input.customRoster ?? existing.customRoster,
         updatedAt: now
       }
-      const next = [...chats]
-      next[index] = chat
-      await this.store.write(next)
+      await this.store.save(chat)
       return chat
     }
 
@@ -285,7 +282,7 @@ export class ChatRegistry {
       createdAt: now,
       updatedAt: now
     }
-    await this.store.write([...chats, chat])
+    await this.store.save(chat)
     return chat
   }
 
@@ -295,26 +292,22 @@ export class ChatRegistry {
     byTeam: Map<string, ChatParticipant[]>,
     fallback: ChatParticipant[]
   ): Promise<void> {
-    const chats = await this.store.read()
+    const chats = await this.store.list()
     const now = Date.now()
-    await this.store.write(
-      chats.map((chat) => {
-        if (chat.projectID !== projectID || chat.customRoster) return chat
-        const teamRoster = chat.projectTeamID ? byTeam.get(chat.projectTeamID) : undefined
-        return { ...chat, participants: teamRoster ?? fallback, updatedAt: now }
-      })
-    )
+    for (const chat of chats) {
+      if (chat.projectID !== projectID || chat.customRoster) continue
+      const teamRoster = chat.projectTeamID ? byTeam.get(chat.projectTeamID) : undefined
+      await this.store.save({ ...chat, participants: teamRoster ?? fallback, updatedAt: now })
+    }
   }
 
   async attachSession(id: string, sessionID: string): Promise<Chat> {
-    const chats = await this.store.read()
-    const index = chats.findIndex((chat) => chat.id === id)
-    if (index === -1) throw new Error('Chat not found')
+    const chats = await this.store.list()
+    const current = chats.find((chat) => chat.id === id)
+    if (!current) throw new Error('Chat not found')
 
-    const chat: Chat = { ...chats[index], sessionID, updatedAt: Date.now() }
-    const next = [...chats]
-    next[index] = chat
-    await this.store.write(next)
+    const chat: Chat = { ...current, sessionID, updatedAt: Date.now() }
+    await this.store.save(chat)
     return chat
   }
 
@@ -328,11 +321,9 @@ export class ChatRegistry {
     resolved: ResolvedParticipant[],
     meta: RosterMeta = {}
   ): Promise<Chat> {
-    const chats = await this.store.read()
-    const index = chats.findIndex((chat) => chat.id === id)
-    if (index === -1) throw new Error('Chat not found')
+    const current = (await this.store.list()).find((chat) => chat.id === id)
+    if (!current) throw new Error('Chat not found')
 
-    const current = chats[index]
     const projectChat = Boolean(current.projectID)
     const participants = resolved.map((item) => item.participant)
     const brief = meta.brief ?? current.brief
@@ -384,19 +375,15 @@ export class ChatRegistry {
       customRoster: meta.customRoster ?? true,
       updatedAt: Date.now()
     }
-    const next = [...chats]
-    next[index] = chat
-    await this.store.write(next)
+    await this.store.save(chat)
     return chat
   }
 
   /** Rename the chat that owns a session and keep its AGENTS.md heading in step. */
   async renameBySession(sessionID: string, name: string): Promise<Chat | undefined> {
-    const chats = await this.store.read()
-    const index = chats.findIndex((chat) => chat.sessionID === sessionID)
-    if (index === -1) return undefined
+    const current = (await this.store.list()).find((chat) => chat.sessionID === sessionID)
+    if (!current) return undefined
 
-    const current = chats[index]
     const trimmed = name.trim()
     if (!trimmed || trimmed === current.name) return current
 
@@ -412,24 +399,22 @@ export class ChatRegistry {
         )
       )
     }
-    const next = [...chats]
-    next[index] = chat
-    await this.store.write(next)
+    await this.store.save(chat)
     return chat
   }
 
   /** Remove the chat a session belonged to, including its workspace. */
   async removeBySession(sessionID: string): Promise<Chat[]> {
-    const chats = await this.store.read()
+    const chats = await this.store.list()
     const chat = chats.find((item) => item.sessionID === sessionID)
     return chat ? this.remove(chat.id) : chats
   }
 
   async remove(id: string): Promise<Chat[]> {
-    const chats = await this.store.read()
+    const chats = await this.store.list()
     const chat = chats.find((item) => item.id === id)
     const next = chats.filter((item) => item.id !== id)
-    await this.store.write(next)
+    await this.store.remove(id)
     if (!chat || chat.projectID) return next
     // The record is the source of truth; a locked file must not resurrect it.
     await rm(chat.workspace, { recursive: true, force: true }).catch(() => {})

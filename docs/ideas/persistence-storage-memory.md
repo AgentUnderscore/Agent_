@@ -815,6 +815,55 @@ in the app DB; existing JSON files import once.
 - Decide on schedule definitions after edit-race needs are measured; keep run
   log in `schedules.db`.
 
+#### Phase 3 implementation notes (2026-12-31)
+
+- Migration 3 (`domain-repositories`) creates `bots`, `roles`, `teams`,
+  `projects`, `chats`, `session_forks`, `a2ui_surfaces` and `a2ui_actions`.
+  JSON document columns are `BLOB` written with `jsonb(?)` and read with
+  `json(column)`, matching Postgres `jsonb`; adapters own encode/decode.
+- Canonical relational-vs-JSON split per domain:
+  - Bots: identity/name/color/workspace/created/role/preset/order columns;
+    JSONB `model_json`, `profile_json` (profile without `roleID`, never
+    mirrored) and `appearance_json` (avatar/background presence preserved).
+  - Roles: identity/text/builtin/order columns; JSONB `tool_policy_json`,
+    `permission_rules_json`, `skill_ids_json`.
+  - Teams: identity/name/brief/preset/timestamps/order; JSONB `members_json`.
+  - Projects: identity/name/folder/brief/timestamps/order; JSONB `teams_json`,
+    `agents_json`, `participants_json`.
+  - Chats: identity/name/workspace plus indexed relational `session_id`,
+    `bot_id`, `project_id`, team scope, brief, custom-roster flag, timestamps
+    and order; JSONB `teams_json`, `participants_json`.
+  - Session forks: fully relational (`seq`, `fork_id`, `source_id`, `mode`
+    check, `created_at`) with source/fork indexes; replacement re-appends at
+    the end, and duplicate imported rows keep their recorded order.
+  - A2UI: surfaces/actions keep session/title/status/error/ids/timestamps/order
+    relational; JSONB `messages_json`, `surface_ids_json`, `context_json`.
+- Repository ports (`storage/domain-ports.ts`) are async, Electron- and
+  `node:sqlite`-free; SQLite adapters live under `storage/sqlite/`, legacy JSON
+  adapters under `storage/json-domain-adapters.ts`. Registries/stores accept an
+  optional repository and keep their old constructor signatures/JSON behavior
+  when none is passed; `ChatStore` exposes `list/save/remove` over either.
+- `storage/domain-storage.ts` (`migrateLegacyDomains`) runs each import from
+  its documented path and returns the SQLite repository only when the marker
+  exists: `json:bots`, `json:roles`, `json:teams`, `json:projects`,
+  `json:chats`, `json:session-forks`, `json:a2ui`. Absent/malformed files mark
+  imported with zero rows (malformed warns); rows the old readers tolerated get
+  the same defaults (bot profile defaults, empty/missing scalar fallbacks),
+  while unrepresentable rows (missing id or filesystem path, invalid nested
+  member/participant/A2UI row) log a warning and leave no marker. Non-parse I/O or write errors
+  likewise leave no marker and keep the legacy JSON store authoritative for
+  that domain that run. Import transactions insert rows and the marker
+  together, so restart is idempotent and later legacy-file edits are ignored.
+- `SettingsService` read-modify-write mutations are queued so concurrent
+  preference writes cannot overwrite each other; `settings.json` remains
+  versioned config without secrets.
+- Tests: `storage/sqlite/domain-repositories.test.ts` (round-trip and JSONB/
+  column storage), `storage/sqlite/feed-forks.test.ts`, `storage/sqlite/
+  registries.test.ts` (reopen persistence without legacy files), and
+  `storage/domain-imports.test.ts` (startup import of every domain, exact paths,
+  restart idempotency, absent/malformed/wrong-shape files, I/O retry, write
+  error rollback, legacy fallback), plus settings serialization test.
+
 ### Phase 4 - Retention, compaction and backup
 
 Outcome: unbounded logs and task rows do not grow forever; storage can be

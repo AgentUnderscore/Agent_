@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { CreateRoleInput } from '../../shared/role-contracts'
 import { buildDefaultRoles, DEFAULT_ROLE_TOOLS } from '../../shared/roles'
 import type { AgentRole, ToolPermission } from '../../shared/types'
-import { JsonStore } from '../storage/json-store'
+import type { RoleRepository } from '../storage/domain-ports'
+import { JsonRoleRepository } from '../storage/json-domain-adapters'
 
 /** A partial update to a role. */
 export interface RolePatch {
@@ -15,23 +16,22 @@ export interface RolePatch {
 
 /** Store the role library, seeding the shipped roles on first read. */
 export class RoleRegistry {
-  private readonly store: JsonStore<AgentRole[]>
+  private readonly repository: RoleRepository
 
-  constructor(file: string) {
-    this.store = new JsonStore(file, () => buildDefaultRoles())
+  constructor(file: string, repository?: RoleRepository) {
+    this.repository = repository ?? new JsonRoleRepository(file)
   }
 
   async list(): Promise<AgentRole[]> {
-    const roles = await this.store.read()
+    const roles = await this.repository.list()
     const defaults = buildDefaultRoles()
     const known = new Set(roles.map((role) => role.id))
     const missing = defaults.filter((role) => !known.has(role.id))
     if (missing.length === 0) return roles
     // A newly shipped builtin must reach existing installs without touching
     // roles the user already has or has edited.
-    const merged = [...roles, ...missing]
-    await this.store.write(merged)
-    return merged
+    for (const role of missing) await this.repository.save(role)
+    return [...roles, ...missing]
   }
 
   /** One role by id, or undefined when it no longer exists. */
@@ -40,7 +40,7 @@ export class RoleRegistry {
   }
 
   async create(input: CreateRoleInput): Promise<AgentRole> {
-    const roles = await this.list()
+    await this.list()
     const role: AgentRole = {
       id: randomUUID(),
       name: input.name.trim(),
@@ -51,7 +51,7 @@ export class RoleRegistry {
       skillIDs: [],
       builtin: false
     }
-    await this.store.write([...roles, role])
+    await this.repository.save(role)
     return role
   }
 
@@ -70,9 +70,7 @@ export class RoleRegistry {
       ...(patch.toolPolicy ? { toolPolicy: { ...current.toolPolicy, ...patch.toolPolicy } } : {})
     }
 
-    const updated = [...roles]
-    updated[index] = next
-    await this.store.write(updated)
+    await this.repository.save(next)
     return next
   }
 
@@ -81,8 +79,7 @@ export class RoleRegistry {
     const role = roles.find((item) => item.id === id)
     if (!role) throw new Error('Role not found')
     if (role.builtin) throw new Error('Built-in roles cannot be deleted')
-    const next = roles.filter((item) => item.id !== id)
-    await this.store.write(next)
-    return next
+    await this.repository.remove(id)
+    return roles.filter((item) => item.id !== id)
   }
 }

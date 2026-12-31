@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { AgentIconRef, AgentProfile, Bot, ModelRef } from '../../shared/types'
 import { DEFAULT_ROLE_ID } from '../../shared/roles'
-import { JsonStore } from '../storage/json-store'
+import type { BotRepository } from '../storage/domain-ports'
+import { JsonBotRepository } from '../storage/json-domain-adapters'
 import { initializeWorkspaceRepo } from '../workspaces/git'
 import type { ImagesFolderResolver } from '../workspaces/images'
 import { workspaceFolder } from '../workspaces/locations'
@@ -54,14 +55,15 @@ function withProfile(bot: Bot): Bot {
 
 /** Store and create bots, and keep every bot workspace scaffolded. */
 export class BotRegistry {
-  private readonly store: JsonStore<Bot[]>
+  private readonly repository: BotRepository
 
   constructor(
     root: string,
     private readonly agentParent: () => Promise<string> = async () => join(root, 'agents'),
-    private readonly images?: ImagesFolderResolver
+    private readonly images?: ImagesFolderResolver,
+    repository?: BotRepository
   ) {
-    this.store = new JsonStore(join(root, 'bots.json'), () => [])
+    this.repository = repository ?? new JsonBotRepository(join(root, 'bots.json'))
   }
 
   /** The images folder this agent's AGENTS.md should name, when known. */
@@ -70,7 +72,7 @@ export class BotRegistry {
   }
 
   async list(): Promise<Bot[]> {
-    const bots = await this.store.read()
+    const bots = await this.repository.list()
     return bots.map(withProfile)
   }
 
@@ -125,7 +127,7 @@ export class BotRegistry {
     }
     await scaffoldWorkspace(bot, instructions, await this.imagesFolder())
     await initializeWorkspaceRepo(bot.workspace)
-    await this.store.write([...bots, bot])
+    await this.repository.save(bot)
     return bot
   }
 
@@ -165,9 +167,7 @@ export class BotRegistry {
       next.profile = profile
     }
 
-    const updated = [...bots]
-    updated[index] = next
-    await this.store.write(updated)
+    await this.repository.save(next)
     return next
   }
 }
