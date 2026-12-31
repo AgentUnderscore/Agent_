@@ -74,14 +74,16 @@ const project = (folder: string): Project => ({
 function deps(
   directories: { bots?: string[]; chats?: string[]; projects?: string[] },
   servers: McpServerConfig[],
-  overrides: McpOpenCodeServer[] = []
+  overrides: McpOpenCodeServer[] = [],
+  secretValues: Record<string, string> = {}
 ): ConstructorParameters<typeof McpMaterializer>[0] {
   return {
     settings: { read: async () => settings(servers) },
     bots: { list: async () => (directories.bots ?? []).map(bot) },
     chats: { list: async () => (directories.chats ?? []).map(chat) },
     projects: { list: async () => (directories.projects ?? []).map(project) },
-    discovery: { list: async () => overrides }
+    discovery: { list: async () => overrides },
+    secrets: { get: async (key) => secretValues[key] ?? null }
   }
 }
 
@@ -136,6 +138,82 @@ describe('McpMaterializer', () => {
 
     expect(await serverNames(target)).toEqual(['docs'])
     await expect(serverNames(other)).rejects.toThrow()
+  })
+
+  it('resolves stored environment and header secrets only into workspace configs', async () => {
+    const a = await tempFolder()
+    const files: McpServerConfig = {
+      name: 'files',
+      transport: 'local',
+      command: 'files-mcp',
+      environment: ['FILES_TOKEN'],
+      enabled: true
+    }
+    const api: McpServerConfig = {
+      name: 'api',
+      transport: 'remote',
+      url: 'https://api.example/mcp',
+      headers: ['X-API-Key'],
+      enabled: true
+    }
+    const materializer = new McpMaterializer(
+      deps({ bots: [a] }, [files, api], [], {
+        'mcp:files:env:FILES_TOKEN': 'abc',
+        'mcp:api:header:X-API-Key': 'api-key'
+      })
+    )
+
+    await materializer.reconcile()
+
+    expect(await serversIn(a)).toEqual({
+      files: {
+        type: 'local',
+        command: ['files-mcp'],
+        environment: { FILES_TOKEN: 'abc' }
+      },
+      api: {
+        type: 'remote',
+        url: 'https://api.example/mcp',
+        headers: { 'X-API-Key': 'api-key' }
+      }
+    })
+    expect(materializer.issues()).toEqual({})
+  })
+
+  it('skips a server with a missing secret, records the reason and removes its stale config', async () => {
+    const a = await tempFolder()
+    await mkdir(join(a, '.opencode'), { recursive: true })
+    await writeFile(
+      join(a, '.opencode', 'opencode.json'),
+      JSON.stringify({
+        mcp: {
+          servers: {
+            files: {
+              type: 'local',
+              command: ['files-mcp'],
+              environment: { FILES_TOKEN: 'old' }
+            }
+          }
+        }
+      }),
+      'utf8'
+    )
+    const files: McpServerConfig = {
+      name: 'files',
+      transport: 'local',
+      command: 'files-mcp',
+      environment: ['FILES_TOKEN'],
+      headers: ['X-API-Key'],
+      enabled: true
+    }
+    const materializer = new McpMaterializer(deps({ bots: [a] }, [files, remote]))
+
+    await materializer.reconcile()
+
+    expect(await serverNames(a)).toEqual(['docs'])
+    expect(materializer.issues()).toEqual({
+      files: 'Missing stored secrets: environment FILES_TOKEN, header X-API-Key'
+    })
   })
 
   it('writes a discovered disable override into every workspace', async () => {

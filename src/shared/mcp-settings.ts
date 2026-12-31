@@ -1,22 +1,28 @@
 import { z } from 'zod'
 import { oauthSchema } from './oauth'
 
-/** The fields a stored server and a to-be-added server share. */
+/** The non-secret fields a stored server and a to-be-added server share. */
 const serverFields = {
   name: z.string().min(1),
   title: z.string().optional(),
   transport: z.enum(['local', 'remote']),
   command: z.string().min(1).optional(),
-  url: z.string().min(1).optional(),
-  environment: z.record(z.string(), z.string()).optional()
+  url: z.string().min(1).optional()
 }
 
-/** Validate one app-owned MCP server definition, including OAuth references. */
+/** Secret values accepted from the add form; main moves them into SecretStore. */
+const secretValueFields = {
+  environment: z.record(z.string(), z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional()
+}
+
+/** Validate one stored app-owned MCP server: names only, never secret values. */
 export const mcpServerConfigSchema = z.object({
   ...serverFields,
+  environment: z.array(z.string().min(1)).optional(),
+  headers: z.array(z.string().min(1)).optional(),
   enabled: z.boolean(),
-  oauth: oauthSchema.optional(),
-  headers: z.record(z.string(), z.string()).optional()
+  oauth: oauthSchema.optional()
 })
 
 /** Validate an MCP server enablement change. */
@@ -33,7 +39,7 @@ export const setMcpDiscoveredSchema = z.object({
 
 /** Validate a new MCP server; a local one needs a command, a remote one a URL. */
 export const addMcpServerSchema = z
-  .object(serverFields)
+  .object({ ...serverFields, ...secretValueFields })
   .refine((config) => config.transport !== 'local' || Boolean(config.command), {
     message: 'A local MCP server needs a command',
     path: ['command']

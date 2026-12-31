@@ -48,10 +48,11 @@ export interface McpServerConfig {
   transport: McpTransport
   command?: string
   url?: string
-  environment?: Record<string, string>
+  /** Environment variable names whose values live in SecretStore, never settings. */
+  environment?: string[]
   oauth?: McpOAuthConfig
-  /** Static headers for API-key servers (`oauth: none`). */
-  headers?: Record<string, string>
+  /** Static header names for API-key servers; values live in SecretStore. */
+  headers?: string[]
   enabled: boolean
 }
 

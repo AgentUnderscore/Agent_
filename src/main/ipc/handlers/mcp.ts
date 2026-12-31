@@ -10,6 +10,7 @@ import {
 import { workspaceListSchema } from '../../../shared/workspace-contracts'
 import type { Services } from '../../composition'
 import { envRequirements, presetEnvRequirements } from '../../mcp/oauth'
+import { withMaterializationIssues } from '../../mcp/status'
 import { requireBot } from '../require-bot'
 
 /** The workspace whose MCP servers the tools column lists. */
@@ -52,8 +53,10 @@ async function openSignInPage(url: string): Promise<void> {
 export function registerMcpHandlers(services: Services): void {
   ipcMain.handle('mcp:list', async (_event, input: unknown) => {
     const parsed = workspaceListSchema.parse(input)
-    return services.port.mcpServers(await directoryFor(services, parsed))
+    const infos = await services.port.mcpServers(await directoryFor(services, parsed))
+    return withMaterializationIssues(infos, services.mcpConfig.issues())
   })
+  ipcMain.handle('mcp:secretStorageAvailable', () => services.secrets.available())
   ipcMain.handle('mcp:discover', () => services.mcpDiscovery.list())
   ipcMain.handle('mcp:brokerAuthorize', async (_event, input: unknown) => {
     const { name } = mcpBrokerAuthorizeSchema.parse(input)

@@ -32,27 +32,39 @@ export function useActiveMcpScope(): { botID: string | null; chatID: string | nu
   return { botID, chatID }
 }
 
-/** Shown while no workspace is selected; a stable value keeps renders flat. */
+/** Shown while no workspace is selected; stable values keep renders flat. */
 const NO_STATUS: Record<string, McpServerState> = {}
+const NO_ERRORS: Record<string, string> = {}
 
 /** How often a `pending` server is re-read; it settles on OpenCode's clock, not ours. */
 const PENDING_POLL_MS = 3000
 
+/** What one read knows: each known server's state and any visible reason. */
+interface McpStatusSnapshot {
+  statuses: Record<string, McpServerState>
+  errors: Record<string, string>
+}
+
 /**
- * Read the live state of the servers this page knows. A failed read is an empty
- * map, never a throw: status is decoration, so the rows stay unbadged.
+ * Read the live state and error reason of the servers this page knows. A failed
+ * read is empty, never a throw: status is decoration, so the rows stay unbadged.
  */
-async function readStatuses(
+async function readStatusSnapshot(
   input: { botID: string } | { chatID: string },
   known: Set<string>
-): Promise<Record<string, McpServerState>> {
+): Promise<McpStatusSnapshot> {
   try {
-    const infos = await window.api.listMcpServers(input)
-    return Object.fromEntries(
-      infos.filter((info) => known.has(info.name)).map((info) => [info.name, info.status])
-    )
+    const infos = (await window.api.listMcpServers(input)).filter((info) => known.has(info.name))
+    const errors: Record<string, string> = {}
+    for (const info of infos) {
+      if (info.error) errors[info.name] = info.error
+    }
+    return {
+      statuses: Object.fromEntries(infos.map((info) => [info.name, info.status])),
+      errors
+    }
   } catch {
-    return NO_STATUS
+    return { statuses: NO_STATUS, errors: NO_ERRORS }
   }
 }
 
@@ -75,12 +87,15 @@ export function useMcpStatuses({
   discovered: McpOpenCodeServer[]
 }): {
   statuses: Record<string, McpServerState>
+  /** Why a known server failed, as main reports it, e.g. a missing stored secret. */
+  errors: Record<string, string>
   /** Re-read the active workspace's states; resolves once they are in state. */
   reload: () => Promise<void>
 } {
   const [result, setResult] = useState<{
     scope: string
     statuses: Record<string, McpServerState>
+    errors: Record<string, string>
   } | null>(null)
   const scope = chatID ? `chat:${chatID}` : botID ? `bot:${botID}` : null
   /** Newest read started; a read only applies if nothing newer has applied. */
@@ -99,11 +114,11 @@ export function useMcpStatuses({
     (scopeKey: string, input: { botID: string } | { chatID: string }, known: Set<string>) => {
       const ticket = ++generation.current
       const read = queue.current.then(async () => {
-        const statuses = await readStatuses(input, known)
+        const snapshot = await readStatusSnapshot(input, known)
         // A read for a scope the page has left never paints over the new one.
         if (ticket <= applied.current || scopeKey !== active.current) return
         applied.current = ticket
-        setResult({ scope: scopeKey, statuses })
+        setResult({ scope: scopeKey, ...snapshot })
       })
       queue.current = read.catch(() => undefined)
       return read
@@ -154,8 +169,10 @@ export function useMcpStatuses({
   }, [scope, result, reload])
 
   // A result for another workspace says nothing about this one.
+  const current = scope && result?.scope === scope ? result : null
   return {
-    statuses: scope && result?.scope === scope ? result.statuses : NO_STATUS,
+    statuses: current ? current.statuses : NO_STATUS,
+    errors: current ? current.errors : NO_ERRORS,
     reload
   }
 }

@@ -2,6 +2,8 @@ import type { McpPreset, McpServerConfig } from '../../shared/mcp'
 import type { AddMcpServerInput, ApplyMcpPresetInput } from '../../shared/mcp-settings'
 import type { Settings } from '../../shared/settings'
 import type { SettingsService } from '../settings'
+import type { SecretStore } from '../storage/secrets'
+import { storeMcpServerSecrets } from './secrets'
 
 /** A preset server definition, before enablement is decided. */
 type PresetDefinition = Omit<McpServerConfig, 'enabled'>
@@ -32,6 +34,7 @@ function enableExisting(
 export class McpRegistry {
   constructor(
     private readonly settings: Pick<SettingsService, 'read' | 'setPreference'>,
+    private readonly secrets: Pick<SecretStore, 'set'>,
     private readonly onChange?: () => Promise<void> | void
   ) {}
 
@@ -45,13 +48,25 @@ export class McpRegistry {
     return this.commit(await this.settings.setPreference({ mcpServers }))
   }
 
-  /** Add a server, enabled; a duplicate name is refused. */
+  /** Add a server, enabled; a duplicate name is refused. Secret values move to SecretStore. */
   async add(input: AddMcpServerInput): Promise<Settings> {
     const current = await this.settings.read()
     if (current.mcpServers.some((server) => server.name === input.name)) {
       throw new Error(`An MCP server named "${input.name}" already exists`)
     }
-    const mcpServers = [...current.mcpServers, { ...input, enabled: true }]
+    const { environment, headers, ...fields } = input
+    const secretRefs = await storeMcpServerSecrets(
+      input.name,
+      {
+        ...(environment ? { environment } : {}),
+        ...(headers ? { headers } : {})
+      },
+      this.secrets
+    )
+    const mcpServers: McpServerConfig[] = [
+      ...current.mcpServers,
+      { ...fields, ...secretRefs, enabled: true }
+    ]
     return this.commit(await this.settings.setPreference({ mcpServers }))
   }
 

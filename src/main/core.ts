@@ -11,6 +11,7 @@ import { McpRegistry } from './mcp/registry'
 import { ProjectRegistry } from './projects/registry'
 import { RoleRegistry } from './roles/registry'
 import { SettingsService } from './settings'
+import type { SecretStore } from './storage/secrets'
 import { TeamRegistry } from './teams/registry'
 import { imagesFolderOf, type ImagesFolderResolver } from './workspaces/images'
 import { folderName, WorkspaceLocations } from './workspaces/locations'
@@ -50,7 +51,11 @@ function workspaceFolderForChannel(channel: AppChannel): string {
 }
 
 /** The settings store, folder layout and registries every other service depends on. */
-export function createCore(storageRoot: string, channel: AppChannel): Core {
+export function createCore(
+  storageRoot: string,
+  channel: AppChannel,
+  secrets: Pick<SecretStore, 'get' | 'set'>
+): Core {
   const settings = new SettingsService(
     join(storageRoot, 'settings.json'),
     defaultUpdateChannel(channel)
@@ -67,8 +72,15 @@ export function createCore(storageRoot: string, channel: AppChannel): Core {
   const projects = new ProjectRegistry(join(storageRoot, 'projects.json'))
   const chats = new ChatRegistry(new ChatStore(join(storageRoot, 'chats')), images)
   const discovery = new McpDiscovery(settings, join(app.getPath('home'), '.config', 'opencode'))
-  const materializer = new McpMaterializer({ settings, bots: registry, chats, projects, discovery })
-  const mcp = new McpRegistry(settings, () => materializer.reconcile())
+  const materializer = new McpMaterializer({
+    settings,
+    bots: registry,
+    chats,
+    projects,
+    discovery,
+    secrets
+  })
+  const mcp = new McpRegistry(settings, secrets, () => materializer.reconcile())
   return {
     settings,
     locations,

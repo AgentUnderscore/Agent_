@@ -201,7 +201,10 @@ export interface DesktopApi {
     command?: string
     url?: string
     environment?: Record<string, string>
+    headers?: Record<string, string>
   }): Promise<Settings>
+  /** Whether the OS keychain can persist MCP secrets in this run. */
+  mcpSecretStorageAvailable(): Promise<boolean>
   applyMcpPreset(input: {
     id: string
     selection?: Array<{ name: string; scope?: string[] }>

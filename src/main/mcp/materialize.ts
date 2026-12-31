@@ -13,6 +13,12 @@ export interface BrokeredRoute {
 /** Resolves a server name to its proxy route; null when it is not brokered. */
 export type BrokeredResolve = (name: string) => BrokeredRoute | null
 
+/** A stored server after its secret names were resolved to values for config writing. */
+export interface ResolvedMcpServer extends Omit<McpServerConfig, 'environment' | 'headers'> {
+  environment?: Record<string, string>
+  headers?: Record<string, string>
+}
+
 /** The OpenCode `oauth` value an entry may carry. */
 type OAuthEntry = Record<string, unknown> | false
 
@@ -51,7 +57,7 @@ function readConfig(text: string): Config {
 }
 
 /** The remote fields a server supplies: headers and its OAuth block. */
-function remoteExtras(server: McpServerConfig): {
+function remoteExtras(server: ResolvedMcpServer): {
   headers?: Record<string, string>
   oauth?: OAuthEntry
 } {
@@ -66,7 +72,7 @@ function remoteExtras(server: McpServerConfig): {
 
 /** One app-owned server as OpenCode expects it; null when it cannot be written. */
 function toEntry(
-  server: McpServerConfig,
+  server: ResolvedMcpServer,
   brokered?: BrokeredResolve
 ): ServerEntry | null {
   if (server.transport === 'remote') {
@@ -127,9 +133,10 @@ function toOverride(server: McpOpenCodeServer, prior: unknown): ServerEntry | nu
 /** Replace the names this app manages in `mcp.servers`, leaving the rest untouched. */
 function mergeServers(
   config: Config,
-  servers: McpServerConfig[],
+  servers: ResolvedMcpServer[],
   overrides: McpOpenCodeServer[],
-  brokered?: BrokeredResolve
+  brokered?: BrokeredResolve,
+  managedNames: Iterable<string> = []
 ): Config {
   const existingMcp = isObject(config.mcp) ? config.mcp : {}
   const existingServers = isObject(existingMcp.servers) ? { ...existingMcp.servers } : {}
@@ -137,7 +144,8 @@ function mergeServers(
 
   const managed = new Set([
     ...servers.map((server) => server.name),
-    ...overrides.map((server) => server.name)
+    ...overrides.map((server) => server.name),
+    ...managedNames
   ])
   // A `disabled: true` entry in a workspace is an override this app wrote;
   // once the server is re-enabled it is no longer passed, so drop it here.
@@ -166,14 +174,15 @@ function mergeServers(
  */
 export async function writeMcpConfig(
   directory: string,
-  servers: McpServerConfig[],
+  servers: ResolvedMcpServer[],
   overrides: McpOpenCodeServer[] = [],
-  brokered?: BrokeredResolve
+  brokered?: BrokeredResolve,
+  managedNames?: Iterable<string>
 ): Promise<void> {
   const folder = join(directory, '.opencode')
   const file = join(folder, 'opencode.json')
   await mkdir(folder, { recursive: true })
   const config = readConfig(existsSync(file) ? await readFile(file, 'utf8') : '')
-  const next = mergeServers(config, servers, overrides, brokered)
+  const next = mergeServers(config, servers, overrides, brokered, managedNames)
   await writeFile(file, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
 }

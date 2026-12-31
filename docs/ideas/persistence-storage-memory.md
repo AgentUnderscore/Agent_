@@ -761,6 +761,30 @@ from `SecretStore` at materialization, with missing secrets visible and skipped.
 Scope, fallback and tests are detailed under Secrets above. It is tracked
 separately so A2A durability does not depend on MCP schema/UI changes.
 
+#### Phase 2b implementation notes (2026-12-31)
+
+- Stored `McpServerConfig.environment`/`.headers` are name arrays; plaintext
+  maps are rejected by `mcpServerConfigSchema`. Add-server input still accepts
+  value maps and `McpRegistry.add` moves them into `SecretStore` under
+  `mcp:<server>:env:<name>` / `mcp:<server>:header:<name>`, keeping only names.
+- `main/storage/mcp-secrets-migration.ts` runs once at startup after the A2A
+  token migration (shared `writeSettingsFile`), stores legacy plaintext maps in
+  `SecretStore` (memory when no keychain), replaces them with name arrays, and
+  records `legacy_imports` source `settings:mcpServers.secrets`; no values are
+  logged. `wireBroker` waits for startup migrations before reconciling configs.
+- `McpMaterializer` resolves names through `main/mcp/secrets.ts` before writing
+  workspace config. A server with a missing secret is skipped, its stale
+  workspace entry is removed, and the reason (`Missing stored secrets: ...`, no
+  values) is kept in `McpMaterializer.issues()`; `mcp:list` merges it as a
+  failed `McpServerInfo` row and the MCP settings rows display it.
+- `settings.read()` now falls back the MCP block alone (alongside A2A) when
+  persisted `mcpServers` is invalid, instead of discarding unrelated prefs.
+- The add-server dialog notes keychain persistence and shows a session-only
+  notice when `mcp:secretStorageAvailable` reports no keychain.
+- Tests: `shared/mcp-settings.test.ts`, `mcp/secrets` via
+  `materializer.test.ts`, `registry.test.ts`, `status.test.ts`,
+  `storage/mcp-secrets-migration.test.ts`, plus settings fallback tests.
+
 ### Phase 3 - JSON domain data to repositories
 
 Outcome: bots, roles, teams, projects, chats, session forks and A2UI feed live

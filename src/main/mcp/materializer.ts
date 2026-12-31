@@ -3,8 +3,14 @@ import type { BotRegistry } from '../bots/registry'
 import type { ChatRegistry } from '../chats/registry'
 import type { ProjectRegistry } from '../projects/registry'
 import type { SettingsService } from '../settings'
+import type { SecretStore } from '../storage/secrets'
 import type { McpDiscovery } from './discovery-service'
-import { writeMcpConfig, type BrokeredResolve } from './materialize'
+import {
+  writeMcpConfig,
+  type BrokeredResolve,
+  type ResolvedMcpServer
+} from './materialize'
+import { resolveMcpServers } from './secrets'
 
 /**
  * When to use: after enabling, adding or applying an MCP server, or at startup,
@@ -13,6 +19,7 @@ import { writeMcpConfig, type BrokeredResolve } from './materialize'
 export class McpMaterializer {
   /** Resolves a brokered server to its proxy route; null when it is not brokered. */
   private brokered: BrokeredResolve = () => null
+  private currentIssues: Record<string, string> = {}
 
   constructor(
     private readonly deps: {
@@ -21,8 +28,22 @@ export class McpMaterializer {
       chats: Pick<ChatRegistry, 'list'>
       projects: Pick<ProjectRegistry, 'list'>
       discovery: Pick<McpDiscovery, 'list'>
+      secrets: Pick<SecretStore, 'get'>
     }
   ) {}
+
+  /** Servers skipped at the last materialization because a referenced secret was missing. */
+  issues(): Record<string, string> {
+    return { ...this.currentIssues }
+  }
+
+  private async resolve(
+    servers: McpServerConfig[]
+  ): Promise<{ servers: ResolvedMcpServer[]; skippedNames: string[] }> {
+    const next = await resolveMcpServers(servers, this.deps.secrets)
+    this.currentIssues = next.issues
+    return { servers: next.servers, skippedNames: next.skippedNames }
+  }
 
   /**
    * When to use: point brokered servers at the proxy instead of their upstream, so
@@ -35,10 +56,17 @@ export class McpMaterializer {
 
   /** Materialize a fixed set into every known workspace. */
   async apply(servers: McpServerConfig[]): Promise<void> {
+    const resolved = await this.resolve(servers)
     const overrides = await this.overrides()
     for (const directory of await this.directories()) {
       try {
-        await writeMcpConfig(directory, servers, overrides, this.brokered)
+        await writeMcpConfig(
+          directory,
+          resolved.servers,
+          overrides,
+          this.brokered,
+          resolved.skippedNames
+        )
       } catch (error) {
         // One unwritable workspace must not stop the others from updating.
         console.error(`[mcp] could not write ${directory}/.opencode/opencode.json`, error)
@@ -55,7 +83,14 @@ export class McpMaterializer {
   /** Read settings and apply to one workspace directory (used after create). */
   async applyTo(directory: string): Promise<void> {
     const settings = await this.deps.settings.read()
-    await writeMcpConfig(directory, settings.mcpServers, await this.overrides(), this.brokered)
+    const resolved = await this.resolve(settings.mcpServers)
+    await writeMcpConfig(
+      directory,
+      resolved.servers,
+      await this.overrides(),
+      this.brokered,
+      resolved.skippedNames
+    )
   }
 
   /** The discovered servers the app disables through a workspace override. */

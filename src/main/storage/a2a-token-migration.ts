@@ -1,7 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import type { DatabaseSync } from 'node:sqlite'
-import { dirname } from 'node:path'
+import { loadLegacySettingsForMigration, recordLegacyImport } from './legacy-imports'
 import { A2A_TOKEN_SECRET_KEY, type SecretStore } from './secrets'
+import { writeSettingsFile } from './settings-file'
 
 /** Marker stored in `legacy_imports` after the one-time settings token migration. */
 export const A2A_TOKEN_MIGRATION_SOURCE = 'settings:a2aServer.token'
@@ -14,27 +14,6 @@ export interface MigrateA2aTokenDeps {
   now?: () => number
 }
 
-function recordMarker(deps: MigrateA2aTokenDeps): void {
-  deps.db
-    .prepare('INSERT OR REPLACE INTO legacy_imports (source, imported_at) VALUES (?, ?)')
-    .run(A2A_TOKEN_MIGRATION_SOURCE, (deps.now ?? Date.now)())
-}
-
-function hasMarker(deps: MigrateA2aTokenDeps): boolean {
-  return (
-    deps.db.prepare('SELECT 1 AS present FROM legacy_imports WHERE source = ?').get(
-      A2A_TOKEN_MIGRATION_SOURCE
-    ) !== undefined
-  )
-}
-
-async function writeSettings(file: string, value: unknown): Promise<void> {
-  await mkdir(dirname(file), { recursive: true })
-  const temporary = `${file}.tmp`
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  await rename(temporary, file)
-}
-
 /**
  * When to use: app startup after opening the app database and SecretStore.
  * Moves a legacy plaintext `a2aServer.token` into encrypted secret storage
@@ -42,39 +21,28 @@ async function writeSettings(file: string, value: unknown): Promise<void> {
  * a marker so the migration runs once. Returns whether a token was migrated.
  */
 export async function migrateLegacyA2aToken(deps: MigrateA2aTokenDeps): Promise<boolean> {
-  if (hasMarker(deps)) return false
-  let raw: unknown
-  try {
-    raw = JSON.parse(await readFile(deps.settingsFile, 'utf8'))
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    if (code === 'ENOENT') {
-      recordMarker(deps)
-      return false
-    }
-    // A malformed settings file cannot hold a trustworthy token; do not rewrite it.
-    console.warn('[storage] skipping legacy A2A token migration; settings.json is unreadable')
-    return false
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    recordMarker(deps)
-    return false
-  }
-  const record = raw as Record<string, unknown>
+  const record = await loadLegacySettingsForMigration({
+    settingsFile: deps.settingsFile,
+    db: deps.db,
+    source: A2A_TOKEN_MIGRATION_SOURCE,
+    unreadableLabel: 'legacy A2A token migration',
+    ...(deps.now ? { now: deps.now } : {})
+  })
+  if (!record) return false
   const a2a = record.a2aServer
   if (!a2a || typeof a2a !== 'object' || Array.isArray(a2a)) {
-    recordMarker(deps)
+    recordLegacyImport(deps.db, A2A_TOKEN_MIGRATION_SOURCE, (deps.now ?? Date.now)())
     return false
   }
   const a2aRecord = a2a as Record<string, unknown>
   const legacyToken = typeof a2aRecord.token === 'string' ? a2aRecord.token.trim() : ''
   if (!('token' in a2aRecord)) {
-    recordMarker(deps)
+    recordLegacyImport(deps.db, A2A_TOKEN_MIGRATION_SOURCE, (deps.now ?? Date.now)())
     return false
   }
   if (legacyToken) await deps.secrets.set(A2A_TOKEN_SECRET_KEY, legacyToken)
   delete a2aRecord.token
-  await writeSettings(deps.settingsFile, record)
-  recordMarker(deps)
+  await writeSettingsFile(deps.settingsFile, record)
+  recordLegacyImport(deps.db, A2A_TOKEN_MIGRATION_SOURCE, (deps.now ?? Date.now)())
   return legacyToken.length > 0
 }

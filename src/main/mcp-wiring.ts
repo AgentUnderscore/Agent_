@@ -58,12 +58,20 @@ function startBroker(broker: McpBrokerService, config: McpMaterializer): void {
 
 /**
  * When to use: main composition starting the MCP broker; route proxy names and
- * reconcile configs once the broker is listening.
+ * reconcile configs once startup secret migrations have settled and the broker
+ * is listening.
  */
-export function wireBroker(broker: McpBrokerService, config: McpMaterializer): void {
+export function wireBroker(
+  broker: McpBrokerService,
+  config: McpMaterializer,
+  ready?: Promise<void>
+): void {
   // Configs must point at the port the broker actually bound, so reconcile runs
   // once it is listening; before that, `urlFor` answers null and a server would
   // be written with its upstream instead of the proxy.
   config.useBroker((name) => broker.routeFor(name))
-  startBroker(broker, config)
+  // Legacy plaintext MCP secrets must move into SecretStore before reconcile
+  // resolves names; a failed migration must not stop the broker starting.
+  const settled = ready ? ready.catch(() => undefined) : Promise.resolve()
+  void settled.then(() => startBroker(broker, config))
 }

@@ -22,6 +22,10 @@ const preset: McpPreset = {
   ]
 }
 
+function secretSink(): { set: (key: string, value: string) => Promise<void> } {
+  return { set: async () => undefined }
+}
+
 function settingsWith(mcpServers: McpServerConfig[]): {
   settings: { read: () => Promise<Settings>; setPreference: (patch: object) => Promise<Settings> }
   written: () => McpServerConfig[]
@@ -52,10 +56,47 @@ const google = (name: string): McpServerConfig => ({
   }
 })
 
+describe('McpRegistry.add', () => {
+  it('stores environment and header values in SecretStore and keeps only names in settings', async () => {
+    const values = new Map<string, string>()
+    const secrets = {
+      set: async (key: string, value: string): Promise<void> => {
+        values.set(key, value)
+      }
+    }
+    const { settings, written } = settingsWith([])
+    const registry = new McpRegistry(settings, secrets)
+
+    const added = await registry.add({
+      name: 'files',
+      transport: 'local',
+      command: 'files-mcp',
+      environment: { FILES_TOKEN: 'secret-env' },
+      headers: { 'X-API-Key': 'secret-header' }
+    })
+
+    expect(added.mcpServers).toEqual([
+      {
+        name: 'files',
+        transport: 'local',
+        command: 'files-mcp',
+        environment: ['FILES_TOKEN'],
+        headers: ['X-API-Key'],
+        enabled: true
+      }
+    ])
+    expect(written()).toEqual(added.mcpServers)
+    expect([...values.entries()]).toEqual([
+      ['mcp:files:env:FILES_TOKEN', 'secret-env'],
+      ['mcp:files:header:X-API-Key', 'secret-header']
+    ])
+  })
+})
+
 describe('McpRegistry.setClientId', () => {
   it('writes the client ID literally on the preset members that exist', async () => {
     const { settings, written } = settingsWith([google('gmail')])
-    const registry = new McpRegistry(settings)
+    const registry = new McpRegistry(settings, secretSink())
 
     await registry.setClientId(preset, 'abc.apps.googleusercontent.com')
 
@@ -66,7 +107,7 @@ describe('McpRegistry.setClientId', () => {
 
   it('drops the retired credential reference, which never reached OpenCode', async () => {
     const { settings, written } = settingsWith([google('gmail')])
-    const registry = new McpRegistry(settings)
+    const registry = new McpRegistry(settings, secretSink())
 
     await registry.setClientId(preset, 'abc.apps.googleusercontent.com')
 
@@ -81,7 +122,7 @@ describe('McpRegistry.setClientId', () => {
       redirectUri: 'http://127.0.0.1:19876/mcp/oauth/callback'
     }
     const { settings, written } = settingsWith([stale])
-    const registry = new McpRegistry(settings)
+    const registry = new McpRegistry(settings, secretSink())
 
     await registry.setClientId(preset, 'abc.apps.googleusercontent.com')
 
@@ -92,7 +133,7 @@ describe('McpRegistry.setClientId', () => {
   it('leaves a server outside the preset alone', async () => {
     const other = { name: 'stripe', transport: 'remote', url: 'https://x', enabled: true } as McpServerConfig
     const { settings, written } = settingsWith([google('gmail'), other])
-    const registry = new McpRegistry(settings)
+    const registry = new McpRegistry(settings, secretSink())
 
     await registry.setClientId(preset, 'abc.apps.googleusercontent.com')
 
@@ -102,7 +143,7 @@ describe('McpRegistry.setClientId', () => {
   it('reconciles the change into every workspace once', async () => {
     const { settings } = settingsWith([google('gmail')])
     const onChange = vi.fn(async () => undefined)
-    const registry = new McpRegistry(settings, onChange)
+    const registry = new McpRegistry(settings, secretSink(), onChange)
 
     await registry.setClientId(preset, 'abc.apps.googleusercontent.com')
 

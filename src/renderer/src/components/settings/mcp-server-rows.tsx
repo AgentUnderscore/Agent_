@@ -111,6 +111,7 @@ export function McpServerList({
   empty,
   noMatch,
   rowErrors,
+  statusErrors,
   statuses,
   broker,
   busy,
@@ -123,6 +124,8 @@ export function McpServerList({
   /** Neither group has a row matching the search. */
   noMatch: boolean
   rowErrors: Record<string, string>
+  /** A failed server's reason as main reports it, e.g. a missing stored secret. */
+  statusErrors?: Record<string, string>
   statuses: Record<string, McpServerState>
   /** The app's broker, which knows about Google tokens OpenCode cannot see. */
   broker?: Record<string, BrokerState>
@@ -144,7 +147,7 @@ export function McpServerList({
           key={server.name}
           server={server}
           status={statuses[server.name]}
-          error={rowErrors[server.name]}
+          error={rowErrors[server.name] ?? statusErrors?.[server.name]}
           brokerText={brokerLine(broker?.[server.name]) ?? undefined}
           checked={server.enabled}
           busy={busy}

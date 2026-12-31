@@ -60,12 +60,20 @@ export class SettingsService {
     const raw = await this.store.read()
     let parsed = settingsSchema.safeParse(raw)
     if (!parsed.success && raw && typeof raw === 'object') {
-      // A bad A2A block falls back alone instead of discarding every preference.
-      const retry = settingsSchema.safeParse({
-        ...(raw as unknown as Record<string, unknown>),
-        a2aServer: defaultA2aServerSettings()
-      })
-      if (retry.success) parsed = retry
+      // A bad A2A or MCP block falls back alone instead of discarding every preference.
+      const record = raw as unknown as Record<string, unknown>
+      const candidates = [
+        { ...record, a2aServer: defaultA2aServerSettings() },
+        { ...record, mcpServers: [] },
+        { ...record, a2aServer: defaultA2aServerSettings(), mcpServers: [] }
+      ]
+      for (const candidate of candidates) {
+        const retry = settingsSchema.safeParse(candidate)
+        if (retry.success) {
+          parsed = retry
+          break
+        }
+      }
     }
     if (!parsed.success) return defaults(this.defaultUpdateChannel)
     // Screen settings are validated separately so one bad screen field falls

@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { McpOpenCodeServer, McpServerConfig } from '../../shared/mcp'
-import { writeMcpConfig } from './materialize'
+import type { McpOpenCodeServer } from '../../shared/mcp'
+import { writeMcpConfig, type ResolvedMcpServer } from './materialize'
 
 const roots: string[] = []
 
@@ -30,7 +30,7 @@ async function readConfig(directory: string): Promise<WrittenConfig> {
   return JSON.parse(text) as WrittenConfig
 }
 
-const local: McpServerConfig = {
+const local: ResolvedMcpServer = {
   name: 'files',
   transport: 'local',
   command: 'npx -y "@scope/files" "C:/My Docs"',
@@ -38,7 +38,7 @@ const local: McpServerConfig = {
   enabled: true
 }
 
-const remote: McpServerConfig = {
+const remote: ResolvedMcpServer = {
   name: 'docs',
   transport: 'remote',
   url: 'https://docs.example/mcp',
@@ -190,7 +190,7 @@ describe('writeMcpConfig', () => {
 
   it('writes oauth and headers on a remote server', async () => {
     const directory = await tempFolder()
-    const secured: McpServerConfig = {
+    const secured: ResolvedMcpServer = {
       name: 'gmail',
       transport: 'remote',
       url: 'https://gmail.googleapis.com/mcp/v1',
@@ -258,7 +258,7 @@ describe('writeMcpConfig', () => {
 
   it('points a brokered server at the proxy with the caller key it needs', async () => {
     const directory = await tempFolder()
-    const gmail: McpServerConfig = {
+    const gmail: ResolvedMcpServer = {
       name: 'gmail',
       transport: 'remote',
       url: 'https://gmailmcp.googleapis.com/mcp/v1',

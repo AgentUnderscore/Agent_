@@ -252,6 +252,7 @@ function useSetupDialog(): {
 function McpSettingsLists({
   servers,
   statuses,
+  statusErrors,
   broker,
   writes,
   signIn,
@@ -261,6 +262,7 @@ function McpSettingsLists({
   /** The app-owned servers, which decide what the presets describe. */
   servers: McpServerConfig[]
   statuses: Record<string, McpServerState>
+  statusErrors: Record<string, string>
   /** The broker's view of the Google rows, which OpenCode's status cannot report. */
   broker: Record<string, BrokerState>
   writes: McpWrites
@@ -294,6 +296,7 @@ function McpSettingsLists({
         empty={search.empty}
         noMatch={search.noMatch}
         rowErrors={writes.rowErrors}
+        statusErrors={statusErrors}
         statuses={statuses}
         broker={broker}
         busy={writes.busy}
@@ -326,7 +329,7 @@ export function McpSettings(): React.JSX.Element {
   const fallbackBot = useAppStore((state) => state.bots[0]?.id ?? null)
   const botID = active.chatID ? null : (active.botID ?? fallbackBot)
   const { chatID } = active
-  const { statuses, reload } = useMcpStatuses({
+  const { statuses, errors: statusErrors, reload } = useMcpStatuses({
     botID,
     chatID,
     servers,
@@ -351,6 +354,7 @@ export function McpSettings(): React.JSX.Element {
       <McpSettingsLists
         servers={servers}
         statuses={statuses}
+        statusErrors={statusErrors}
         broker={broker.statuses}
         writes={writes}
         signIn={signIn}

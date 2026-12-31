@@ -61,6 +61,7 @@ import { A2aTaskStore, listTaskExposureIds } from './a2a/task-store'
 import { A2A_TOKEN_SECRET_KEY, SecretStore } from './storage/secrets'
 import { SafeStorageCipher } from './credentials/safe-storage'
 import { migrateLegacyA2aToken } from './storage/a2a-token-migration'
+import { migrateLegacyMcpSecrets } from './storage/mcp-secrets-migration'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
@@ -292,11 +293,9 @@ function createSecrets(
 ): { secrets: SecretStore; ready: Promise<void> } {
   const secrets = new SecretStore(database.db, new SafeStorageCipher())
   const ready = app.whenReady().then(async () => {
-    await migrateLegacyA2aToken({
-      settingsFile: join(storageRoot, 'settings.json'),
-      secrets,
-      db: database.db
-    })
+    const settingsFile = join(storageRoot, 'settings.json')
+    await migrateLegacyA2aToken({ settingsFile, secrets, db: database.db })
+    await migrateLegacyMcpSecrets({ settingsFile, secrets, db: database.db })
   })
   return { secrets, ready }
 }
@@ -307,7 +306,7 @@ function buildServices(
   database: AppDatabase
 ): Services {
   const { secrets, ready } = createSecrets(database, storageRoot)
-  const core = createCore(storageRoot, channel)
+  const core = createCore(storageRoot, channel, secrets)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
   const { credentials, adapterPort, broker, decisions } = createMcpWiring(
     settings,
@@ -350,7 +349,7 @@ function buildServices(
     toolbox,
     images
   })
-  wireBroker(broker, core.mcpConfig)
+  wireBroker(broker, core.mcpConfig, ready)
   const harness = wireHarness(
     port,
     bridges.hostTools,

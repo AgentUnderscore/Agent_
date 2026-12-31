@@ -14,6 +14,7 @@ const IDS = {
   url: 'mcp-create-url',
   environment: 'mcp-create-environment',
   environmentHint: 'mcp-create-environment-hint',
+  environmentMemory: 'mcp-create-environment-memory',
   environmentError: 'mcp-create-environment-error'
 } as const
 
@@ -266,6 +267,23 @@ function useMcpServerForm(props: {
   return { ...form, ...save }
 }
 
+/** Whether environment values can go to the OS keychain; null until checked. */
+function useMcpSecretStorage(open: boolean): boolean | null {
+  const [available, setAvailable] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    const check = window.api.mcpSecretStorageAvailable().catch(() => false)
+    void check.then((value) => {
+      if (active) setAvailable(value)
+    })
+    return () => {
+      active = false
+    }
+  }, [open])
+  return available
+}
+
 /** One single-line field with its label and its own validation message. */
 function McpInputField({
   id,
@@ -316,15 +334,19 @@ function McpInputField({
 function McpEnvironmentField({
   value,
   error,
+  memoryOnly,
   onChange,
   onBlur
 }: {
   value: string
   error?: string
+  /** The OS keychain is unavailable, so values live only in memory. */
+  memoryOnly: boolean
   onChange: (value: string) => void
   onBlur: () => void
 }): React.JSX.Element {
-  const describedBy = error ? `${IDS.environmentHint} ${IDS.environmentError}` : IDS.environmentHint
+  const base = memoryOnly ? `${IDS.environmentHint} ${IDS.environmentMemory}` : IDS.environmentHint
+  const describedBy = error ? `${base} ${IDS.environmentError}` : base
   return (
     <Stack gap={1}>
       <LabeledField as="label" label={label('settings.mcp.create.environment')}>
@@ -344,6 +366,11 @@ function McpEnvironmentField({
       <HintText id={IDS.environmentHint} className="p-0">
         {label('settings.mcp.create.environmentHint')}
       </HintText>
+      {memoryOnly ? (
+        <HintText id={IDS.environmentMemory} className="p-0">
+          {label('settings.mcp.create.environmentMemoryFallback')}
+        </HintText>
+      ) : null}
       {error ? (
         <HintText id={IDS.environmentError} tone="danger" className="p-0">
           {error}
@@ -354,7 +381,13 @@ function McpEnvironmentField({
 }
 
 /** The draft fields, in the order the dialog asks for them. */
-function McpFields({ form }: { form: McpDraftState }): React.JSX.Element {
+function McpFields({
+  form,
+  memoryOnly
+}: {
+  form: McpDraftState
+  memoryOnly: boolean
+}): React.JSX.Element {
   const { draft, errors, edit, blur, changeTransport } = form
   return (
     <Stack gap={3}>
@@ -390,6 +423,7 @@ function McpFields({ form }: { form: McpDraftState }): React.JSX.Element {
           <McpEnvironmentField
             value={draft.environment}
             error={errors.environment}
+            memoryOnly={memoryOnly}
             onChange={(environment) => edit({ environment })}
             onBlur={() => blur('environment')}
           />
@@ -435,6 +469,7 @@ export function McpCreateDialog({
   onCreated: () => void
 }): React.JSX.Element {
   const form = useMcpServerForm({ existingNames, busy, onAdd, onOpenChange, onCreated })
+  const memoryOnly = useMcpSecretStorage(open) === false
 
   return (
     <CreateDialog
@@ -457,7 +492,7 @@ export function McpCreateDialog({
             </HintText>
           </div>
         ) : null}
-        <McpFields form={form} />
+        <McpFields form={form} memoryOnly={memoryOnly} />
       </Stack>
     </CreateDialog>
   )

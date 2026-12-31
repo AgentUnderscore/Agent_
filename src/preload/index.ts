@@ -85,6 +85,7 @@ const api: DesktopApi = {
   mcpBrokerStatus: (input) => ipcRenderer.invoke('mcp:brokerStatus', input),
   setMcpDiscoveredEnabled: (input) => ipcRenderer.invoke('settings:setMcpDiscovered', input),
   addMcpServer: (input) => ipcRenderer.invoke('settings:addMcpServer', input),
+  mcpSecretStorageAvailable: () => ipcRenderer.invoke('mcp:secretStorageAvailable'),
   applyMcpPreset: (input) => ipcRenderer.invoke('settings:applyMcpPreset', input),
   setMcpPresetEnabled: (input) => ipcRenderer.invoke('settings:setMcpPresetEnabled', input),
   setMcpClientId: (input) => ipcRenderer.invoke('settings:setMcpClientId', input),
