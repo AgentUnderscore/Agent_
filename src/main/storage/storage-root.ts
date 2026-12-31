@@ -20,15 +20,37 @@ export const STORAGE_BOOTSTRAP_FILE = 'storage.json'
 /** Environment override used by dev, tests and the future headless runner. */
 export const STORAGE_ROOT_ENV = 'AGENT_STORAGE_ROOT'
 
-const storageBootstrapSchema = z.object({
-  version: z.literal(1),
-  storageRoot: z.string().trim().min(1).optional()
+/** How a pending storage move treats the chosen target and current data. */
+export type StorageMoveKind = 'move' | 'adopt' | 'fresh'
+
+/** One pending move recorded in `storage.json` for the next launch to apply. */
+export interface StoragePendingMove {
+  from: string
+  to: string
+  kind: StorageMoveKind
+  archiveTarget: boolean
+  requestedAt: number
+}
+
+const pendingMoveSchema = z.object({
+  from: z.string().trim().min(1),
+  to: z.string().trim().min(1),
+  kind: z.enum(['move', 'adopt', 'fresh']),
+  archiveTarget: z.boolean(),
+  requestedAt: z.number()
 })
 
-/** Persisted bootstrap pointer; only the storage location lives here. */
+const storageBootstrapSchema = z.object({
+  version: z.literal(1),
+  storageRoot: z.string().trim().min(1).optional(),
+  pendingMove: pendingMoveSchema.optional()
+})
+
+/** Persisted bootstrap pointer; only the storage location and pending move live here. */
 export interface StorageBootstrap {
   version: 1
   storageRoot?: string
+  pendingMove?: StoragePendingMove
 }
 
 /** Where the storage root came from, for diagnostics and Settings later. */
@@ -105,12 +127,11 @@ export function writeStorageBootstrap(userData: string, config: StorageBootstrap
   renameSync(temporary, path)
 }
 
-function prepareRoot(candidate: string, label: string, home: string): string {
-  const expanded = expandHomePath(candidate.trim(), home)
-  if (!expanded || !isAbsolute(expanded)) {
-    throw new StorageLocationError(`Storage location (${label}) must be an absolute path: ${candidate}`)
-  }
-  const root = resolve(expanded)
+/**
+ * When to use: startup or a pending storage move must confirm a directory
+ * exists (or can be created) and is writable before switching the pointer to it.
+ */
+export function probeStorageDirectory(root: string, label: string): void {
   try {
     if (existsSync(root) && !statSync(root).isDirectory()) {
       throw new StorageLocationError(`Storage location is not a directory: ${root}`)
@@ -126,6 +147,15 @@ function prepareRoot(candidate: string, label: string, home: string): string {
       `Storage location is not usable (${label}): ${root} - ${error instanceof Error ? error.message : String(error)}`
     )
   }
+}
+
+function prepareRoot(candidate: string, label: string, home: string): string {
+  const expanded = expandHomePath(candidate.trim(), home)
+  if (!expanded || !isAbsolute(expanded)) {
+    throw new StorageLocationError(`Storage location (${label}) must be an absolute path: ${candidate}`)
+  }
+  const root = resolve(expanded)
+  probeStorageDirectory(root, label)
   return root
 }
 

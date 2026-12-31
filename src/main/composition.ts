@@ -59,6 +59,7 @@ import { createMcpWiring, wireBroker } from './mcp-wiring'
 import { openAppDatabase, type AppDatabase } from './storage/database'
 import type { SessionForkRepository } from './storage/domain-ports'
 import { migrateLegacyDomains } from './storage/domain-storage'
+import { runStartupStorageMaintenance } from './storage/maintenance'
 import { A2aTaskStore, listTaskExposureIds } from './a2a/task-store'
 import { A2A_TOKEN_SECRET_KEY, SecretStore } from './storage/secrets'
 import { SafeStorageCipher } from './credentials/safe-storage'
@@ -389,6 +390,7 @@ function buildServices(
 export function createServices(channel: AppChannel, storageRoot: string): Services {
   const database = openAppDatabase(join(storageRoot, 'harness-orchestrator.db'))
   try {
+    runStartupStorageMaintenance(database.db)
     return buildServices(channel, storageRoot, database)
   } catch (error) {
     database.close()

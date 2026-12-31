@@ -1,6 +1,6 @@
 # Persistence, storage and memory architecture
 
-Status: Phase 1 implemented (2026-12-31); Phases 2+ proposed.
+Status: Phases 1-3 and Phase 4a implemented (2026-12-31); remaining phases proposed.
 
 Goal: make the local desktop app the canonical, durable store for its domain
 data and agent memory, while keeping the storage seam portable to Postgres for
@@ -876,6 +876,57 @@ moved and backed up safely.
   `storage.json` switch, old copy preserved, existing-folder confirmation) with
   tests for copy failure/rollback; reuse `chooseWorkspaceFolder` for the folder
   picker in the Settings pane.
+
+#### Phase 4a implementation notes (2026-12-31)
+
+- `storage/retention.ts` exports the single `RETENTION_DEFAULTS` /
+  `RetentionPolicy` source: 30 days / min 5,000 / max 20,000 events per
+  room/session, 90 days / max 10,000 A2A tasks per exposure.
+- `storage/retention-prune.ts` (`pruneRetention`) runs in one transaction and:
+  - keeps events within the age window union the newest per-owner minimum, then
+    hard-caps non-protected events at the maximum;
+  - protects active (or unbound) `harness_sessions` entirely; only `closed`
+    sessions age out;
+  - for rooms with non-terminal `harness_tasks`, keeps every event at or after
+    the earliest task `task` event sequence (protects the whole room when that
+    start cannot be found); preserves all events for rooms referenced by a
+    non-terminal `a2a_tasks` row's `metadata.a2a.roomId`;
+  - keeps non-terminal A2A task states (`submitted`, `working`,
+    `input-required`, `auth-required`, unspecified) forever; terminal tasks
+    (`completed`, `failed`, `canceled`, `rejected`) must be within 90 days and
+    within the per-exposure row budget after non-terminal rows.
+- `storage/maintenance.ts` runs pruning from `createServices` before services
+  open, logs nonzero counts, and keeps startup alive if maintenance fails.
+- `storage/backup.ts` creates local database snapshots with `VACUUM INTO`
+  (`createDatabaseBackup` refuses an existing target and verifies
+  `PRAGMA integrity_check`; `backupAppDatabase` picks a unique timestamped file
+  under `<storageRoot>/backups/`). No sync/remote backup.
+- `storage/storage-move.ts` + `storage-move-fs.ts` implement the move/restart
+  orchestrator without UI:
+  - `requestStorageMove` validates the target (absolute, non-overlapping),
+    detects existing Agent_ data, requires an explicit `existingChoice`
+    (`use`/`start-fresh`/`move`), and records `pendingMove` in `storage.json`
+    without touching the current pointer; `cancelPendingStorageMove` clears it.
+  - `completePendingStorageMove` runs in `index.ts` before resolving/opening
+    services and holds the source storage lock across the apply: `move`
+    checkpoints top-level `.db` WALs (failing if a checkpoint is busy), copies
+    app-managed entries (excluding the live lock and SQLite WAL/SHM sidecars)
+    without overwriting unknown target entries, verifies file sizes and copied
+    app DB integrity, and atomically writes `storageRoot`; `adopt` probes the
+    target writable and verifies its app DB before switching to existing target
+    data; `fresh` probes/creates an empty target. Existing target data is
+    archived to a sibling `.before-move-<stamp>` directory when overwriting;
+    symlink/junction paths normalize through their nearest existing ancestor
+    before overlap checks and copying, and a missing source root fails a copy
+    move without switching (adopt/fresh do not read the source and still
+    complete). Any failure
+    cleans partial copies/restores archived target data, leaves the source and
+    pointer intact, retains the pending move for retry, and is shown via
+    `dialog.showErrorBox`; if opening/opening services fails right after a
+    switch, the pointer is restored to the previous root. The old storage copy
+    is always kept.
+- Tests: `storage/retention-prune.test.ts`, `storage/backup.test.ts`,
+  `storage/storage-move.test.ts`. Storage Settings UI remains Phase 4b.
 
 ### Phase 5 - Memory store and vector retrieval
 

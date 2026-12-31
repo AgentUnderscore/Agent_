@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, Notification, screen, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import iconBeta from '../../resources/icon-beta.png?asset'
@@ -19,7 +19,12 @@ import type { Bot } from '../shared/types'
 import { upsertA2uiGuidance } from './a2ui/guidance'
 import { BackgroundService } from './background'
 import { acquireStorageLock } from './storage/storage-lock'
-import { resolveStorageRoot, type StorageRootSource } from './storage/storage-root'
+import { completePendingStorageMove } from './storage/storage-move'
+import {
+  resolveStorageRoot,
+  writeStorageBootstrap,
+  type StorageRootSource
+} from './storage/storage-root'
 import { upsertBrowserGuidance } from './browser/guidance'
 import { LEGACY_DATA_FOLDER, migrateLegacyDataFolder } from './channel-data'
 import { PaidFallback } from './chats/paid-fallback'
@@ -66,6 +71,18 @@ function failStartup(title: string, error: unknown): never {
   throw new Error(message)
 }
 
+/** Put the bootstrap pointer back on the previous root if the app cannot open the new one. */
+function restoreStoragePointer(root: string): void {
+  try {
+    writeStorageBootstrap(
+      userData,
+      resolve(root) === resolve(userData) ? { version: 1 } : { version: 1, storageRoot: root }
+    )
+  } catch (error) {
+    console.error('[storage] could not restore previous storage pointer', error)
+  }
+}
+
 function openStartupStorage(): { root: string; source: StorageRootSource; release: () => void } {
   try {
     const resolved = resolveStorageRoot({ userData })
@@ -78,12 +95,23 @@ function openStartupStorage(): { root: string; source: StorageRootSource; releas
 
 registerWorkspaceScheme()
 
+const storageMove = completePendingStorageMove({ userData })
+if (storageMove.status === 'failed') {
+  console.error(`[storage] pending move failed: ${storageMove.error}`)
+  dialog.showErrorBox('Storage move failed', storageMove.error)
+} else if (storageMove.status !== 'none') {
+  console.info(`[storage] storage move ${storageMove.status}: ${storageMove.to}`)
+}
+
 const startupStorage = openStartupStorage()
 let services: Services
 try {
   services = createServices(channel, startupStorage.root)
 } catch (error) {
   startupStorage.release()
+  if (storageMove.status !== 'none' && storageMove.status !== 'failed') {
+    restoreStoragePointer(storageMove.from)
+  }
   failStartup('Storage could not be opened', error)
 }
 let mainWindow: BrowserWindow | null = null
