@@ -10,6 +10,7 @@ import { Separator } from '@/components/ui/separator'
 import { useAppStore } from '@/stores/app-store'
 import type { MemorySettingsActionResult } from '@/stores/app-state'
 import { MemoryRebuildDialog } from './memory-rebuild-dialog'
+import { MemorySettingsCandidates } from './memory-settings-candidates'
 import { MemoryProviderFields, MemorySemanticRecall } from './memory-settings-fields'
 import { MemorySettingsStatus } from './memory-settings-status'
 import { SettingsFocusSection, SettingsSaveActions } from './settings-section'
@@ -171,6 +172,8 @@ export function MemorySettings(): React.JSX.Element {
           focus={focus}
         />
       ) : null}
+      <Separator />
+      <MemorySettingsCandidates />
     </SettingsFocusSection>
   )
 }

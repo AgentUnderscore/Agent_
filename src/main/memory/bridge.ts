@@ -4,8 +4,9 @@ import type { OpenCodePort } from '../opencode/port'
 import { buildMemoryTools, type MemoryToolDeps } from './bridge-tools'
 
 /**
- * When to use: app composition exposes `memory_remember` and `memory_recall`
- * to OpenCode sessions through the shared client-MCP directory bridge.
+ * When to use: app composition exposes the memory host tools (remember,
+ * propose, recall, feedback) to OpenCode sessions through the shared
+ * client-MCP directory bridge.
  */
 export class MemoryBridge extends DirectoryBridge {
   constructor(port: OpenCodePort, deps: MemoryToolDeps, now: () => number = () => Date.now()) {

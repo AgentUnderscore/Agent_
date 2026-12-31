@@ -2,11 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  DEFAULT_GLOBAL_SCOPE_ID,
-  type MemoryContext,
-  type MemoryScope
-} from '../../shared/memory'
+import { DEFAULT_GLOBAL_SCOPE_ID, type MemoryContext, type MemoryScope } from '../../shared/memory'
 import { openAppDatabase, type AppDatabase } from '../storage/database'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
 import { MemoryError, MemoryService } from './service'
@@ -105,7 +101,9 @@ describe('MemoryService remember', () => {
     expect(record.contentHash).toMatch(/^[0-9a-f]{64}$/)
     expect(await service.list('project', 'p1')).toEqual([record])
     const kinds = db.db
-      .prepare('SELECT typeof(source_json) AS source, typeof(metadata_json) AS metadata FROM memory_records')
+      .prepare(
+        'SELECT typeof(source_json) AS source, typeof(metadata_json) AS metadata FROM memory_records'
+      )
       .get() as { source: string; metadata: string }
     expect(kinds).toEqual({ source: 'blob', metadata: 'blob' })
   })
@@ -137,9 +135,9 @@ describe('MemoryService remember', () => {
     const { service } = setup()
     const bare: MemoryContext = { principal: { kind: 'agent', id: 'bot-1' }, origin: 'chat' }
     for (const scope of ['session', 'room', 'agent', 'project'] as MemoryScope[]) {
-      await expect(
-        service.remember({ scope, kind: 'note', text: 'x' }, bare)
-      ).rejects.toThrow(/not available in this context/)
+      await expect(service.remember({ scope, kind: 'note', text: 'x' }, bare)).rejects.toThrow(
+        /not available in this context/
+      )
     }
     await expect(
       service.remember({ scope: 'global', kind: 'fact', text: 'x' }, agentContext())
@@ -293,9 +291,9 @@ describe('MemoryService recall scopes', () => {
 
   it('clamps invalid limits through validation and orders ties deterministically', async () => {
     const { service } = setup()
-    await expect(
-      service.recall({ query: 'x', context: agentContext(), limit: 0 })
-    ).rejects.toThrow(MemoryError)
+    await expect(service.recall({ query: 'x', context: agentContext(), limit: 0 })).rejects.toThrow(
+      MemoryError
+    )
     await expect(
       service.recall({ query: 'x', context: agentContext(), limit: 51 })
     ).rejects.toThrow(MemoryError)
@@ -377,12 +375,10 @@ describe('MemoryService recall scopes', () => {
         })
       ).map((hit) => hit.record.id)
     ).toEqual([other.id, m.id])
-    expect(
-      await service.recall({ query: '100%', context: agentContext() })
-    ).toHaveLength(1)
-    await expect(
-      service.recall({ query: '   ', context: agentContext() })
-    ).rejects.toThrow(MemoryError)
+    expect(await service.recall({ query: '100%', context: agentContext() })).toHaveLength(1)
+    await expect(service.recall({ query: '   ', context: agentContext() })).rejects.toThrow(
+      MemoryError
+    )
   })
 })
 
@@ -400,15 +396,52 @@ describe('MemoryService lifecycle', () => {
     expect(
       await service.recall({ query: 'room memory', context: agentContext({ roomId: 'r1' }) })
     ).toEqual([])
-    const promoted = await service.promote(record.id, ctx)
+    const promoted = await service.promote(record.id, userContext())
     expect(promoted.status).toBe('active')
     expect(
       await service.recall({ query: 'room memory', context: agentContext({ roomId: 'r1' }) })
     ).toHaveLength(1)
-    await expect(
-      service.promote(record.id, userContext({ roomId: 'other-room' }))
-    ).rejects.toThrow(/outside this context/)
+    await expect(service.promote(record.id, agentContext())).rejects.toThrow(/Only the user/)
     await expect(service.promote('missing', ctx)).rejects.toThrow(/not found/)
+  })
+
+  it('keeps a superseded target active until a proposed replacement is promoted', async () => {
+    const { service } = setup()
+    const existing = await service.remember(
+      { scope: 'session', kind: 'fact', text: 'legacy deployment procedure' },
+      agentContext()
+    )
+    const candidate = await service.remember(
+      {
+        scope: 'session',
+        kind: 'fact',
+        text: 'modern release procedure',
+        status: 'proposed',
+        supersedes: existing.id
+      },
+      agentContext()
+    )
+    expect(
+      (await service.recall({ query: 'legacy deployment', context: agentContext() })).map(
+        (hit) => hit.record.id
+      )
+    ).toEqual([existing.id])
+    expect(await service.recall({ query: 'modern release', context: agentContext() })).toEqual([])
+    const archived = await service.list('session', 's1', { statuses: ['archived'] })
+    expect(archived).toEqual([])
+
+    const promoted = await service.promote(candidate.id, userContext())
+    expect(promoted.status).toBe('active')
+    expect(await service.recall({ query: 'legacy deployment', context: agentContext() })).toEqual(
+      []
+    )
+    expect(
+      (await service.recall({ query: 'modern release', context: agentContext() })).map(
+        (hit) => hit.record.id
+      )
+    ).toEqual([candidate.id])
+    const superseded = await service.list('session', 's1', { statuses: ['archived'] })
+    expect(superseded.map((record) => record.id)).toEqual([existing.id])
   })
 
   it('forgets content and writes a content-free tombstone', async () => {
@@ -421,9 +454,9 @@ describe('MemoryService lifecycle', () => {
     expect(await service.forget(record.id, userContext())).toBe(true)
     expect(await service.forget(record.id, userContext())).toBe(false)
     expect(await service.recall({ query: 'secret phrase', context: agentContext() })).toEqual([])
-    expect(
-      db.db.prepare('SELECT COUNT(*) AS count FROM memory_records').get()
-    ).toEqual({ count: 0 })
+    expect(db.db.prepare('SELECT COUNT(*) AS count FROM memory_records').get()).toEqual({
+      count: 0
+    })
     const ftsCount = db.db.prepare('SELECT COUNT(*) AS count FROM memory_fts').get() as {
       count: number
     }
@@ -499,9 +532,9 @@ describe('MemoryService with a file database', () => {
       { rowid: first.seq, seq: first.seq },
       { rowid: second.seq, seq: second.seq }
     ])
-    expect(
-      (await service.list('session', 's1')).map((record) => record.seq).sort()
-    ).toEqual([first.seq, second.seq].sort())
+    expect((await service.list('session', 's1')).map((record) => record.seq).sort()).toEqual(
+      [first.seq, second.seq].sort()
+    )
   })
 
   it('reopens an existing file with migration 4 recorded once', () => {

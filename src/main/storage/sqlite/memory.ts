@@ -10,7 +10,13 @@ import type {
   MemoryVectorRemover
 } from '../memory-store'
 import { jsonbText } from './jsonb'
-import { MEMORY_RECORD_COLUMNS, memoryRecallWhere, toMemoryRecord, type MemoryRecordRow } from './memory-rows'
+import { listMemoryRecords, transitionMemoryStatus } from './memory-queries'
+import {
+  MEMORY_RECORD_COLUMNS,
+  memoryRecallWhere,
+  toMemoryRecord,
+  type MemoryRecordRow
+} from './memory-rows'
 import { inTransaction } from './sql'
 
 interface MemoryHitRow extends MemoryRecordRow {
@@ -83,7 +89,12 @@ function searchLike(
   return rows.map((row) => ({ record: toMemoryRecord(row), rank: 0 }))
 }
 
-function deleteSeq(db: DatabaseSync, hasFts: boolean, seq: number, vector?: MemoryVectorRemover): void {
+function deleteSeq(
+  db: DatabaseSync,
+  hasFts: boolean,
+  seq: number,
+  vector?: MemoryVectorRemover
+): void {
   if (hasFts) db.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(seq)
   vector?.remove(seq)
   db.prepare('DELETE FROM memory_records WHERE seq = ?').run(seq)
@@ -149,7 +160,7 @@ export class SqliteMemoryStore implements MemoryStore {
           record.metadata === undefined ? null : jsonbText(record.metadata)
         )
       const insertedSeq = Number(info.lastInsertRowid)
-      if (record.supersedes) {
+      if (record.supersedes && record.status === 'active') {
         this.db
           .prepare(
             `UPDATE memory_records SET status = 'archived', updated_at = ?
@@ -194,35 +205,15 @@ export class SqliteMemoryStore implements MemoryStore {
     scopeId: string,
     options: MemoryListOptions = {}
   ): Promise<MemoryRecord[]> {
-    const params: Array<string | number> = [scope, scopeId]
-    let sql = `SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE scope = ? AND scope_id = ?`
-    if (options.statuses?.length) {
-      sql += ` AND status IN (${options.statuses.map(() => '?').join(',')})`
-      params.push(...options.statuses)
-    }
-    if (!options.includeExpired) {
-      sql += ' AND (expires_at IS NULL OR expires_at > ?)'
-      params.push(options.now ?? Date.now())
-    }
-    sql += ' ORDER BY updated_at DESC, seq DESC'
-    if (options.limit !== undefined) {
-      sql += ' LIMIT ?'
-      params.push(options.limit)
-    }
-    const rows = this.db.prepare(sql).all(...params) as unknown as MemoryRecordRow[]
-    return rows.map(toMemoryRecord)
+    return listMemoryRecords(
+      this.db,
+      { scope: { scope, scopeId }, ...(options.statuses ? { statuses: options.statuses } : {}) },
+      options
+    )
   }
 
-  async updateStatus(
-    id: string,
-    status: MemoryStatus,
-    now: number
-  ): Promise<MemoryRecord | null> {
-    const result = this.db
-      .prepare('UPDATE memory_records SET status = ?, updated_at = ? WHERE id = ?')
-      .run(status, now, id)
-    if (Number(result.changes) === 0) return null
-    return this.getById(id)
+  async updateStatus(id: string, status: MemoryStatus, now: number): Promise<MemoryRecord | null> {
+    return transitionMemoryStatus(this.db, id, status, now)
   }
 
   async deleteById(id: string, deletedAt: number): Promise<MemoryRecord | null> {

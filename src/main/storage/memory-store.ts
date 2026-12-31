@@ -1,9 +1,4 @@
-import type {
-  MemoryRecord,
-  MemoryScope,
-  MemoryScopeRef,
-  MemoryStatus
-} from '../../shared/memory'
+import type { MemoryRecord, MemoryScope, MemoryScopeRef, MemoryStatus } from '../../shared/memory'
 
 /** Which lexical recall implementation the SQLite store uses. */
 export type MemoryLexicalBackend = 'fts5' | 'like'
@@ -40,6 +35,13 @@ export interface MemoryListOptions {
   limit?: number
 }
 
+/** Options for listing records across scopes by lifecycle status. */
+export interface MemoryStatusListOptions {
+  includeExpired?: boolean
+  now?: number
+  limit?: number
+}
+
 /**
  * When to use: the memory service needs durable scoped records, tombstoned
  * deletion and lexical recall without knowing SQLite/FTS details; Postgres and
@@ -59,4 +61,26 @@ export interface MemoryStore {
   ): Promise<MemoryLexicalHit[]>
   pruneExpired(now: number): Promise<number>
   pruneTombstones(cutoff: number): Promise<number>
+}
+
+/**
+ * When to use: candidate review needs cross-scope status listings and metadata
+ * updates (usage feedback) without growing the core scoped memory port.
+ */
+export interface MemoryReviewStore {
+  listByStatus(status: MemoryStatus, options?: MemoryStatusListOptions): Promise<MemoryRecord[]>
+  /**
+   * When to use: candidate review must only promote/archive a record that is
+   * still proposed, applying any supersedes archive in the same transaction.
+   */
+  transitionProposed(
+    id: string,
+    status: 'active' | 'archived',
+    now: number
+  ): Promise<MemoryRecord | null>
+  updateMetadata(
+    id: string,
+    metadata: Record<string, unknown>,
+    now: number
+  ): Promise<MemoryRecord | null>
 }

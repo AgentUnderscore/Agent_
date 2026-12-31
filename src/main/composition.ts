@@ -78,6 +78,8 @@ export interface Services {
   storage: StorageService
   /** Curated memory store with hybrid recall and host tools. */
   memory: MemoryStack['memory']
+  /** Reviewable self-learning candidates and explicit usefulness feedback. */
+  memoryLearning: MemoryStack['learning']
   /** Memory embedding provider settings/status and rebuild consent flow. */
   memorySettings: MemoryStack['memorySettings']
   /** Background embedding outbox worker; started after ready, stopped before DB close. */
@@ -145,7 +147,7 @@ export interface Services {
   acpAdapters?: AcpProfileAdapters
   /** A2A v1.0 JSON-RPC server; present only with the harness orchestrator. */
   a2a?: A2aServerService
-  /** Registers memory_remember and memory_recall with OpenCode; closed on quit. */
+  /** Registers the memory host tools with OpenCode; closed on quit. */
   memoryBridge?: MemoryBridge
   /** Registers the peer-room delegate tool with OpenCode; present only when opted in. */
   delegateBridge?: DelegateBridge
@@ -234,8 +236,7 @@ function wireHarness(
     ? new A2aServerService({
         orchestrator: foundation.orchestrator,
         directories: { bots: registry, teams },
-        readSettings: async () =>
-          (await settings.read()).a2aServer ?? defaultA2aServerSettings(),
+        readSettings: async () => (await settings.read()).a2aServer ?? defaultA2aServerSettings(),
         readToken: () => secrets.get(A2A_TOKEN_SECRET_KEY),
         tokenPersisted: () => secrets.isPersisted(A2A_TOKEN_SECRET_KEY),
         secureStorageAvailable: () => secrets.available(),
@@ -248,10 +249,7 @@ function wireHarness(
 
 /** Tool storage beside the app's other data. */
 function createToolbox(storageRoot: string): ToolboxService {
-  return new ToolboxService(
-    join(storageRoot, 'tools'),
-    join(storageRoot, 'tools.db')
-  )
+  return new ToolboxService(join(storageRoot, 'tools'), join(storageRoot, 'tools.db'))
 }
 
 /** Terminal runtime wired to bots, chats and activity broadcasts. */
@@ -308,6 +306,7 @@ function assembleServices(parts: ServiceParts): Services {
     database: parts.database,
     storage: parts.storage,
     memory: parts.memory.memory,
+    memoryLearning: parts.memory.learning,
     memorySettings: parts.memory.memorySettings,
     memoryWorker: parts.memory.memoryWorker,
     secrets: parts.secrets,

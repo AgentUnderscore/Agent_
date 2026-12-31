@@ -60,6 +60,10 @@ costs about **$0.003**, and a heavy month is **$180**, not $600.
   `qwen3-embedding-8b` via OpenCode Go, 1024 dimensions, batches of 64) and
   stores vectors in the app database. Embedding calls bill per input token;
   the default is the cheapest Go embedding model.
+- Self-learning candidates are also memory writes, so proposed candidates queue
+  embedding jobs like active records; promoting/archiving and usefulness
+  feedback are local metadata/status updates with no extra provider calls or
+  re-embedding.
 - Each semantic `memory_recall` embeds the query once (one provider call) when
   embeddings are enabled, have a credential and match the active vector index;
   failures or a missing key silently fall back to lexical FTS/LIKE recall.

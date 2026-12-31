@@ -41,11 +41,17 @@ const state: MemorySettingsState = {
 
 function setup(): {
   forget: ReturnType<typeof vi.fn>
+  listCandidates: ReturnType<typeof vi.fn>
+  promoteCandidate: ReturnType<typeof vi.fn>
+  archiveCandidate: ReturnType<typeof vi.fn>
   getSettings: ReturnType<typeof vi.fn>
   saveSettings: ReturnType<typeof vi.fn>
   invoke: (channel: string, ...args: unknown[]) => unknown
 } {
   const forget = vi.fn(async () => true)
+  const listCandidates = vi.fn(async () => [])
+  const promoteCandidate = vi.fn(async (id: string) => ({ id, status: 'active' }))
+  const archiveCandidate = vi.fn(async (id: string) => ({ id, status: 'archived' }))
   const getSettings = vi.fn(async () => state)
   const saveSettings = vi.fn(async (): Promise<MemorySettingsSaveResult> => ({
     saved: true,
@@ -53,6 +59,7 @@ function setup(): {
   }))
   registerMemoryHandlers({
     memory: { forget },
+    memoryLearning: { listCandidates, promoteCandidate, archiveCandidate },
     memorySettings: { getSettings, saveSettings }
   } as unknown as Services)
   const invoke = (channel: string, ...args: unknown[]): unknown => {
@@ -60,7 +67,15 @@ function setup(): {
     if (!handler) throw new Error(`No handler registered for ${channel}`)
     return handler({}, ...args)
   }
-  return { forget, getSettings, saveSettings, invoke }
+  return {
+    forget,
+    listCandidates,
+    promoteCandidate,
+    archiveCandidate,
+    getSettings,
+    saveSettings,
+    invoke
+  }
 }
 
 beforeEach(() => {
@@ -68,11 +83,14 @@ beforeEach(() => {
 })
 
 describe('registerMemoryHandlers', () => {
-  it('registers forget plus memory settings read/save channels', () => {
+  it('registers forget, candidate review and memory settings read/save channels', () => {
     setup()
     expect([...electron.handlers.keys()].sort()).toEqual([
+      'memory:archive',
       'memory:forget',
       'memory:getSettings',
+      'memory:listCandidates',
+      'memory:promote',
       'memory:saveSettings'
     ])
   })
@@ -92,6 +110,49 @@ describe('registerMemoryHandlers', () => {
     expect(() => invoke('memory:forget', { id: '   ' })).toThrow()
     expect(() => invoke('memory:forget', {})).toThrow()
     expect(forget).not.toHaveBeenCalled()
+  })
+
+  it('lists candidates as the local user with optional limit validation', async () => {
+    const { listCandidates, invoke } = setup()
+    const uiContext = {
+      principal: { kind: 'user', id: 'local' },
+      globalScopeId: DEFAULT_GLOBAL_SCOPE_ID,
+      origin: 'ui'
+    }
+    await expect(invoke('memory:listCandidates')).resolves.toEqual([])
+    expect(listCandidates).toHaveBeenCalledWith(uiContext, {})
+    await expect(invoke('memory:listCandidates', { limit: 25 })).resolves.toEqual([])
+    expect(listCandidates).toHaveBeenLastCalledWith(uiContext, { limit: 25 })
+    expect(() => invoke('memory:listCandidates', { limit: 0 })).toThrow()
+    expect(() => invoke('memory:listCandidates', { limit: 201 })).toThrow()
+    expect(listCandidates).toHaveBeenCalledTimes(2)
+  })
+
+  it('promotes and archives candidates as the local user with validated ids', async () => {
+    const { promoteCandidate, archiveCandidate, invoke } = setup()
+    const uiContext = {
+      principal: { kind: 'user', id: 'local' },
+      globalScopeId: DEFAULT_GLOBAL_SCOPE_ID,
+      origin: 'ui'
+    }
+    await expect(invoke('memory:promote', { id: '  rec-1  ' })).resolves.toEqual({
+      id: 'rec-1',
+      status: 'active'
+    })
+    expect(promoteCandidate).toHaveBeenCalledWith('rec-1', uiContext)
+    await expect(invoke('memory:archive', { id: 'rec-2' })).resolves.toEqual({
+      id: 'rec-2',
+      status: 'archived'
+    })
+    expect(archiveCandidate).toHaveBeenCalledWith('rec-2', uiContext)
+    promoteCandidate.mockRejectedValueOnce(new Error('Memory candidate is no longer awaiting review'))
+    await expect(invoke('memory:promote', { id: 'rec-3' })).rejects.toThrow(
+      /no longer awaiting review/
+    )
+    expect(() => invoke('memory:promote', { id: '  ' })).toThrow()
+    expect(() => invoke('memory:archive', {})).toThrow()
+    expect(promoteCandidate).toHaveBeenCalledTimes(2)
+    expect(archiveCandidate).toHaveBeenCalledTimes(1)
   })
 
   it('reads and saves memory settings with validated input', async () => {
@@ -117,9 +178,7 @@ describe('registerMemoryHandlers', () => {
     expect(() =>
       invoke('memory:saveSettings', { settings: { ...state.settings, dimensions: 0 } })
     ).toThrow()
-    expect(() =>
-      invoke('memory:saveSettings', { apiKey: 'x', clearApiKey: true })
-    ).toThrow()
+    expect(() => invoke('memory:saveSettings', { apiKey: 'x', clearApiKey: true })).toThrow()
     expect(saveSettings).not.toHaveBeenCalled()
   })
 })

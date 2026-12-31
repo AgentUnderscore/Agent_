@@ -1077,6 +1077,69 @@ Outcome: a reviewable self-learning path on top of the same memory store.
 - Re-embedding/reindexing when the embedding model changes uses the outbox
   worker; no separate vector store.
 
+#### Phase 5b implementation notes (2026-12-31)
+
+- **Candidates and feedback (backend):** `MemoryLearningService`
+  (`main/memory/learning.ts`) owns `propose` (forces `status: 'proposed'`,
+  default confidence 0.5, reuses `MemoryService.remember` validation and
+  source/scope rules), `listCandidates` (user/system only, non-expired
+  proposed records across scopes, newest first, default limit 100/max 200) and
+  `recordFeedback` (records `metadata.feedback` helpful/unhelpful counters and
+  `lastAt` for records visible to the caller, preserving other metadata; no
+  automatic promotion). Cross-scope status listing and metadata updates use the
+  separate `MemoryReviewStore` port and `SqliteMemoryReviewStore` adapter so
+  the core `MemoryStore` port stays focused. Host tools now include
+  `memory_propose` and `memory_feedback` alongside `memory_remember` /
+  `memory_recall` in the OpenCode memory bridge and Claude/ACP host registry
+  (Codex room participants remain out of scope). `memory_propose` derives
+  source from the room/session context, defaults scope to room-in-room or
+  session, refuses `global` for agents, and supports `supersedes`; core storage
+  archives a superseded target only when the replacement is active, so a
+  proposed candidate does not hide existing memory until promoted. Settings
+  candidate review uses `MemoryLearningService.promoteCandidate` /
+  `archiveCandidate`, which atomically transition only a non-expired record
+  still in `proposed` (applying any `supersedes` archive in the same
+  transaction); a stale row whose candidate was already superseded/archived,
+  expired or is no longer proposed is rejected instead of reactivating it or
+  archiving its supersedes target, and the UI offers Refresh to reconcile. Generic `MemoryService.promote`/`archive` remain user/system-only
+  status changes; agent calls are still refused. User-only IPC adds
+  `memory:listCandidates`, `memory:promote` and `memory:archive`
+  (`window.api.memoryListCandidates` / `memoryPromote` / `memoryArchive`) with
+  validated inputs routed through the candidate review methods. Candidate
+  writes queue embeddings through the existing
+  outbox worker; no separate vector store and no prompt-file edits exist.
+  Global memory remains user-only: agent identity/permission grants remain an
+  open prerequisite before agents can write `global` records.
+- **Review UI:** Settings > Memory adds a **Proposed memories** section
+  (`memory-settings-candidates.tsx`, `use-memory-candidates.ts`,
+  `memory-candidates-model.ts`) below the settings form/status and mounted
+  independently of the settings load. It calls
+  `window.api.memoryListCandidates({ limit: 200 })` on mount/Retry/Refresh and
+  handles loading (`role=status`), generic localized load error with Retry,
+  empty state, list, and a limit notice when 200 records are returned. Each
+  divider-separated row shows the complete whitespace-preserving text in a
+  focusable bounded scroll region, localized kind/scope+id/author+id/
+  confidence/source citation/updated time/helpful+unhelpful counts (absent
+  optional values omitted; malformed values shown as `Unavailable`), and
+  **Promote to active** / **Archive** actions with contextual accessible names
+  and error association. The local hook tracks per-row pending and error state
+  with synchronous duplicate guarding; both row buttons lock while that row is
+  pending, only the initiating button shows its progress label, other rows stay
+  actionable, and concurrent rows are supported. Loads are generation-guarded
+  against stale responses; decided IDs are filtered from in-flight loads so a
+  racing load cannot reinsert a promoted/archived candidate; unmount guards
+  prevent late updates. Success removes only that row, clears and republishes a
+  contextual announcement in a candidate-owned polite live region, and moves
+  focus to the next/previous row action or the heading only when focus was in
+  the removed row. Failures retain the row, show a generic localized error and
+  offer Refresh to reconcile; raw backend errors are never rendered. No new
+  modal or `@surface` was added (`docs/UI.md` modal inventory and
+  `docs/SURFACES.md` unchanged). Tests:
+  `memory-candidates-model.test.ts` and `memory-candidates.dom.test.tsx` cover
+  formatting, independent loading, states, actions, races, long text,
+  accessibility and focus; real-layout screenshot verification was not
+  available (structural DOM/class assertions only).
+
 ### Phase 6 - Postgres adapter and headless server
 
 Outcome: repository contracts run on Postgres for the headless server.
@@ -1105,7 +1168,8 @@ Outcome: repository contracts run on Postgres for the headless server.
 5. Agent identity: when global agent writes/self-learning are scheduled, what
    is the principal/credential model for agents (local profile id as principal
    vs explicit agent accounts/grants)? Needed before `global` agent writes;
-   project/agent/session/room memory can ship without it.
+   project/agent/session/room memory can ship without it. Phase 5b keeps global
+   agent writes refused until a grant model exists.
 6. Embedding provider: **decided** - configurable OpenAI-compatible endpoint
    (default `qwen3-embedding-8b` through OpenCode Go, matching anti-slop),
    default dimension **1024** with optional per-provider override; providers

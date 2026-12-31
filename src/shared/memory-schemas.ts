@@ -73,7 +73,25 @@ export const memoryRecallInputSchema = z.object({
   includeProposed: z.boolean().optional()
 })
 
+const memoryIdSchema = z.string().trim().min(1).max(256)
+
 /** Validation for IPC memory forget input. */
 export const memoryForgetSchema = z.object({
-  id: z.string().trim().min(1).max(256)
+  id: memoryIdSchema
+})
+
+/** Validation for user review actions on one memory record. */
+export const memoryReviewSchema = z.object({
+  id: memoryIdSchema
+})
+
+/** Validation for listing memory candidates awaiting user review. */
+export const memoryCandidateListSchema = z.object({
+  limit: z.number().int().min(1).max(200).optional()
+})
+
+/** Validation for explicit usefulness feedback on one memory record. */
+export const memoryFeedbackSchema = z.object({
+  id: memoryIdSchema,
+  helpful: z.boolean()
 })

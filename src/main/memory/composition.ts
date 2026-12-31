@@ -12,12 +12,14 @@ import {
   deleteEmbeddingJobsExcept,
   SqliteMemoryEmbeddingStore
 } from '../storage/sqlite/memory-embeddings'
+import { SqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
 import { SqliteMemoryVectorIndex } from '../storage/sqlite/memory-vector'
 import type { MemoryToolDeps } from './bridge-tools'
 import { folderProjectMatcher, MemoryContextResolver } from './context'
 import { EmbeddingKeyResolver } from './embedding-key'
 import { MemoryEmbeddingCoordinator } from './embedding-runtime'
+import { MemoryLearningService } from './learning'
 import { MemoryService } from './service'
 import { MemorySessionLinks } from './session-links'
 import { MemorySettingsService } from './settings-service'
@@ -26,6 +28,7 @@ import { MemoryEmbeddingWorker } from './worker'
 /** Memory services assembled once per app composition. */
 export interface MemoryStack {
   memory: MemoryService
+  learning: MemoryLearningService
   memorySettings: MemorySettingsService
   memoryWorker: MemoryEmbeddingWorker
   links: MemorySessionLinks
@@ -47,21 +50,14 @@ export interface MemoryStackInput {
 }
 
 /** Build the session -> context resolver from the app registries and scheduler links. */
-function buildContext(
-  input: MemoryStackInput,
-  links: MemorySessionLinks
-): MemoryContextResolver {
+function buildContext(input: MemoryStackInput, links: MemorySessionLinks): MemoryContextResolver {
   const agentResolver =
     input.registry && input.chats && input.port
       ? new SessionAgentResolver({
           chatBot: async (sessionID) =>
-            (await input.chats!.list()).find((chat) => chat.sessionID === sessionID)?.botID ??
-            null,
+            (await input.chats!.list()).find((chat) => chat.sessionID === sessionID)?.botID ?? null,
           sessions: async () => {
-            const [bots, chats] = await Promise.all([
-              input.registry!.list(),
-              input.chats!.list()
-            ])
+            const [bots, chats] = await Promise.all([input.registry!.list(), input.chats!.list()])
             return listSessions(input.port!, sessionDirectories(bots, chats))
           }
         })
@@ -101,6 +97,7 @@ export function createMemoryStack(input: MemoryStackInput): MemoryStack {
   const vector = new SqliteMemoryVectorIndex(db)
   const embeddings = new SqliteMemoryEmbeddingStore(db)
   const store = new SqliteMemoryStore(db, vector)
+  const review = new SqliteMemoryReviewStore(db)
   const keyResolver = new EmbeddingKeyResolver({ secrets: input.secrets })
   const runtime = new MemoryEmbeddingCoordinator({
     settings: input.settings,
@@ -110,6 +107,7 @@ export function createMemoryStack(input: MemoryStackInput): MemoryStack {
     ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {})
   })
   const memory = new MemoryService({ store, embeddings: runtime })
+  const learning = new MemoryLearningService({ store, review, memory })
   const memoryWorker = new MemoryEmbeddingWorker({ store: embeddings, vector, runtime })
   const memorySettings = new MemorySettingsService({
     settings: input.settings,
@@ -125,6 +123,6 @@ export function createMemoryStack(input: MemoryStackInput): MemoryStack {
   })
   const links = new MemorySessionLinks()
   const context = buildContext(input, links)
-  const tools: MemoryToolDeps = { memory, context }
-  return { memory, memorySettings, memoryWorker, links, context, tools }
+  const tools: MemoryToolDeps = { memory, learning, context }
+  return { memory, learning, memorySettings, memoryWorker, links, context, tools }
 }

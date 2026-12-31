@@ -3,14 +3,7 @@ export type MemoryScope = 'session' | 'room' | 'agent' | 'project' | 'global'
 
 /** Curated memory record kinds: episodic, semantic and procedural knowledge. */
 export type MemoryKind =
-  | 'fact'
-  | 'decision'
-  | 'preference'
-  | 'summary'
-  | 'procedure'
-  | 'lesson'
-  | 'artifact'
-  | 'note'
+  'fact' | 'decision' | 'preference' | 'summary' | 'procedure' | 'lesson' | 'artifact' | 'note'
 
 /** Lifecycle states for a memory record. */
 export type MemoryStatus = 'active' | 'proposed' | 'archived'
@@ -105,6 +98,20 @@ export const DEFAULT_GLOBAL_SCOPE_ID = 'local-user'
 
 /** Recall limit bounds and default. */
 export const MEMORY_RECALL_LIMIT = { min: 1, max: 50, default: 10 } as const
+
+/** Candidate review limit bounds and default. */
+export const MEMORY_CANDIDATE_LIMIT = { min: 1, max: 200, default: 100 } as const
+
+/** Options for listing proposed memory candidates. */
+export interface MemoryCandidateListOptions {
+  limit?: number
+}
+
+/** Explicit usefulness feedback for one recalled memory record. */
+export interface MemoryFeedbackInput {
+  id: string
+  helpful: boolean
+}
 
 /**
  * When to use: recall or scope checks need the concrete scope/id pairs a

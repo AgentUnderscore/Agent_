@@ -4,27 +4,42 @@ import { DEFAULT_GLOBAL_SCOPE_ID, type MemoryContext } from '../../shared/memory
 import { HostToolRegistry } from '../harness/host-tools'
 import type { OpenCodePort } from '../opencode/port'
 import { openAppDatabase, type AppDatabase } from '../storage/database'
+import { SqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
 import { MemoryBridge, registerMemoryHostTools } from './bridge'
 import { buildMemoryTools, type MemoryToolDeps } from './bridge-tools'
+import { MemoryLearningService } from './learning'
 import { MemoryError, MemoryService } from './service'
 
 const NOW = 1_800_000_000_000
 const databases: AppDatabase[] = []
 
-function setup(): { service: MemoryService; depsFor: (contexts: Record<string, MemoryContext>, patch?: Partial<MemoryToolDeps['memory']>) => MemoryToolDeps } {
+function setup(): {
+  service: MemoryService
+  depsFor: (
+    contexts: Record<string, MemoryContext>,
+    patch?: Partial<MemoryToolDeps['memory']>
+  ) => MemoryToolDeps
+} {
   const db = openAppDatabase(':memory:')
   databases.push(db)
+  const store = new SqliteMemoryStore(db.db)
+  const review = new SqliteMemoryReviewStore(db.db)
   const service = new MemoryService({
-    store: new SqliteMemoryStore(db.db),
+    store,
     now: () => NOW,
     log: () => {}
   })
+  const learning = new MemoryLearningService({ store, review, memory: service, now: () => NOW })
   const depsFor: ReturnType<typeof setup>['depsFor'] = (contexts, patch) => ({
     memory: {
       remember: (input, context) => service.remember(input, context),
       recall: (input) => service.recall(input),
       ...patch
+    },
+    learning: {
+      propose: (input, context) => learning.propose(input, context),
+      recordFeedback: (input, context) => learning.recordFeedback(input, context)
     },
     context: {
       resolveSession: async (sessionID) => {
@@ -75,13 +90,23 @@ const CHAT: MemoryContext = {
 }
 
 describe('buildMemoryTools', () => {
-  it('exposes only remember and recall, with no agent forget tool', () => {
+  it('exposes remember, propose, recall and feedback, with no agent forget tool', () => {
     const { depsFor } = setup()
     const tools = buildMemoryTools(depsFor({ [CHAT.sessionId!]: CHAT }))
-    expect(tools.map((tool) => tool.name)).toEqual(['memory_remember', 'memory_recall'])
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'memory_remember',
+      'memory_propose',
+      'memory_recall',
+      'memory_feedback'
+    ])
     expect(tools.some((tool) => tool.name.includes('forget'))).toBe(false)
-    expect(tools[0]?.inputSchema).toMatchObject({ required: ['text'] })
-    expect(tools[1]?.inputSchema).toMatchObject({ required: ['query'] })
+    const byName = new Map(tools.map((tool) => [tool.name, tool]))
+    expect(byName.get('memory_remember')?.inputSchema).toMatchObject({ required: ['text'] })
+    expect(byName.get('memory_propose')?.inputSchema).toMatchObject({ required: ['text'] })
+    expect(byName.get('memory_recall')?.inputSchema).toMatchObject({ required: ['query'] })
+    expect(byName.get('memory_feedback')?.inputSchema).toMatchObject({
+      required: ['id', 'helpful']
+    })
   })
 
   it('defaults remember scope to room inside a room and derives ids from context', async () => {
@@ -110,9 +135,7 @@ describe('buildMemoryTools', () => {
   it('defaults remember scope to session and supports agent and project scopes', async () => {
     const { service, depsFor } = setup()
     const tools = buildMemoryTools(depsFor({ s1: CHAT }))
-    const sessionRecord = payload(
-      await call(tools, 'memory_remember', { text: 'chat note' })
-    )
+    const sessionRecord = payload(await call(tools, 'memory_remember', { text: 'chat note' }))
     expect(sessionRecord).toMatchObject({
       scope: 'session',
       scopeId: 's1',
@@ -150,7 +173,12 @@ describe('buildMemoryTools', () => {
     }
     const sessionTools = buildMemoryTools(depsFor({ s2: noProject }))
     await expect(
-      call(sessionTools, 'memory_remember', { text: 'project', scope: 'project' }, { sessionID: 's2' })
+      call(
+        sessionTools,
+        'memory_remember',
+        { text: 'project', scope: 'project' },
+        { sessionID: 's2' }
+      )
     ).rejects.toThrow(/invalid_input: Project memory is not available in this context/)
 
     const bare: MemoryContext = {
@@ -169,18 +197,18 @@ describe('buildMemoryTools', () => {
     const tools = buildMemoryTools(depsFor({ s1: CHAT }))
     await expect(call(tools, 'memory_remember', { text: 'x' }, {})).rejects.toThrow(/invalid_input/)
     await expect(call(tools, 'memory_remember', { text: '' })).rejects.toThrow(/invalid_input/)
-    await expect(
-      call(tools, 'memory_remember', { text: 'x', kind: 'bogus' })
-    ).rejects.toThrow(/invalid_input/)
-    await expect(
-      call(tools, 'memory_remember', { text: 'x', scope: 'bogus' })
-    ).rejects.toThrow(/invalid_input/)
-    await expect(
-      call(tools, 'memory_remember', { text: 'x', expiresAt: -1 })
-    ).rejects.toThrow(/invalid_input/)
-    await expect(
-      call(tools, 'memory_remember', { text: 'a'.repeat(50_001) })
-    ).rejects.toThrow(/invalid_input/)
+    await expect(call(tools, 'memory_remember', { text: 'x', kind: 'bogus' })).rejects.toThrow(
+      /invalid_input/
+    )
+    await expect(call(tools, 'memory_remember', { text: 'x', scope: 'bogus' })).rejects.toThrow(
+      /invalid_input/
+    )
+    await expect(call(tools, 'memory_remember', { text: 'x', expiresAt: -1 })).rejects.toThrow(
+      /invalid_input/
+    )
+    await expect(call(tools, 'memory_remember', { text: 'a'.repeat(50_001) })).rejects.toThrow(
+      /invalid_input/
+    )
     await expect(
       call(tools, 'memory_remember', { text: 'x' }, { sessionID: 'missing' })
     ).rejects.toThrow(/failed: Unknown session/)
@@ -252,10 +280,7 @@ describe('buildMemoryTools', () => {
   it('bounds the serialized response for quote and newline heavy records', async () => {
     const { service, depsFor } = setup()
     const escaped = `escapes ${'"\\\n\t'.repeat(3_000)}`
-    await service.remember(
-      { scope: 'session', kind: 'artifact', text: escaped },
-      CHAT
-    )
+    await service.remember({ scope: 'session', kind: 'artifact', text: escaped }, CHAT)
     await service.remember(
       { scope: 'session', kind: 'artifact', text: `escapes second ${escaped}` },
       CHAT
@@ -270,6 +295,87 @@ describe('buildMemoryTools', () => {
     const hits = (JSON.parse(raw) as { hits: Array<{ record: { text: string } }> }).hits
     expect(hits.length).toBeGreaterThan(0)
     for (const hit of hits) expect(hit.record.text).toContain('escapes')
+  })
+
+  it('proposes candidates with context defaults and hides them from recall until promoted', async () => {
+    const { service, depsFor } = setup()
+    const tools = buildMemoryTools(depsFor({ 'room-session': ROOM, s1: CHAT }))
+    const roomCandidate = payload(
+      await call(
+        tools,
+        'memory_propose',
+        { text: 'candidate lesson', kind: 'lesson', confidence: 0.7 },
+        { sessionID: 'room-session' }
+      )
+    )
+    expect(roomCandidate).toMatchObject({
+      scope: 'room',
+      scopeId: 'room-1',
+      status: 'proposed',
+      confidence: 0.7,
+      source: { kind: 'room', id: 'room-1' }
+    })
+    const chatCandidate = payload(
+      await call(tools, 'memory_propose', { text: 'chat candidate' }, { sessionID: 's1' })
+    )
+    expect(chatCandidate).toMatchObject({
+      scope: 'session',
+      scopeId: 's1',
+      status: 'proposed',
+      confidence: 0.5,
+      source: { kind: 'session', id: 's1' }
+    })
+    expect(
+      payload(
+        await call(tools, 'memory_recall', { query: 'candidate' }, { sessionID: 'room-session' })
+      ).hits
+    ).toEqual([])
+    await service.promote(String(roomCandidate.id), {
+      principal: { kind: 'user', id: 'local' },
+      origin: 'ui'
+    })
+    const hits = payload(
+      await call(
+        tools,
+        'memory_recall',
+        { query: 'candidate lesson' },
+        { sessionID: 'room-session' }
+      )
+    ).hits as Array<{ record: { id: string } }>
+    expect(hits.map((hit) => hit.record.id)).toEqual([roomCandidate.id])
+  })
+
+  it('refuses global proposals and validates candidate fields', async () => {
+    const { service, depsFor } = setup()
+    const tools = buildMemoryTools(depsFor({ s1: CHAT }))
+    await expect(
+      call(tools, 'memory_propose', { text: 'global', scope: 'global' })
+    ).rejects.toThrow(/invalid_input: Global memory can only be written by the user/)
+    await expect(call(tools, 'memory_propose', { text: 'x', confidence: 1.5 })).rejects.toThrow(
+      /invalid_input/
+    )
+    await expect(call(tools, 'memory_propose', { text: 'x' }, {})).rejects.toThrow(/invalid_input/)
+    await expect(
+      call(tools, 'memory_propose', { text: 'x', supersedes: 'missing' })
+    ).rejects.toThrow(/invalid_input: Superseded memory record not found/)
+    expect(await service.list('session', 's1')).toEqual([])
+  })
+
+  it('records usefulness feedback for visible memory records', async () => {
+    const { service, depsFor } = setup()
+    const record = await service.remember(
+      { scope: 'session', kind: 'note', text: 'useful fact' },
+      CHAT
+    )
+    const tools = buildMemoryTools(depsFor({ s1: CHAT }))
+    const updated = payload(await call(tools, 'memory_feedback', { id: record.id, helpful: true }))
+    expect(updated.metadata).toEqual({
+      feedback: { helpful: 1, unhelpful: 0, lastAt: NOW }
+    })
+    await expect(call(tools, 'memory_feedback', { id: record.id })).rejects.toThrow(/invalid_input/)
+    await expect(
+      call(tools, 'memory_feedback', { id: record.id, helpful: true }, {})
+    ).rejects.toThrow(/invalid_input/)
   })
 
   it('maps service validation failures to invalid_input and other faults to failed', async () => {
@@ -313,7 +419,12 @@ describe('MemoryBridge and host tools', () => {
     await bridge.ensure('/workspace/chat')
     const [name, tools] = clientMcp.mock.calls[0] as unknown as [string, ClientMcpTool[]]
     expect(name).toBe('memory')
-    expect(tools.map((tool) => tool.name)).toEqual(['memory_remember', 'memory_recall'])
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'memory_remember',
+      'memory_propose',
+      'memory_recall',
+      'memory_feedback'
+    ])
     await bridge.close()
     expect(close).toHaveBeenCalled()
   })
@@ -329,6 +440,6 @@ describe('MemoryBridge and host tools', () => {
         .list()
         .find((source) => source.name === 'memory')
         ?.tools.map((tool) => tool.name)
-    ).toEqual(['memory_remember', 'memory_recall'])
+    ).toEqual(['memory_remember', 'memory_propose', 'memory_recall', 'memory_feedback'])
   })
 })

@@ -53,7 +53,7 @@ export interface McpBridgeSet {
   port: OpenCodePort
   /** Present only when the experimental peer-room delegate tool is opted in. */
   delegateBridge?: DelegateBridge
-  /** Registers memory_remember and memory_recall with OpenCode when wired. */
+  /** Registers the memory host tools with OpenCode when wired. */
   memoryBridge?: MemoryBridge
   /** Bridge tool handlers shared with non-OpenCode harness transports. */
   hostTools: HostToolRegistry

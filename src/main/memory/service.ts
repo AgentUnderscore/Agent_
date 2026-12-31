@@ -42,31 +42,45 @@ export interface MemoryServiceDeps {
   log?: (message: string) => void
 }
 
-function firstIssue(error: { issues?: Array<{ message?: string; path?: PropertyKey[] }> }): string {
+/**
+ * When to use: memory services need the first zod issue rendered as one
+ * consistent validation message across record, recall, candidate and feedback input.
+ */
+export function memoryFirstIssue(error: {
+  issues?: Array<{ message?: string; path?: PropertyKey[] }>
+}): string {
   const issue = error.issues?.[0]
   if (!issue) return 'invalid input'
   const path = issue.path?.length ? `${issue.path.join('.')}: ` : ''
   return `${path}${issue.message ?? 'invalid input'}`
 }
 
-function parseContext(context: MemoryContext): MemoryContext {
+/**
+ * When to use: every memory service entry point must validate its resolved
+ * caller context before scope resolution or authorization checks.
+ */
+export function parseMemoryContext(context: MemoryContext): MemoryContext {
   const parsed = memoryContextSchema.safeParse(context)
   if (!parsed.success) {
-    throw new MemoryError(`Invalid memory context: ${firstIssue(parsed.error)}`)
+    throw new MemoryError(`Invalid memory context: ${memoryFirstIssue(parsed.error)}`)
   }
   return parsed.data
 }
 
-function contentHashOf(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex')
+/**
+ * When to use: promote, archive and candidate review are user/system-only
+ * status transitions; validates context and rejects agent callers.
+ */
+export function requireStatusChangeUser(context: MemoryContext): MemoryContext {
+  const ctx = parseMemoryContext(context)
+  if (ctx.principal.kind !== 'user' && ctx.principal.kind !== 'system') {
+    throw new MemoryError('Only the user can change memory record status')
+  }
+  return ctx
 }
 
-function findScopeRef(
-  allowed: MemoryScopeRef[],
-  scope: MemoryScope,
-  scopeId: string
-): boolean {
-  return allowed.some((ref) => ref.scope === scope && ref.scopeId === scopeId)
+function contentHashOf(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
 /**
@@ -92,10 +106,10 @@ export class MemoryService {
 
   /** Explicit write; scope id and author come from the resolved context only. */
   async remember(input: MemoryWriteInput, context: MemoryContext): Promise<MemoryRecord> {
-    const ctx = parseContext(context)
+    const ctx = parseMemoryContext(context)
     const parsed = memoryWriteInputSchema.safeParse(input)
     if (!parsed.success) {
-      throw new MemoryError(`Invalid memory record: ${firstIssue(parsed.error)}`)
+      throw new MemoryError(`Invalid memory record: ${memoryFirstIssue(parsed.error)}`)
     }
     const write = parsed.data
     const scopeId = resolveMemoryScopeId(ctx, write.scope)
@@ -142,7 +156,7 @@ export class MemoryService {
   async recall(input: MemoryRecallInput): Promise<RecallHit[]> {
     const parsed = memoryRecallInputSchema.safeParse(input)
     if (!parsed.success) {
-      throw new MemoryError(`Invalid memory recall: ${firstIssue(parsed.error)}`)
+      throw new MemoryError(`Invalid memory recall: ${memoryFirstIssue(parsed.error)}`)
     }
     const request = parsed.data
     const allowed = allowedMemoryScopes(request.context)
@@ -197,12 +211,12 @@ export class MemoryService {
     })
   }
 
-  /** Promote a record back to active; a user-only explicit step in Phase 5. */
+  /** Promote a record to active across scopes for the local user/system principal. */
   async promote(id: string, context: MemoryContext): Promise<MemoryRecord> {
     return this.updateStatusByUser(id, context, 'active')
   }
 
-  /** Archive a record out of default recall; a user-only explicit step in Phase 5. */
+  /** Archive a record out of default recall across scopes for the local user/system principal. */
   async archive(id: string, context: MemoryContext): Promise<MemoryRecord> {
     return this.updateStatusByUser(id, context, 'archived')
   }
@@ -212,7 +226,7 @@ export class MemoryService {
    * and vector links, and writes a content-free tombstone.
    */
   async forget(id: string, context: MemoryContext): Promise<boolean> {
-    const ctx = parseContext(context)
+    const ctx = parseMemoryContext(context)
     if (ctx.principal.kind === 'agent') {
       throw new MemoryError('Only the user can forget memory records')
     }
@@ -236,15 +250,9 @@ export class MemoryService {
     context: MemoryContext,
     status: 'active' | 'archived'
   ): Promise<MemoryRecord> {
-    const ctx = parseContext(context)
-    if (ctx.principal.kind !== 'user' && ctx.principal.kind !== 'system') {
-      throw new MemoryError('Only the user can change memory record status')
-    }
+    requireStatusChangeUser(context)
     const record = await this.store.getById(id)
     if (!record) throw new MemoryError(`Memory record not found: ${id}`)
-    if (!findScopeRef(allowedMemoryScopes(ctx), record.scope, record.scopeId)) {
-      throw new MemoryError('Memory record is outside this context')
-    }
     const updated = await this.store.updateStatus(id, status, this.now())
     if (!updated) throw new MemoryError(`Memory record not found: ${id}`)
     return updated

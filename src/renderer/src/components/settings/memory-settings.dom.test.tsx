@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { label, type LabelKey } from '../../../../shared/labels'
+import type { MemoryRecord } from '../../../../shared/memory'
 import type {
   MemorySettings as MemoryConfig,
   MemorySettingsSaveInput,
@@ -65,6 +66,9 @@ function memoryState(
 interface MemoryApiMock {
   getMemorySettings: ReturnType<typeof vi.fn>
   saveMemorySettings: ReturnType<typeof vi.fn>
+  memoryListCandidates: ReturnType<typeof vi.fn>
+  memoryPromote: ReturnType<typeof vi.fn>
+  memoryArchive: ReturnType<typeof vi.fn>
 }
 
 function savedFor(input: MemorySettingsSaveInput): MemorySettingsSaveResult {
@@ -75,7 +79,10 @@ function savedFor(input: MemorySettingsSaveInput): MemorySettingsSaveResult {
 function installApi(): MemoryApiMock {
   const api = {
     getMemorySettings: vi.fn(async () => memoryState()),
-    saveMemorySettings: vi.fn(async (input: MemorySettingsSaveInput) => savedFor(input))
+    saveMemorySettings: vi.fn(async (input: MemorySettingsSaveInput) => savedFor(input)),
+    memoryListCandidates: vi.fn(async (): Promise<MemoryRecord[]> => []),
+    memoryPromote: vi.fn(),
+    memoryArchive: vi.fn()
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return api
@@ -135,7 +142,9 @@ function changeField(nameKey: LabelKey, value: string): void {
 }
 
 function liveText(): string {
-  return document.querySelector('[aria-live="polite"]')?.textContent ?? ''
+  const regions = Array.from(document.querySelectorAll('[aria-live="polite"]'))
+  const settingsRegion = regions.find((node) => node.closest('[tabindex="-1"]') === null)
+  return settingsRegion?.textContent ?? ''
 }
 
 async function renderLoaded(state?: MemorySettingsState): Promise<void> {
@@ -157,7 +166,8 @@ describe('Memory settings loading and page composition', () => {
     api.getMemorySettings.mockReturnValueOnce(load.promise)
     render(<MemorySettingsPage />)
 
-    expect(screen.getByRole('status').textContent).toBe(label('settings.memory.loading'))
+    const loadingStatus = screen.getByText(label('settings.memory.loading'))
+    expect(loadingStatus.getAttribute('role')).toBe('status')
     expect(screen.queryByLabelText(label('settings.memory.endpoint'))).toBeNull()
     expect(screen.queryByRole('button', { name: label('settings.memory.save') })).toBeNull()
 

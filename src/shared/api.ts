@@ -78,6 +78,7 @@ import type {
   MemorySettingsSaveResult,
   MemorySettingsState
 } from './memory-settings'
+import type { MemoryCandidateListOptions, MemoryRecord } from './memory'
 import type {
   CreateScheduleInput,
   EstimateScheduleInput,
@@ -144,6 +145,12 @@ export interface DesktopApi {
   restartApp(): Promise<void>
   /** Forget one curated memory record (user-only); agents cannot forget records. */
   memoryForget(input: { id: string }): Promise<boolean>
+  /** List proposed memory candidates awaiting user review (user-only). */
+  memoryListCandidates(input?: MemoryCandidateListOptions): Promise<MemoryRecord[]>
+  /** Promote one memory candidate to active (user-only). */
+  memoryPromote(input: { id: string }): Promise<MemoryRecord>
+  /** Archive one memory record or candidate out of default recall (user-only). */
+  memoryArchive(input: { id: string }): Promise<MemoryRecord>
   /** Current memory embedding provider settings, credential source and index/job status. */
   getMemorySettings(): Promise<MemorySettingsState>
   /** Save memory provider settings and/or a write-only API key; may return a rebuild consent prompt. */
