@@ -72,7 +72,7 @@ afterEach(async () => {
   for (const service of services.splice(0)) await service.stop()
   for (const world of worlds.splice(0)) {
     await world.foundation.orchestrator.close()
-    world.foundation.store.close()
+    world.foundation.close()
   }
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })

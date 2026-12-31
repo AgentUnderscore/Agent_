@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Notification, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, Notification, screen, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
@@ -18,6 +18,8 @@ import type { Project } from '../shared/project-types'
 import type { Bot } from '../shared/types'
 import { upsertA2uiGuidance } from './a2ui/guidance'
 import { BackgroundService } from './background'
+import { acquireStorageLock } from './storage/storage-lock'
+import { resolveStorageRoot, type StorageRootSource } from './storage/storage-root'
 import { upsertBrowserGuidance } from './browser/guidance'
 import { LEGACY_DATA_FOLDER, migrateLegacyDataFolder } from './channel-data'
 import { PaidFallback } from './chats/paid-fallback'
@@ -56,9 +58,34 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0)
 }
 
+function failStartup(title: string, error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error)
+  console.error(`[storage] ${title}: ${message}`)
+  dialog.showErrorBox(title, message)
+  app.exit(1)
+  throw new Error(message)
+}
+
+function openStartupStorage(): { root: string; source: StorageRootSource; release: () => void } {
+  try {
+    const resolved = resolveStorageRoot({ userData })
+    const release = acquireStorageLock(resolved.root)
+    return { root: resolved.root, source: resolved.source, release }
+  } catch (error) {
+    failStartup('Storage location unavailable', error)
+  }
+}
+
 registerWorkspaceScheme()
 
-const services = createServices(channel)
+const startupStorage = openStartupStorage()
+let services: Services
+try {
+  services = createServices(channel, startupStorage.root)
+} catch (error) {
+  startupStorage.release()
+  failStartup('Storage could not be opened', error)
+}
 let mainWindow: BrowserWindow | null = null
 let background: BackgroundService | null = null
 
@@ -321,40 +348,42 @@ app.whenReady().then(() => {
   app.on('activate', showWindow)
 })
 
-let harnessShutdownComplete = false
+let shutdownComplete = false
 
-/** Stop the A2A server, then close peer-room runtimes before the app exits. */
-function closeHarnessOrchestrator(): Promise<void> | null {
-  const foundation = services.harnessOrchestrator
-  const a2a = services.a2a
-  if (!foundation && !a2a) return null
+/** Stop the A2A server and harness runtimes, then close the shared database once. */
+function shutdownServices(): Promise<void> {
   return (async () => {
     try {
-      await a2a?.stop().catch((error: unknown) => {
+      await services.a2a?.stop().catch((error: unknown) => {
         console.error('[a2a] server failed to stop', error)
       })
-      if (foundation) {
-        await foundation.orchestrator.close().catch((error: unknown) => {
+      if (services.harnessOrchestrator) {
+        await services.harnessOrchestrator.orchestrator.close().catch((error: unknown) => {
           console.error('[harness] orchestrator close failed', error)
         })
       }
     } finally {
       try {
-        foundation?.store.close()
+        services.database.close()
       } catch (error) {
-        console.error('[harness] store close failed', error)
+        console.error('[storage] database close failed', error)
       }
-      harnessShutdownComplete = true
+      try {
+        startupStorage.release()
+      } catch (error) {
+        console.error('[storage] lock release failed', error)
+      }
+      shutdownComplete = true
     }
   })()
 }
 
 app.on('before-quit', (event) => {
-  const orchestratorClose = harnessShutdownComplete ? null : closeHarnessOrchestrator()
-  if (orchestratorClose) {
+  const closing = shutdownComplete ? null : shutdownServices()
+  if (closing) {
     event.preventDefault()
-    void orchestratorClose
-      .catch((error: unknown) => console.error('[harness] shutdown failed', error))
+    void closing
+      .catch((error: unknown) => console.error('[storage] shutdown failed', error))
       .finally(() => app.quit())
   }
   background?.markQuitting()

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Task } from '../../shared/harness/domain'
 import type { RuntimeEvent } from '../../shared/harness/events'
+import { openHarnessDatabase } from './database'
 import type { HarnessSessionRecord, InboxMessage } from './orchestrator-types'
 import { HarnessStore } from './store'
 
@@ -75,24 +76,27 @@ function textEvent(delta: string, at: number): RuntimeEvent {
 describe('HarnessStore', () => {
   it('persists sessions, events, tasks and inbox messages across reopen', () => {
     const file = tempFile()
-    const first = new HarnessStore(file)
+    const firstDb = openHarnessDatabase(file)
+    const first = new HarnessStore(firstDb)
     first.saveSession(sessionRecord())
     first.appendEvent(textEvent('one', NOW))
     first.saveTask(taskRecord())
     first.inbox.deliver(inboxEntry())
-    first.close()
+    firstDb.close()
 
-    const reopened = new HarnessStore(file)
+    const reopenedDb = openHarnessDatabase(file)
+    const reopened = new HarnessStore(reopenedDb)
     expect(reopened.getSession('session-1')).toEqual(sessionRecord())
     expect(reopened.listSessions()).toEqual([sessionRecord()])
     expect(reopened.listEvents('session-1')).toEqual([textEvent('one', NOW)])
     expect(reopened.getTask('task-1')).toEqual(taskRecord())
     expect(reopened.inbox.list('agent')).toEqual([inboxEntry()])
-    reopened.close()
+    reopenedDb.close()
   })
 
   it('keeps event order per session and filters by sequence', () => {
-    const store = new HarnessStore(':memory:')
+    const db = openHarnessDatabase(':memory:')
+    const store = new HarnessStore(db)
     const first = store.appendEvent(textEvent('one', NOW))
     const second = store.appendEvent(textEvent('two', NOW + 1))
     store.appendEvent({ type: 'text.delta', sessionId: 'session-2', at: NOW + 2, delta: 'other' })
@@ -108,11 +112,12 @@ describe('HarnessStore', () => {
       textEvent('three', NOW + 3)
     ])
     expect(second).toBeLessThan(third)
-    store.close()
+    db.close()
   })
 
   it('lists tasks by context and marks inbox messages read', () => {
-    const store = new HarnessStore(':memory:')
+    const db = openHarnessDatabase(':memory:')
+    const store = new HarnessStore(db)
     const child = { ...taskRecord('task-3', 'room-1'), parentTaskId: 'task-1' }
     store.saveTask(taskRecord('task-2', 'room-2'))
     store.saveTask(taskRecord('task-1', 'room-1'))
@@ -134,6 +139,6 @@ describe('HarnessStore', () => {
     expect(store.inbox.list('agent', { unreadOnly: true })).toEqual([])
     expect(store.inbox.list('agent').find((entry) => entry.id === 'inbox-1')?.readAt).toBe(NOW + 4)
     expect(store.inbox.list('agent').find((entry) => entry.id === 'inbox-2')?.readAt).toBe(NOW + 5)
-    store.close()
+    db.close()
   })
 })

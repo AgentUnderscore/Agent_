@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { delimiter, resolve } from 'node:path'
 import { acpAdapterId, type AcpProfile } from '../../shared/harness/acp'
+import { expandHomePath } from '../home-path'
 import { cliExecutableCandidates, type CliInstallDirsSpec } from './cli-locate'
 
 const AGY_PROFILE_ID = 'agy'
@@ -84,12 +85,6 @@ export function effectiveAcpProfiles(
   return stored !== undefined ? structuredClone(stored) : discoverAcpProfiles(options)
 }
 
-function expandHome(value: string, home: string): string {
-  if (value === '~') return home
-  if (value.startsWith('~/') || value.startsWith('~\\')) return join(home, value.slice(2))
-  return value
-}
-
 function pathLike(command: string): boolean {
   return /[\\/]/.test(command) || /^[A-Za-z]:/.test(command)
 }
@@ -133,7 +128,7 @@ export function locateAcpCommand(
   const env = options.env ?? process.env
   const home = options.home ?? homedir()
   const exists = options.exists ?? existsSync
-  const expanded = expandHome(profile.command.trim(), home)
+  const expanded = expandHomePath(profile.command.trim(), home)
   if (!expanded) return null
   if (pathLike(expanded)) {
     const base = resolve(options.cwd ?? process.cwd(), expanded)

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { OpenCodePort } from '../opencode/port'
+import { openAppDatabase } from '../storage/database'
 import { createHarnessFoundation } from './foundation'
 
 const dirs: string[] = []
@@ -34,7 +35,7 @@ describe('createHarnessFoundation', () => {
       instruction: 'smoke'
     })
     expect(foundation.tasks.getTask(task.id)?.status.state).toBe('submitted')
-    foundation.store.close()
+    foundation.close()
   })
 
   it('wires rooms and the OpenCode adapter when a port is supplied', async () => {
@@ -53,6 +54,15 @@ describe('createHarnessFoundation', () => {
     expect(room.policy.profileId).toBe('content')
     expect(foundation.orchestrator.snapshot(room.id)?.participants[0]?.handle).toBe('builder')
     await foundation.orchestrator.close()
-    foundation.store.close()
+    foundation.close()
+  })
+
+  it('does not close a shared app database when the foundation closes', () => {
+    const database = openAppDatabase(':memory:')
+    const foundation = createHarnessFoundation(':memory:', { database })
+    expect(foundation.store.listSessions()).toEqual([])
+    foundation.close()
+    expect(database.db.prepare('SELECT 1 AS ok').get()).toEqual({ ok: 1 })
+    database.close()
   })
 })

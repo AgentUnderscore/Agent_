@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import { join } from 'node:path'
 import { createMcpBridges, type McpBridgeSet } from './bridges'
 import type { BotRegistry } from './bots/registry'
@@ -34,6 +33,8 @@ export interface ChatStackDeps {
   projects: ProjectRegistry
   teams: TeamRegistry
   images: ImagesFolderResolver
+  /** App-managed storage root for the A2UI feed and other app files. */
+  storageRoot: string
   getOrchestrator: () => PeerRoomOrchestrator | null
 }
 
@@ -74,7 +75,7 @@ export function createChatStack(deps: ChatStackDeps): ChatStack {
     deps.scheduleProposals,
     deps.settings,
     deps.decisions,
-    join(app.getPath('userData'), 'a2ui.json'),
+    join(deps.storageRoot, 'a2ui.json'),
     delegatePort ? { delegate: delegatePort } : {}
   )
   const port = bridges.port

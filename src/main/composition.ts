@@ -6,10 +6,9 @@ import { BotRegistry } from './bots/registry'
 import { ChatRegistry } from './chats/registry'
 import { ChatRunner } from './chats/runner'
 import { createChatStack } from './chat-stack'
-import { createCore } from './core'
+import { createCore, type Core } from './core'
 import { WorkspaceProvider } from './computer/workspace-provider'
 import type { OsFileApi } from './computer/provider'
-import { createOpenCodeAdapters } from './opencode/adapter'
 import { DecisionService } from './decisions/service'
 import type { ScreenService } from './screen/service'
 import type { OpenCodePort } from './opencode/port'
@@ -21,33 +20,21 @@ import { McpBrokerService } from './mcp/broker/service'
 import { McpMaterializer } from './mcp/materializer'
 import { McpDiscovery } from './mcp/discovery-service'
 import type { McpBridge } from './mcp/bridge'
-import { oauthServiceEnv } from './mcp/oauth'
 import { CredentialStore } from './credentials/store'
-import { SafeStorageCipher } from './credentials/safe-storage'
 import { SettingsService } from './settings'
 import { TeamRegistry } from './teams/registry'
 import { type ImagesFolderResolver } from './workspaces/images'
 import { WorkspaceLocations } from './workspaces/locations'
 import { createTerminal, type TerminalRuntime } from './terminal/runtime'
 import { broadcastTerminalActivity } from './terminal/activity'
-import { ScheduleRegistry } from './schedules/registry'
-import { ScheduleLog } from './schedules/log'
-import { ScheduleProposalStore } from './schedules/proposals-store'
-import {
-  ScheduleProposalService,
-  type ProposalSessionAgent,
-  type ProposalTools
-} from './schedules/proposals'
+import { createReviewStack, createSchedulingStack } from './schedules/composition'
+import type { ScheduleLog } from './schedules/log'
+import type { ScheduleProposalService } from './schedules/proposals'
 import type { ScheduleBridge } from './schedules/bridge'
-import { SessionAgentResolver } from './schedules/session-agent'
-import { ScheduleRunner } from './schedules/runner'
-import { SchedulerService } from './schedules/service'
-import { ScheduleToolRunner } from './schedules/tool-runner'
-import { ScheduleEstimator } from './schedules/estimate'
-import { RunWatcher } from './schedules/watcher'
+import type { SchedulerService } from './schedules/service'
+import type { ScheduleEstimator } from './schedules/estimate'
 import { ForkService } from './sessions/fork-service'
 import { SessionForkStore } from './sessions/forks'
-import { listSessions, sessionDirectories } from './sessions/owned'
 import type { ToolboxBridge } from './tools/bridge'
 import { ToolboxService } from './tools/service'
 import type { A2uiBridge } from './a2ui/bridge'
@@ -67,11 +54,15 @@ import { AcpProfileAdapters } from './harness/acp-adapters'
 import { effectiveAcpProfiles } from './harness/acp-profiles'
 import { createDelegatePort, createHarnesses, createHarnessOrchestrator } from './harness/wiring'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
-import { channelBrokerPort, defaultUpdateChannel, type AppChannel } from '../shared/channel'
+import { defaultUpdateChannel, type AppChannel } from '../shared/channel'
+import { createMcpWiring, wireBroker } from './mcp-wiring'
+import { openAppDatabase, type AppDatabase } from './storage/database'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
   channel: AppChannel
+  /** The one migrated app SQLite connection; closed centrally during quit. */
+  database: AppDatabase
   registry: BotRegistry
   roles: RoleRegistry
   teams: TeamRegistry
@@ -148,202 +139,16 @@ const osFiles: OsFileApi = {
   }
 }
 
-/** What the scheduling subsystem needs from the services above it. */
-interface SchedulingDeps {
-  files: { definitions: string; database: string }
-  registry: BotRegistry
-  settings: SettingsService
-  port: OpenCodePort
-  chats: ChatRegistry
-  projects: ProjectRegistry
-  roles: RoleRegistry
-  teams: TeamRegistry
-  toolbox: ToolboxService
-  images: ImagesFolderResolver
-}
-
-/**
- * Wire the scheduler and its run log. Approval of an agent proposal goes through
- * the scheduler's own create, so cron, name and agent validation stay in one
- * place rather than being repeated by the review queue.
- */
-function createScheduling(deps: SchedulingDeps): {
-  scheduler: SchedulerService
-  scheduleEstimator: ScheduleEstimator
-  scheduleLog: ScheduleLog
-} {
-  const scheduleLog = new ScheduleLog(deps.files.database, deps.files.definitions)
-  const store = new ScheduleRegistry(deps.files.definitions)
-  const toolRunner = new ScheduleToolRunner(deps.toolbox, deps.projects, (sessionID, text) =>
-    deps.port.prompt(sessionID, text)
-  )
-  const scheduler = new SchedulerService(
-    store,
-    new ScheduleRunner(
-      deps.registry,
-      deps.settings,
-      deps.port,
-      deps.chats,
-      deps.projects,
-      deps.roles,
-      deps.teams,
-      new RunWatcher(),
-      deps.images
-    ),
-    () => Date.now(),
-    scheduleLog,
-    undefined,
-    toolRunner
-  )
-  const scheduleEstimator = new ScheduleEstimator(
-    deps.registry,
-    deps.settings,
-    deps.port,
-    store,
-    scheduleLog
-  )
-  return { scheduler, scheduleEstimator, scheduleLog }
-}
-
-/** What the agent proposal queue needs to resolve an agent, project and session. */
-interface ReviewDeps {
-  database: string
-  registry: BotRegistry
-  projects: ProjectRegistry
-  tools: ProposalTools
-  sessionAgent: ProposalSessionAgent
-}
-
-/**
- * Wire the agent proposal queue. It is built before the port so its bridge can
- * join the other client-MCP registrations, while approval has to go through the
- * scheduler, which needs that port first; `bind` supplies the scheduler once it
- * exists, so the queue never validates a schedule on its own.
- */
-function createScheduleReview(deps: ReviewDeps): {
-  scheduleProposals: ScheduleProposalService
-  bind(scheduler: SchedulerService): void
-} {
-  let scheduler: SchedulerService | null = null
-  const scheduleProposals = new ScheduleProposalService(
-    new ScheduleProposalStore(deps.database),
-    async (input) => {
-      if (!scheduler) throw new Error('The scheduler is not ready')
-      return scheduler.create(input)
-    },
-    deps.registry,
-    deps.projects,
-    deps.tools,
-    deps.sessionAgent,
-    () => Date.now()
-  )
-  return {
-    scheduleProposals,
-    bind: (ready) => {
-      scheduler = ready
-    }
-  }
-}
-
-/**
- * Wire the session-owner resolver: a chat record answers first, then the bot
- * workspaces are listed so a session created outside the chat flow still names
- * its agent.
- */
-function createSessionAgent(deps: {
-  registry: BotRegistry
-  chats: ChatRegistry
-  port: Pick<OpenCodePort, 'sessions'>
-}): ProposalSessionAgent {
-  const resolver = new SessionAgentResolver({
-    chatBot: async (sessionID) =>
-      (await deps.chats.list()).find((chat) => chat.sessionID === sessionID)?.botID ?? null,
-    sessions: async () => {
-      const [bots, chatRows] = await Promise.all([deps.registry.list(), deps.chats.list()])
-      return listSessions(deps.port, sessionDirectories(bots, chatRows))
-    }
-  })
-  return (sessionID) => resolver.resolve(sessionID)
-}
-
-/**
- * Adapt the toolbox to the proposal queue's small lookup, so schedules do not
- * depend on the toolbox's storage or manifest types.
- */
-function proposalTools(toolbox: ToolboxService): ProposalTools {
-  return {
-    get: async (id) => {
-      const detail = await toolbox.get(id)
-      if (!detail) return null
-      return {
-        name: detail.manifest.name,
-        version: detail.manifest.version,
-        archived: detail.manifest.archivedAt !== null
-      }
-    }
-  }
-}
-
-/**
- * The services that face MCP: the credential store, the adapter port that reads
- * it, and the broker. They are built together because each later one needs the
- * secret path the first provides.
- */
-function createMcpWiring(
-  settings: SettingsService,
-  channel: AppChannel
-): {
-  credentials: CredentialStore
-  adapterPort: OpenCodePort
-  broker: McpBrokerService
-  decisions: DecisionService
-} {
-  const credentials = new CredentialStore(
-    join(app.getPath('userData'), 'credentials.json'),
-    new SafeStorageCipher()
-  )
-  const adapters = createOpenCodeAdapters(async () => {
-    const { mcpServers } = await settings.read()
-    return oauthServiceEnv(mcpServers, credentials)
-  })
-  const adapterPort = adapters.port
-  const decisions = new DecisionService({ transport: adapters.decisions })
-  const broker = new McpBrokerService({
-    settings,
-    credentials,
-    cipher: new SafeStorageCipher(),
-    refreshFile: join(app.getPath('userData'), 'mcp-refresh.json'),
-    keyFile: join(app.getPath('userData'), 'mcp-proxy-key'),
-    open: async (url) => shell.openExternal(url),
-    port: channelBrokerPort(channel)
-  })
-  return { credentials, adapterPort, broker, decisions }
-}
-
 /**
  * The fork store and the service that records every fork it creates. They are
  * built together so no caller can create a fork without its source link.
  */
-function createSessionForks(port: OpenCodePort): Pick<Services, 'forks' | 'forkService'> {
-  const forks = new SessionForkStore(join(app.getPath('userData'), 'session-forks.json'))
+function createSessionForks(
+  port: OpenCodePort,
+  storageRoot: string
+): Pick<Services, 'forks' | 'forkService'> {
+  const forks = new SessionForkStore(join(storageRoot, 'session-forks.json'))
   return { forks, forkService: new ForkService(port, forks) }
-}
-
-/** Start the broker, then reconcile configs so their URLs point at its proxy. */
-function startBroker(broker: McpBrokerService, config: McpMaterializer): void {
-  void broker
-    .start()
-    .then(() => config.reconcile())
-    .catch((error) => console.error('[mcp] broker failed to start', error))
-}
-
-/** Route broker proxy names and reconcile configs once the broker is listening. */
-function wireBroker(broker: McpBrokerService, config: McpMaterializer): void {
-  // Configs must point at the port the broker actually bound, so reconcile runs
-  // once it is listening; before that, `urlFor` answers null and a server would
-  // be written with its upstream instead of the proxy.
-  config.useBroker((name) => broker.routeFor(name))
-  startBroker(broker, config)
 }
 
 /** Create automatic updates and keep them configured from saved settings. */
@@ -366,7 +171,9 @@ function wireHarness(
   settings: SettingsService,
   orchestrator: { current: PeerRoomOrchestrator | null },
   registry: BotRegistry,
-  teams: TeamRegistry
+  teams: TeamRegistry,
+  storageRoot: string,
+  database: AppDatabase
 ): {
   foundation: HarnessFoundation | null
   acpAdapters: AcpProfileAdapters | undefined
@@ -376,7 +183,9 @@ function wireHarness(
     port,
     createDelegatePort(() => orchestrator.current),
     hostTools,
-    settings
+    settings,
+    storageRoot,
+    database
   )
   orchestrator.current = foundation?.orchestrator ?? null
   const acpAdapters = foundation
@@ -385,7 +194,7 @@ function wireHarness(
         async () => effectiveAcpProfiles((await settings.read()).acpProfiles),
         {
           hostTools,
-          bridgeDir: join(app.getPath('userData'), 'harness-acp')
+          bridgeDir: join(storageRoot, 'harness-acp')
         }
       )
     : undefined
@@ -406,30 +215,74 @@ function wireHarness(
 }
 
 /** Tool storage beside the app's other data. */
-function createToolbox(): ToolboxService {
+function createToolbox(storageRoot: string): ToolboxService {
   return new ToolboxService(
-    join(app.getPath('userData'), 'tools'),
-    join(app.getPath('userData'), 'tools.db')
+    join(storageRoot, 'tools'),
+    join(storageRoot, 'tools.db')
   )
 }
 
-/** Construct the main-process services once at app startup. */
-export function createServices(channel: AppChannel): Services {
-  const root = join(app.getPath('userData'), 'bots')
-  const core = createCore(root, channel)
+interface ServiceParts {
+  channel: AppChannel
+  database: AppDatabase
+  core: Core
+  mcp: ReturnType<typeof createMcpWiring>
+  updates: UpdateService
+  toolbox: ToolboxService
+  review: ReturnType<typeof createReviewStack>
+  scheduling: ReturnType<typeof createSchedulingStack>
+  terminal: TerminalRuntime
+  chat: ReturnType<typeof createChatStack>
+  harness: ReturnType<typeof wireHarness>
+  forks: Pick<Services, 'forks' | 'forkService'>
+  harnesses: HarnessService
+}
+
+function assembleServices(parts: ServiceParts): Services {
+  const { bridges, chatRunner, supervisor } = parts.chat
+  const { harness } = parts
+  return {
+    channel: parts.channel,
+    database: parts.database,
+    ...parts.core,
+    ...parts.forks,
+    credentials: parts.mcp.credentials,
+    broker: parts.mcp.broker,
+    decisions: parts.mcp.decisions,
+    updates: parts.updates,
+    harnesses: parts.harnesses,
+    chatRunner,
+    ...bridges,
+    supervisor,
+    terminal: parts.terminal,
+    scheduler: parts.scheduling.scheduler,
+    scheduleEstimator: parts.scheduling.scheduleEstimator,
+    scheduleLog: parts.scheduling.scheduleLog,
+    scheduleProposals: parts.review.scheduleProposals,
+    toolbox: parts.toolbox,
+    workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
+    workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
+    ...(harness.foundation ? { harnessOrchestrator: harness.foundation } : {}),
+    ...(harness.acpAdapters ? { acpAdapters: harness.acpAdapters } : {}),
+    ...(harness.a2a ? { a2a: harness.a2a } : {})
+  }
+}
+
+function buildServices(
+  channel: AppChannel,
+  storageRoot: string,
+  database: AppDatabase
+): Services {
+  const core = createCore(storageRoot, channel)
   const { settings, locations, images, registry, roles, teams, projects, chats } = core
-  const { credentials, adapterPort, broker, decisions } = createMcpWiring(settings, channel)
+  const { credentials, adapterPort, broker, decisions } = createMcpWiring(
+    settings,
+    channel,
+    storageRoot
+  )
   const updates = createUpdates(settings, channel)
-  const toolbox = createToolbox()
-  const schedulesFile = join(app.getPath('userData'), 'schedules.json')
-  const schedulesDb = join(app.getPath('userData'), 'schedules.db')
-  const review = createScheduleReview({
-    database: schedulesDb,
-    registry,
-    projects,
-    tools: proposalTools(toolbox),
-    sessionAgent: createSessionAgent({ registry, chats, port: adapterPort })
-  })
+  const toolbox = createToolbox(storageRoot)
+  const review = createReviewStack(storageRoot, registry, projects, chats, adapterPort, toolbox)
   const orchestratorRef: { current: PeerRoomOrchestrator | null } = { current: null }
   const { bridges, port, chatRunner, supervisor } = createChatStack({
     adapterPort,
@@ -444,6 +297,7 @@ export function createServices(channel: AppChannel): Services {
     projects,
     teams,
     images,
+    storageRoot,
     getOrchestrator: () => orchestratorRef.current
   })
   const terminal = createTerminal({
@@ -451,8 +305,7 @@ export function createServices(channel: AppChannel): Services {
     chats,
     notifyActivity: broadcastTerminalActivity
   })
-  const scheduling = createScheduling({
-    files: { definitions: schedulesFile, database: schedulesDb },
+  const scheduling = createSchedulingStack(storageRoot, review, {
     registry,
     settings,
     port,
@@ -463,31 +316,41 @@ export function createServices(channel: AppChannel): Services {
     toolbox,
     images
   })
-  review.bind(scheduling.scheduler)
   wireBroker(broker, core.mcpConfig)
-  const harness = wireHarness(port, bridges.hostTools, settings, orchestratorRef, registry, teams)
-  return {
+  const harness = wireHarness(
+    port,
+    bridges.hostTools,
+    settings,
+    orchestratorRef,
+    registry,
+    teams,
+    storageRoot,
+    database
+  )
+  return assembleServices({
     channel,
-    ...core,
-    ...createSessionForks(port),
-    credentials,
-    broker,
-    decisions,
+    database,
+    core,
+    mcp: { credentials, adapterPort, broker, decisions },
     updates,
-    harnesses: createHarnesses(supervisor, port, settings),
-    chatRunner,
-    ...bridges,
-    supervisor,
-    terminal,
-    scheduler: scheduling.scheduler,
-    scheduleEstimator: scheduling.scheduleEstimator,
-    scheduleLog: scheduling.scheduleLog,
-    scheduleProposals: review.scheduleProposals,
     toolbox,
-    workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
-    workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
-    ...(harness.foundation ? { harnessOrchestrator: harness.foundation } : {}),
-    ...(harness.acpAdapters ? { acpAdapters: harness.acpAdapters } : {}),
-    ...(harness.a2a ? { a2a: harness.a2a } : {})
+    review,
+    scheduling,
+    terminal,
+    chat: { bridges, port, chatRunner, supervisor },
+    harness,
+    forks: createSessionForks(port, storageRoot),
+    harnesses: createHarnesses(supervisor, port, settings)
+  })
+}
+
+/** Construct the main-process services once at app startup. */
+export function createServices(channel: AppChannel, storageRoot: string): Services {
+  const database = openAppDatabase(join(storageRoot, 'harness-orchestrator.db'))
+  try {
+    return buildServices(channel, storageRoot, database)
+  } catch (error) {
+    database.close()
+    throw error
   }
 }

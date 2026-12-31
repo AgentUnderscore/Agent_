@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { openHarnessDatabase } from './database'
 import { DelegationGraph, type DelegationGraphOptions } from './delegation'
 import { HarnessStore } from './store'
 
@@ -7,20 +8,22 @@ const NOW = 1_700_000_000_000
 function setup(options: DelegationGraphOptions = {}): {
   store: HarnessStore
   graph: DelegationGraph
+  close: () => void
 } {
-  const store = new HarnessStore(':memory:')
+  const db = openHarnessDatabase(':memory:')
+  const store = new HarnessStore(db)
   let sequence = 0
   const graph = new DelegationGraph(store, {
     now: () => NOW,
     idFactory: () => `generated-${++sequence}`,
     ...options
   })
-  return { store, graph }
+  return { store, graph, close: () => db.close() }
 }
 
 describe('DelegationGraph', () => {
   it('creates a child task, completes it and delivers the result to the parent inbox', () => {
-    const { store, graph } = setup()
+    const { store, graph, close } = setup()
     const root = graph.createTask({
       id: 'root',
       contextId: 'room-1',
@@ -73,11 +76,11 @@ describe('DelegationGraph', () => {
       readAt: null
     })
     expect(inbox[0]?.message.parts).toEqual([{ kind: 'text', text: 'Finished the work' }])
-    store.close()
+    close()
   })
 
   it('rejects a child task beyond the configured depth limit', () => {
-    const { store, graph } = setup({ maxDepth: 2 })
+    const { graph, close } = setup({ maxDepth: 2 })
     graph.createTask({
       id: 'root',
       contextId: 'room-1',
@@ -112,11 +115,11 @@ describe('DelegationGraph', () => {
         instruction: 'too deep'
       })
     ).toThrow(/depth/i)
-    store.close()
+    close()
   })
 
   it('rejects self-delegation and delegation back to an ancestor originator', () => {
-    const { store, graph } = setup()
+    const { graph, close } = setup()
     graph.createTask({
       id: 'root',
       contextId: 'room-1',
@@ -152,11 +155,11 @@ describe('DelegationGraph', () => {
         instruction: 'back to a'
       })
     ).toThrow(/cycle/i)
-    store.close()
+    close()
   })
 
   it('cancels a task and every non-terminal descendant', () => {
-    const { store, graph } = setup()
+    const { store, graph, close } = setup()
     graph.createTask({
       id: 'root',
       contextId: 'room-1',
@@ -207,11 +210,11 @@ describe('DelegationGraph', () => {
     expect(
       store.inbox.list('agent-b').filter((entry) => entry.kind === 'task-canceled')
     ).toHaveLength(1)
-    store.close()
+    close()
   })
 
   it('rejects late transitions after a task is canceled', () => {
-    const { store, graph } = setup()
+    const { store, graph, close } = setup()
     graph.createTask({
       id: 'root',
       contextId: 'room-1',
@@ -235,11 +238,11 @@ describe('DelegationGraph', () => {
     expect(graph.getTask('child')?.status.state).toBe('canceled')
     expect(graph.getTask('child')?.artifacts).toEqual([])
     expect(store.inbox.list('agent-a').filter((entry) => entry.kind === 'task-result')).toEqual([])
-    store.close()
+    close()
   })
 
   it('marks a task failed and delivers the failure to the parent inbox', () => {
-    const { store, graph } = setup()
+    const { store, graph, close } = setup()
     graph.createTask({
       id: 'root',
       contextId: 'room-1',
@@ -256,6 +259,6 @@ describe('DelegationGraph', () => {
     expect(inbox[0]?.message.parts).toEqual([{ kind: 'text', text: 'Task failed: boom' }])
     expect(graph.getTask('missing')).toBeNull()
     expect(graph.listTasks('room-1').map((task) => task.id)).toEqual(['root'])
-    store.close()
+    close()
   })
 })

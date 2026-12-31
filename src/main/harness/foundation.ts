@@ -2,13 +2,13 @@ import { dirname, join } from 'node:path'
 import type { AcpProfile } from '../../shared/harness/acp'
 import type { RuntimeAdapter } from '../../shared/harness/runtime'
 import type { OpenCodePort } from '../opencode/port'
+import { openAppDatabase, type AppDatabase } from '../storage/database'
 import {
   AcpRuntimeAdapter,
   type AcpRuntimeAdapterOptions
 } from './acp-adapter'
 import { ClaudeRuntimeAdapter, type ClaudeRuntimeAdapterOptions } from './claude-adapter'
 import { CodexRuntimeAdapter } from './codex-adapter'
-import { openHarnessDatabase } from './database'
 import { DelegationGraph } from './delegation'
 import type { DelegateSessionPort } from './delegate-tools'
 import { FakeRuntimeAdapter } from './fake-adapter'
@@ -38,6 +38,8 @@ export interface HarnessFoundationOptions {
   acpProfiles?: AcpProfile[]
   /** Shared ACP adapter overrides used by composition and tests. */
   acp?: Omit<AcpRuntimeAdapterOptions, 'profile'>
+  /** Shared app database; composition owns and closes it. Omit to own `databaseFile`. */
+  database?: AppDatabase
   now?: () => number
   idFactory?: () => string
 }
@@ -51,6 +53,8 @@ export interface HarnessFoundation {
   fakeAdapter: FakeRuntimeAdapter
   tasks: DelegationGraph
   orchestrator: PeerRoomOrchestrator
+  /** Close the database only when this foundation opened its own connection. */
+  close(): void
 }
 
 function defaultWorkspaceRoot(databaseFile: string): string {
@@ -59,30 +63,14 @@ function defaultWorkspaceRoot(databaseFile: string): string {
   return join(dirname(root), 'harness-workspaces')
 }
 
-/**
- * When to use: app composition when the experimental harness orchestrator is
- * enabled. Builds the new userData store, adapter registry, fake/OpenCode
- * adapters, delegation graph and peer-room orchestrator without touching
- * legacy OpenCode paths.
- */
-export function createHarnessFoundation(
-  databaseFile: string,
-  options: HarnessFoundationOptions = {}
-): HarnessFoundation {
-  const db = openHarnessDatabase(databaseFile)
-  const store = new HarnessStore(db)
-  const roomStore = new RoomStore(db)
-  const registry = new RuntimeAdapterRegistry()
-  const fakeAdapter = new FakeRuntimeAdapter({
-    ...(options.now ? { clock: options.now } : {}),
-    ...(options.idFactory ? { idFactory: options.idFactory } : {})
-  })
-  registry.register(fakeAdapter)
+type HarnessClock = Pick<HarnessFoundationOptions, 'now' | 'idFactory'>
+
+function registerAdapters(
+  registry: RuntimeAdapterRegistry,
+  options: HarnessFoundationOptions,
+  clock: HarnessClock
+): void {
   const provided = new Set((options.adapters ?? []).map((adapter) => adapter.id))
-  const clock = {
-    ...(options.now ? { now: options.now } : {}),
-    ...(options.idFactory ? { idFactory: options.idFactory } : {})
-  }
   const registerDefault = (id: string, create: () => RuntimeAdapter): void => {
     if (!provided.has(id)) registry.register(create())
   }
@@ -122,6 +110,33 @@ export function createHarnessFoundation(
   for (const adapter of options.adapters ?? []) {
     if (!registry.has(adapter.id)) registry.register(adapter)
   }
+}
+
+/**
+ * When to use: app composition when the experimental harness orchestrator is
+ * enabled. Builds the new userData store, adapter registry, fake/OpenCode
+ * adapters, delegation graph and peer-room orchestrator without touching
+ * legacy OpenCode paths.
+ */
+export function createHarnessFoundation(
+  databaseFile: string,
+  options: HarnessFoundationOptions = {}
+): HarnessFoundation {
+  const owned = options.database ? null : openAppDatabase(databaseFile)
+  const db = options.database?.db ?? owned!.db
+  const store = new HarnessStore(db)
+  const roomStore = new RoomStore(db)
+  const registry = new RuntimeAdapterRegistry()
+  const fakeAdapter = new FakeRuntimeAdapter({
+    ...(options.now ? { clock: options.now } : {}),
+    ...(options.idFactory ? { idFactory: options.idFactory } : {})
+  })
+  registry.register(fakeAdapter)
+  const clock = {
+    ...(options.now ? { now: options.now } : {}),
+    ...(options.idFactory ? { idFactory: options.idFactory } : {})
+  }
+  registerAdapters(registry, options, clock)
   const rooms = new RoomRegistry(roomStore, {
     workspaceRoot: options.workspaceRoot ?? defaultWorkspaceRoot(databaseFile),
     ...(options.now ? { now: options.now } : {}),
@@ -140,5 +155,16 @@ export function createHarnessFoundation(
     ...(options.now ? { now: options.now } : {}),
     ...(options.idFactory ? { idFactory: options.idFactory } : {})
   })
-  return { store, roomStore, rooms, registry, fakeAdapter, tasks, orchestrator }
+  return {
+    store,
+    roomStore,
+    rooms,
+    registry,
+    fakeAdapter,
+    tasks,
+    orchestrator,
+    close() {
+      owned?.close()
+    }
+  }
 }

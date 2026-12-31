@@ -50,9 +50,9 @@ function workspaceFolderForChannel(channel: AppChannel): string {
 }
 
 /** The settings store, folder layout and registries every other service depends on. */
-export function createCore(root: string, channel: AppChannel): Core {
+export function createCore(storageRoot: string, channel: AppChannel): Core {
   const settings = new SettingsService(
-    join(app.getPath('userData'), 'settings.json'),
+    join(storageRoot, 'settings.json'),
     defaultUpdateChannel(channel)
   )
   const locations = new WorkspaceLocations(
@@ -61,11 +61,11 @@ export function createCore(root: string, channel: AppChannel): Core {
     workspaceFolderForChannel(channel)
   )
   const images = imagesFolderOf({ settings, locations })
-  const registry = new BotRegistry(root, () => locations.agentParent(), images)
-  const roles = new RoleRegistry(join(app.getPath('userData'), 'roles.json'))
-  const teams = new TeamRegistry(join(app.getPath('userData'), 'teams.json'))
-  const projects = new ProjectRegistry(join(app.getPath('userData'), 'projects.json'))
-  const chats = new ChatRegistry(new ChatStore(join(app.getPath('userData'), 'chats')), images)
+  const registry = new BotRegistry(join(storageRoot, 'bots'), () => locations.agentParent(), images)
+  const roles = new RoleRegistry(join(storageRoot, 'roles.json'))
+  const teams = new TeamRegistry(join(storageRoot, 'teams.json'))
+  const projects = new ProjectRegistry(join(storageRoot, 'projects.json'))
+  const chats = new ChatRegistry(new ChatStore(join(storageRoot, 'chats')), images)
   const discovery = new McpDiscovery(settings, join(app.getPath('home'), '.config', 'opencode'))
   const materializer = new McpMaterializer({ settings, bots: registry, chats, projects, discovery })
   const mcp = new McpRegistry(settings, () => materializer.reconcile())

@@ -73,7 +73,7 @@ afterEach(async () => {
   for (const stack of stacks.splice(0)) {
     await stack.service.stop()
     await stack.foundation.orchestrator.close()
-    stack.foundation.store.close()
+    stack.foundation.close()
   }
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })

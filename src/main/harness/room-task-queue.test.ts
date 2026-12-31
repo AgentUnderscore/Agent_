@@ -26,7 +26,7 @@ const tempDirs: string[] = []
 afterEach(async () => {
   for (const foundation of foundations.splice(0)) {
     await foundation.orchestrator.close()
-    foundation.store.close()
+    foundation.close()
   }
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })

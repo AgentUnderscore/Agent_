@@ -1,6 +1,6 @@
 # Persistence, storage and memory architecture
 
-Status: proposed (2026-12-31), revised after plan review. No code changes yet.
+Status: Phase 1 implemented (2026-12-31); Phases 2+ proposed.
 
 Goal: make the local desktop app the canonical, durable store for its domain
 data and agent memory, while keeping the storage seam portable to Postgres for
@@ -652,6 +652,40 @@ ownership, and central close.
   bootstrap defaults to userData, unwritable/missing configured path fails
   closed, second process/channel blocked by root lock, no remaining hard-coded
   userData paths, and default upgrade creates no new files outside userData.
+
+#### Phase 1 implementation notes (2026-12-31)
+
+- `main/storage/database.ts` opens the shared `AppDatabase`
+  (`harness-orchestrator.db`) regardless of the harness flag; migration 1 in
+  `main/storage/app-migrations.ts` creates the harness tables and `legacy_imports`
+  and adopts older dev harness tables with `PRAGMA table_info` + `ALTER TABLE`.
+  `schema_migrations` tracks applied versions; failures roll back and close the
+  connection. PRAGMAs: WAL, `foreign_keys=ON`, `busy_timeout=5000`,
+  `synchronous=NORMAL`.
+- `main/storage/storage-root.ts` resolves `AGENT_STORAGE_ROOT` > channel
+  `userData/storage.json` > channel userData default, validates/writes the root
+  and fails closed on malformed bootstrap or unusable paths.
+  `main/storage/storage-lock.ts` publishes `.agent-storage.lock` in the root
+  atomically (temp file + `linkSync`, `wx` fallback), reclaims stale pids and
+  blocks a second live owner. Known limitation: stale reclaim checks only PID
+  liveness, so a PID recycled by an unrelated live process keeps the lock until
+  that process exits (delete the lock file manually to recover). `index.ts` resolves the
+  root and lock before `createServices`, shows a startup error and exits on
+  failure, and releases the lock after closing the database on quit.
+- All app-managed paths in `core.ts`, `composition.ts`, `mcp-wiring.ts`,
+  `chat-stack.ts`, `harness/wiring.ts` and `schedules/composition.ts` now derive
+  from `storageRoot`; Electron caches stay in userData. `Services.database` is
+  closed centrally; `HarnessStore` no longer closes connections and
+  `HarnessFoundation` owns a connection only when it opens one itself
+  (`foundation.close()`).
+- `scripts/checks/check-sqlite-runtime.mjs` (`pnpm run check:sqlite-runtime`)
+  probes FTS5/SQLite in both Node and Electron's Node; both report SQLite 3.54.1
+  with FTS5. `main/storage/sqlite-features.ts` exposes the in-process probe.
+- Tests: `storage/database.test.ts` (fresh, reopen, old-shape adoption, rollback,
+  ordering, FTS5), `storage-root.test.ts` (precedence, malformed, invalid paths,
+  atomic bootstrap write), `storage-lock.test.ts` (lock/stale/release) and the
+  existing harness/A2A suites updated for `foundation.close()`; 766 targeted
+  main tests passed.
 
 ### Phase 2 - A2A durability, secrets and restart semantics
 

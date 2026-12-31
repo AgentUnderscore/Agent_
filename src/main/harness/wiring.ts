@@ -1,8 +1,8 @@
-import { app } from 'electron'
 import { join } from 'node:path'
 import type { OpenCodePort } from '../opencode/port'
 import type { OpenCodeSupervisor } from '../opencode/supervisor'
 import type { SettingsService } from '../settings'
+import type { AppDatabase } from '../storage/database'
 import { resolveClaudeLaunch } from './claude-locate'
 import {
   fetchLatestClaudeVersion,
@@ -75,14 +75,17 @@ export function createHarnessOrchestrator(
   port: OpenCodePort,
   delegate: DelegateSessionPort,
   hostTools: HostToolRegistry,
-  settings: ClaudePathSettings
+  settings: ClaudePathSettings,
+  storageRoot: string,
+  database: AppDatabase
 ): HarnessFoundation | null {
   if (!harnessOrchestratorEnabled()) return null
-  return createHarnessFoundation(join(app.getPath('userData'), 'harness-orchestrator.db'), {
+  return createHarnessFoundation(join(storageRoot, 'harness-orchestrator.db'), {
     port,
     delegate,
     hostTools,
-    workspaceRoot: join(app.getPath('userData'), 'harness-workspaces'),
+    database,
+    workspaceRoot: join(storageRoot, 'harness-workspaces'),
     claude: {
       hostTools,
       locate: async () =>

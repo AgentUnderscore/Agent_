@@ -8,8 +8,6 @@ import type {
   InboxMessage,
   TaskFilter
 } from './orchestrator-types'
-import { openHarnessDatabase } from './database'
-
 interface SessionRow {
   id: string
   adapter_id: string
@@ -153,14 +151,9 @@ export class HarnessStore {
   private readonly db: DatabaseSync
   readonly inbox: HarnessInbox
 
-  constructor(source: string | DatabaseSync) {
-    this.db = typeof source === 'string' ? openHarnessDatabase(source) : source
+  constructor(db: DatabaseSync) {
+    this.db = db
     this.inbox = new HarnessInbox(this.db)
-  }
-
-  /** Close the underlying SQLite connection. */
-  close(): void {
-    this.db.close()
   }
 
   /** Insert or replace one runtime session binding. */
