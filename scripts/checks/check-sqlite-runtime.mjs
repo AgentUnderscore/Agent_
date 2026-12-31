@@ -4,8 +4,8 @@
  *
  * Probe the SQLite build in both plain Node and Electron's Node
  * (`ELECTRON_RUN_AS_NODE=1`), so Vitest and packaged builds cannot silently
- * diverge on FTS5 (and later sqlite-vec). Pass `--current` to probe only the
- * runtime executing the file.
+ * diverge on FTS5, JSONB (and later sqlite-vec). Pass `--current` to probe only
+ * the runtime executing the file.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -29,13 +29,20 @@ function probeSqlite() {
   } catch {
     fts5 = false
   }
+  let jsonb
+  try {
+    jsonb = db.prepare("SELECT typeof(jsonb('{}')) AS kind").get()?.kind === 'blob'
+  } catch {
+    jsonb = false
+  }
   db.close()
   return {
     runtime: process.versions.electron ? 'electron' : 'node',
     node: process.versions.node,
     electron: process.versions.electron ?? null,
     sqlite,
-    fts5
+    fts5,
+    jsonb
   }
 }
 
@@ -43,6 +50,10 @@ const result = probeSqlite()
 console.log(JSON.stringify(result))
 if (!result.fts5) {
   console.error('[x] SQLite FTS5 is unavailable in this runtime')
+  process.exit(1)
+}
+if (!result.jsonb) {
+  console.error('[x] SQLite JSONB is unavailable in this runtime')
   process.exit(1)
 }
 

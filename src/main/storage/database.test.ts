@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openAppDatabase, AppDatabaseError } from './database'
-import { probeFts5, probeSqliteFeatures } from './sqlite-features'
+import { probeFts5, probeJsonb, probeSqliteFeatures } from './sqlite-features'
 import { openHarnessDatabase } from '../harness/database'
 
 const dirs: string[] = []
@@ -247,15 +247,19 @@ describe('openAppDatabase', () => {
 })
 
 describe('sqlite feature probes', () => {
-  it('reports FTS5 support on the running SQLite build', () => {
+  it('reports FTS5 and JSONB support on the running SQLite build', () => {
     const db = openHarnessDatabase(':memory:')
     expect(probeFts5(db)).toBe(true)
-    expect(probeSqliteFeatures(db)).toEqual({ fts5: true })
+    expect(probeJsonb(db)).toBe(true)
+    expect(probeSqliteFeatures(db)).toEqual({ fts5: true, jsonb: true })
     db.exec('CREATE VIRTUAL TABLE probe_docs USING fts5(body)')
     db.prepare('INSERT INTO probe_docs (body) VALUES (?)').run('memory recall')
     expect(db.prepare('SELECT body FROM probe_docs WHERE probe_docs MATCH ?').all('recall')).toEqual(
       [{ body: 'memory recall' }]
     )
+    expect(db.prepare("SELECT json(jsonb('{\"ok\":true}')) AS doc").get()).toEqual({
+      doc: '{"ok":true}'
+    })
     db.close()
   })
 })

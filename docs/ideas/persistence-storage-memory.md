@@ -170,8 +170,20 @@ optional later migration, not a prerequisite.
   through a translator. A shared contract test suite runs against SQLite on
   every run and against Postgres when the headless/CI environment provides it.
 - IDs are opaque strings (UUIDs), timestamps are epoch milliseconds, JSON
-  documents are validated at the port boundary with zod. The SQLite adapter
-  stores JSON as text; Postgres can use `jsonb` with the same contract.
+  documents are validated at the port boundary with zod.
+- One canonical shape per field across adapters: identity, foreign keys,
+  constraints, ordering, filtering/indexing, timestamps, state and other queried
+  fields are real columns; nested or variable payloads read/written whole are
+  JSON document columns. Never store the same field both as a column and inside
+  the JSON document, and never use a different shape on SQLite versus Postgres.
+- SQLite JSON document columns store JSONB BLOBs (`jsonb(?)` on write, JSON
+  functions/`json(column)` on read) so they match Postgres `jsonb` semantics;
+  SQLite 3.45+ is required and both Node and Electron bundle 3.54.1
+  (`pnpm run check:sqlite-runtime` probes JSONB beside FTS5). Adapters own
+  encode/decode; repository contracts see the same typed JS value. If a JSON
+  field later needs indexed queries, promote that field to a real or generated
+  column in both adapters (Postgres may also use `jsonb` operators/GIN for
+  whole-document queries) rather than maintaining two stored shapes.
 - Desktop imports only the SQLite adapter. The future headless server shares
   contracts and domain code, never `electron`.
 - Existing synchronous harness/tools stores stay synchronous internally until a
@@ -793,6 +805,11 @@ in the app DB; existing JSON files import once.
 - One repository at a time; keep public async registry APIs stable; per-domain
   repository-or-JSON selection from `legacy_imports`; startup import tests,
   corrupt-file fallback tests, restart idempotency, wrong-path tests.
+- Apply the relational-vs-JSON rule per domain: columns for identity, links,
+  names/order, timestamps and queried/constrained fields; JSONB document columns
+  (SQLite `jsonb()` BLOB / Postgres `jsonb`, one canonical typed shape) only for
+  nested or variable payloads read/written whole. Do not mirror column data
+  inside the JSON document.
 - Serialize `SettingsService` writes; leave `settings.json` as config with
   secrets removed.
 - Decide on schedule definitions after edit-race needs are measured; keep run
