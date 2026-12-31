@@ -1,6 +1,6 @@
 # Agent_ Multi-Harness Orchestrator — Experimental Roadmap
 
-Status: draft plan, 2026-12-25 (updated 2026-12-30: Slice 0 + Slice 1 implementation notes).
+Status: draft plan, 2026-12-25 (updated 2026-12-31: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings).
 Target branch: `experimental/harness-orchestrator`.
 Scope: experimental branch first; production paths stay untouched until a slice proves itself.
 
@@ -330,6 +330,48 @@ JSON-RPC; verify installed Codex login/subscription works without API keys; insp
 `codex app-server` methods for thread/start|resume, turn/start, turn/steer, interrupt,
 approvals, models.
 
+#### Slice 2 spike findings (2026-12-31)
+
+- **Local install/auth:** Codex CLI `0.149.1` is installed via npm at the Windows npm
+  prefix (`codex` shims plus the packaged `codex.exe`); `codex login status` reports
+  `Logged in using ChatGPT`, and `codex doctor` confirms File auth mode `chatgpt`,
+  stored ChatGPT tokens, no API key, and a reachable ChatGPT inference endpoint.
+  No `OPENAI_API_KEY` is needed.
+- **SDK vs app-server:** `@openai/codex-sdk@0.180.0` is a thin wrapper that spawns
+  `codex exec --experimental-json` **per turn** and depends on `@openai/codex@0.180.0`.
+  It offers buffered/streamed turns, thread resume by id, abort signal, config
+  overrides, and input images, but no persistent process, no `turn/steer`, no
+  interactive approval round-trip (`item/commandExecution/requestApproval`),
+  no dynamic client tools (`item/tool/call`), and no model catalog. It does not fit
+  the peer-room runtime contract.
+- **Chosen transport:** raw `codex app-server` JSON-RPC over stdio. `initialize`
+  must declare `capabilities.experimentalApi: true` for `thread/start.dynamicTools`;
+  protocol types/schemas can be inspected with
+  `codex app-server generate-ts --experimental --out <dir>` and
+  `generate-json-schema --experimental --out <dir>` (many generated files; do not
+  vendor the tree in the app).
+- **Verified live on 0.149.1:** `initialize`, `account/read` (`chatgpt`, Plus),
+  `model/list` (`gpt-5.6-luna` default), `thread/start` with `cwd`, `approvalPolicy`,
+  `sandbox`, `ephemeral`, and `dynamicTools`; `turn/start` streaming
+  `item/agentMessage/delta` and completing with `item/completed` + `turn/completed`;
+  `item/tool/call` server request for a dynamic `echo` tool round-trip;
+  `turn/steer` with `expectedTurnId` steering an active turn to `STEERED`;
+  `turn/interrupt` producing `turn/completed` with status `interrupted`; and
+  persistent `thread/resume` after a completed turn plus `thread/delete` cleanup
+  (a thread started without a turn has no rollout yet to resume).
+- **Protocol surface for the adapter:** requests include `thread/start`,
+  `thread/resume`, `thread/delete`, `thread/list`, `thread/read`, `turn/start`,
+  `turn/steer`, `turn/interrupt`, `model/list`, `account/read`,
+  `account/rateLimits/read`; server requests include
+  `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`,
+  `item/tool/requestUserInput`, `item/permissions/requestApproval`,
+  `item/tool/call`; notifications include `thread/started`, `thread/status/changed`,
+  `turn/started`, `item/started|completed`, agent/reasoning deltas,
+  `turn/plan/updated`, `turn/diff/updated`, `turn/completed`, and token usage.
+- **Version risk:** local CLI is `0.149.1`; latest is `0.180.0` (both SDK and CLI).
+  The adapter should probe the CLI version and use a minimal tolerant JSON-RPC
+  client over the subset above rather than committing the generated bindings.
+
 Deliverables:
 - `codex-native` adapter: probe and launch across Windows, macOS and Linux (PATH + platform
   install locations: Windows app bundle, macOS app bundle/Homebrew, Linux user paths),
@@ -536,7 +578,9 @@ Acceptance:
 
 1. `delegate` default: async task + inbox notification (recommended) vs blocking tool call;
    likely support `wait` option for short calls.
-2. Codex implementation after spike: `@openai/codex-sdk` vs raw `codex app-server` JSON-RPC.
+2. Resolved (2026-12-31): raw `codex app-server` JSON-RPC over stdio. The 0.180.0
+   `@openai/codex-sdk` wraps `codex exec --experimental-json` per turn and lacks
+   persistent sessions, steer, interactive approvals, dynamic tools and model catalog.
 3. Claude binary strategy after the Slice 3 spike: preinstalled detection + manual path only
    first vs an explicit app-managed install/update action across Windows, macOS and Linux
    (recommend preinstalled + manual path first; add managed install only if per-OS packaging,
