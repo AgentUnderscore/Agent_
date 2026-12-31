@@ -1085,10 +1085,15 @@ Outcome: a reviewable self-learning path on top of the same memory store.
   source/scope rules), `listCandidates` (user/system only, non-expired
   proposed records across scopes, newest first, default limit 100/max 200) and
   `recordFeedback` (records `metadata.feedback` helpful/unhelpful counters and
-  `lastAt` for records visible to the caller, preserving other metadata; no
-  automatic promotion). Cross-scope status listing and metadata updates use the
+  `lastAt` for active, non-expired records visible to the caller, preserving
+  other metadata and incrementing atomically in one transaction; no automatic
+  promotion; proposed/archived/expired ids are rejected so feedback cannot be
+  used to read non-recall content back). Cross-scope status listing and
+  metadata updates use the
   separate `MemoryReviewStore` port and `SqliteMemoryReviewStore` adapter so
-  the core `MemoryStore` port stays focused. Host tools now include
+  the core `MemoryStore` port stays focused; migration 5 adds
+  `memory_records_status_updated(status, updated_at DESC, seq DESC)` for the
+  cross-scope candidate listing. Host tools now include
   `memory_propose` and `memory_feedback` alongside `memory_remember` /
   `memory_recall` in the OpenCode memory bridge and Claude/ACP host registry
   (Codex room participants remain out of scope). `memory_propose` derives

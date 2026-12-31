@@ -10,7 +10,11 @@ import type {
   MemoryVectorRemover
 } from '../memory-store'
 import { jsonbText } from './jsonb'
-import { listMemoryRecords, transitionMemoryStatus } from './memory-queries'
+import {
+  listMemoryRecords,
+  selectMemoryRow,
+  transitionMemoryStatus
+} from './memory-queries'
 import {
   MEMORY_RECORD_COLUMNS,
   memoryRecallWhere,
@@ -194,9 +198,7 @@ export class SqliteMemoryStore implements MemoryStore {
   }
 
   async getById(id: string): Promise<MemoryRecord | null> {
-    const row = this.db
-      .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
-      .get(id) as unknown as MemoryRecordRow | undefined
+    const row = selectMemoryRow(this.db, id)
     return row ? toMemoryRecord(row) : null
   }
 
@@ -218,9 +220,7 @@ export class SqliteMemoryStore implements MemoryStore {
 
   async deleteById(id: string, deletedAt: number): Promise<MemoryRecord | null> {
     return inTransaction(this.db, () => {
-      const row = this.db
-        .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
-        .get(id) as unknown as MemoryRecordRow | undefined
+      const row = selectMemoryRow(this.db, id)
       if (!row) return null
       deleteSeq(this.db, this.hasFts, row.seq, this.vector)
       insertTombstone(this.db, row.id, row.scope, row.scope_id, deletedAt)

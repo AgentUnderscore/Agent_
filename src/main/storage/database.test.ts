@@ -60,7 +60,7 @@ describe('openAppDatabase', () => {
         'memory_fts'
       ])
     )
-    expect(database.applied).toEqual([1, 2, 3, 4])
+    expect(database.applied).toEqual([1, 2, 3, 4, 5])
     expect(
       database.db
         .prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version')
@@ -69,7 +69,8 @@ describe('openAppDatabase', () => {
       { version: 1, name: 'harness-baseline', applied_at: 1234 },
       { version: 2, name: 'a2a-tasks-and-secrets', applied_at: 1234 },
       { version: 3, name: 'domain-repositories', applied_at: 1234 },
-      { version: 4, name: 'memory', applied_at: 1234 }
+      { version: 4, name: 'memory', applied_at: 1234 },
+      { version: 5, name: 'memory-candidate-index', applied_at: 1234 }
     ])
     expect((database.db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys).toBe(1)
     expect(
@@ -91,13 +92,13 @@ describe('openAppDatabase', () => {
     first.close()
 
     const reopened = openAppDatabase(file)
-    expect(reopened.applied).toEqual([1, 2, 3, 4])
+    expect(reopened.applied).toEqual([1, 2, 3, 4, 5])
     expect(
       reopened.db.prepare("SELECT name FROM harness_rooms WHERE id = 'r1'").get()
     ).toEqual({ name: 'Room' })
     expect(
       reopened.db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()
-    ).toEqual({ count: 4 })
+    ).toEqual({ count: 5 })
     reopened.close()
   })
 
@@ -146,7 +147,7 @@ describe('openAppDatabase', () => {
     expect(
       database.db.prepare("SELECT id, task_id FROM harness_inbox WHERE id = 'i1'").get()
     ).toEqual({ id: 'i1', task_id: null })
-    expect(database.applied).toEqual([1, 2, 3, 4])
+    expect(database.applied).toEqual([1, 2, 3, 4, 5])
     database.close()
   })
 

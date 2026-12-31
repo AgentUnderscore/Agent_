@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction
+} from 'react'
 import { label } from '../../../../shared/labels'
 import { MEMORY_CANDIDATE_LIMIT } from '../../../../shared/memory'
 import {
@@ -98,7 +107,10 @@ function useCandidateFocus(headingId: string): {
   return { registerRow, getRow, requestFocus }
 }
 
-function useCandidatesState(decidedRef: RefObject<Set<string>>): {
+function useCandidatesState(
+  decidedRef: RefObject<Set<string>>,
+  clearErrors: () => void
+): {
   state: CandidatesState
   stateRef: RefObject<CandidatesState>
   updateState: (updater: (current: CandidatesState) => CandidatesState) => void
@@ -127,12 +139,13 @@ function useCandidatesState(decidedRef: RefObject<Set<string>>): {
       const rows = records
         .filter((record) => typeof record.id === 'string' && !decided.has(record.id))
         .map(candidateRow)
+      clearErrors()
       updateState(() => ({ status: 'ready', rows, limitReached: candidateLimitReached(records) }))
     } catch {
       if (!mountedRef.current || generation !== generationRef.current) return
       updateState(() => ({ status: 'error', rows: [], limitReached: false }))
     }
-  }, [decidedRef, updateState])
+  }, [clearErrors, decidedRef, updateState])
   useEffect(() => {
     mountedRef.current = true
     void load()
@@ -160,20 +173,19 @@ interface CandidateActionContext {
   updateState: (updater: (current: CandidatesState) => CandidatesState) => void
   mountedRef: RefObject<boolean>
   decidedRef: RefObject<Set<string>>
+  setErrors: Dispatch<SetStateAction<Record<string, string>>>
   getRow: (id: string) => HTMLLIElement | null
   requestFocus: (request: FocusRequest) => void
 }
 
 function useCandidateActions(context: CandidateActionContext): {
   pending: Record<string, CandidateActionKind>
-  errors: Record<string, string>
   announcement: string
   promote: (id: string) => Promise<void>
   archive: (id: string) => Promise<void>
 } {
-  const { stateRef, updateState, mountedRef, decidedRef, getRow, requestFocus } = context
+  const { stateRef, updateState, mountedRef, decidedRef, setErrors, getRow, requestFocus } = context
   const [pending, setPending] = useState<Record<string, CandidateActionKind>>({})
-  const [errors, setErrors] = useState<Record<string, string>>({})
   const [announcement, setAnnouncement] = useState('')
   const pendingRef = useRef(new Set<string>())
 
@@ -247,7 +259,6 @@ function useCandidateActions(context: CandidateActionContext): {
 
   return {
     pending,
-    errors,
     announcement,
     promote: (id) => runAction('promote', id),
     archive: (id) => runAction('archive', id)
@@ -261,13 +272,18 @@ function useCandidateActions(context: CandidateActionContext): {
 export function useMemoryCandidates(): MemoryCandidatesController {
   const headingId = useId()
   const decidedRef = useRef(new Set<string>())
-  const loader = useCandidatesState(decidedRef)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const clearErrors = useCallback((): void => {
+    setErrors((current) => (Object.keys(current).length === 0 ? current : {}))
+  }, [])
+  const loader = useCandidatesState(decidedRef, clearErrors)
   const focus = useCandidateFocus(headingId)
   const actions = useCandidateActions({
     stateRef: loader.stateRef,
     updateState: loader.updateState,
     mountedRef: loader.mountedRef,
     decidedRef,
+    setErrors,
     getRow: focus.getRow,
     requestFocus: focus.requestFocus
   })
@@ -277,7 +293,7 @@ export function useMemoryCandidates(): MemoryCandidatesController {
     rows: loader.state.rows,
     limitReached: loader.state.limitReached,
     pending: actions.pending,
-    errors: actions.errors,
+    errors,
     announcement: actions.announcement,
     registerRow: focus.registerRow,
     retry: loader.retry,

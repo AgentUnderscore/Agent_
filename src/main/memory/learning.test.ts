@@ -298,6 +298,47 @@ describe('MemoryLearningService feedback', () => {
     expect(second.updatedAt).toBe(NOW + 10)
   })
 
+  it('keeps both increments when feedback calls race on the same record', async () => {
+    const { learning, memory } = setup()
+    const record = await memory.remember(
+      { scope: 'session', kind: 'note', text: 'concurrent feedback fact' },
+      agentContext()
+    )
+    await Promise.all([
+      learning.recordFeedback({ id: record.id, helpful: true }, agentContext()),
+      learning.recordFeedback({ id: record.id, helpful: true }, agentContext())
+    ])
+    const stored = await memory.list('session', 's1')
+    expect(stored[0]?.metadata).toEqual({
+      feedback: { helpful: 2, unhelpful: 0, lastAt: NOW }
+    })
+  })
+
+  it('rejects feedback on proposed, archived and expired records', async () => {
+    const { learning, memory } = setup()
+    const proposed = await learning.propose(
+      { scope: 'session', kind: 'note', text: 'unpromoted fact' },
+      agentContext()
+    )
+    await expect(
+      learning.recordFeedback({ id: proposed.id, helpful: true }, agentContext())
+    ).rejects.toThrow(/Only active memory records/)
+    await learning.promoteCandidate(proposed.id, userContext())
+    await memory.archive(proposed.id, userContext())
+    await expect(
+      learning.recordFeedback({ id: proposed.id, helpful: true }, agentContext())
+    ).rejects.toThrow(/Only active memory records/)
+    const expired = await memory.remember(
+      { scope: 'session', kind: 'note', text: 'expired fact', expiresAt: NOW - 1 },
+      agentContext()
+    )
+    await expect(
+      learning.recordFeedback({ id: expired.id, helpful: true }, agentContext())
+    ).rejects.toThrow(/Only active memory records/)
+    const all = await memory.list('session', 's1', { includeExpired: true })
+    expect(all.every((record) => record.metadata === undefined)).toBe(true)
+  })
+
   it('rejects invalid input, missing records and records outside the caller scope', async () => {
     const { learning } = setup()
     const record = await activeRecord(learning)

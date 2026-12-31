@@ -22,23 +22,8 @@ import {
   type MemoryService
 } from './service'
 
-interface FeedbackStats {
-  helpful: number
-  unhelpful: number
-}
-
 function isVisibleIn(allowed: MemoryScopeRef[], record: MemoryRecord): boolean {
   return allowed.some((ref) => ref.scope === record.scope && ref.scopeId === record.scopeId)
-}
-
-function feedbackStats(metadata: Record<string, unknown> | undefined): FeedbackStats {
-  const raw = metadata?.feedback
-  if (!raw || typeof raw !== 'object') return { helpful: 0, unhelpful: 0 }
-  const value = raw as { helpful?: unknown; unhelpful?: unknown }
-  return {
-    helpful: typeof value.helpful === 'number' ? value.helpful : 0,
-    unhelpful: typeof value.unhelpful === 'number' ? value.unhelpful : 0
-  }
 }
 
 /** Inputs for the reviewable self-learning layer over the memory store. */
@@ -118,17 +103,11 @@ export class MemoryLearningService {
       throw new MemoryError('Memory record is outside this context')
     }
     const at = this.now()
-    const prior = feedbackStats(record.metadata)
-    const metadata = {
-      ...(record.metadata ?? {}),
-      feedback: {
-        helpful: prior.helpful + (parsed.data.helpful ? 1 : 0),
-        unhelpful: prior.unhelpful + (parsed.data.helpful ? 0 : 1),
-        lastAt: at
-      }
+    if (record.status !== 'active' || (record.expiresAt !== undefined && record.expiresAt <= at)) {
+      throw new MemoryError('Only active memory records can receive feedback')
     }
-    const updated = await this.review.updateMetadata(record.id, metadata, at)
-    if (!updated) throw new MemoryError(`Memory record not found: ${record.id}`)
+    const updated = await this.review.recordFeedback(record.id, parsed.data.helpful, at)
+    if (!updated) throw new MemoryError('Only active memory records can receive feedback')
     return updated
   }
 

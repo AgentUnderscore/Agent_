@@ -537,13 +537,13 @@ describe('MemoryService with a file database', () => {
     )
   })
 
-  it('reopens an existing file with migration 4 recorded once', () => {
+  it('reopens an existing file with migrations recorded once', () => {
     const file = join(tempDir('memory-reopen-'), 'app.db')
     const first = setup({ file })
-    expect(first.db.applied).toEqual([1, 2, 3, 4])
+    expect(first.db.applied).toEqual([1, 2, 3, 4, 5])
     first.db.close()
     const second = setup({ file })
-    expect(second.db.applied).toEqual([1, 2, 3, 4])
+    expect(second.db.applied).toEqual([1, 2, 3, 4, 5])
     expect(second.service.lexicalBackend).toBe('fts5')
   })
 })

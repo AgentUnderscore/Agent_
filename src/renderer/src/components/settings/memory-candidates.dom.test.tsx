@@ -552,6 +552,26 @@ describe('Proposed memories actions', () => {
     expect(within(section()).queryByRole('alert')).toBeNull()
   })
 
+  it('clears a stale row error when Refresh returns the candidate again', async () => {
+    const record = candidate({ id: 'mem-1', text: 'Retryable candidate' })
+    await renderCandidates([record])
+    api.memoryPromote.mockRejectedValueOnce(new Error('candidate is no longer proposed'))
+    fireEvent.click(actionButton(record, 'promote'))
+    const alert = await within(rowFor(record.text)).findByRole('alert')
+    expect(alert.textContent).toBe(label('settings.memory.candidateActionError'))
+    expect(actionButton(record, 'promote').getAttribute('aria-describedby')).toBe(alert.id)
+    const refresh = within(section()).getByRole('button', {
+      name: label('settings.memory.candidatesRefresh')
+    }) as HTMLButtonElement
+    api.memoryListCandidates.mockResolvedValueOnce([record])
+    fireEvent.click(refresh)
+    await waitFor(() => expect(screen.getByText(record.text)).toBeTruthy())
+    const row = rowFor(record.text)
+    expect(within(row).queryByRole('alert')).toBeNull()
+    expect(actionButton(record, 'promote').getAttribute('aria-describedby')).toBeNull()
+    expect(actionButton(record, 'archive').getAttribute('aria-describedby')).toBeNull()
+  })
+
   it('supports concurrent actions on different rows', async () => {
     const first = candidate({ id: 'mem-1', text: 'First candidate' })
     const second = candidate({ id: 'mem-2', text: 'Second candidate', seq: 2 })

@@ -372,6 +372,13 @@ describe('buildMemoryTools', () => {
     expect(updated.metadata).toEqual({
       feedback: { helpful: 1, unhelpful: 0, lastAt: NOW }
     })
+    const candidate = await service.remember(
+      { scope: 'session', kind: 'note', text: 'proposed fact', status: 'proposed' },
+      CHAT
+    )
+    await expect(
+      call(tools, 'memory_feedback', { id: candidate.id, helpful: true })
+    ).rejects.toThrow(/invalid_input: Only active memory records can receive feedback/)
     await expect(call(tools, 'memory_feedback', { id: record.id })).rejects.toThrow(/invalid_input/)
     await expect(
       call(tools, 'memory_feedback', { id: record.id, helpful: true }, {})

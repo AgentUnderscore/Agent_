@@ -78,9 +78,9 @@ export interface MemoryReviewStore {
     status: 'active' | 'archived',
     now: number
   ): Promise<MemoryRecord | null>
-  updateMetadata(
-    id: string,
-    metadata: Record<string, unknown>,
-    now: number
-  ): Promise<MemoryRecord | null>
+  /**
+   * When to use: feedback signals must increment metadata counters atomically
+   * on an active, non-expired record; returns null when it is unavailable.
+   */
+  recordFeedback(id: string, helpful: boolean, now: number): Promise<MemoryRecord | null>
 }

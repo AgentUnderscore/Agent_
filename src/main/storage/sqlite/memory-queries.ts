@@ -4,6 +4,16 @@ import type { MemoryListOptions, MemoryStatusListOptions } from '../memory-store
 import { MEMORY_RECORD_COLUMNS, toMemoryRecord, type MemoryRecordRow } from './memory-rows'
 import { inTransaction } from './sql'
 
+/**
+ * When to use: store operations need one raw memory row by public id before
+ * mutating or deleting it, without duplicating the select shape.
+ */
+export function selectMemoryRow(db: DatabaseSync, id: string): MemoryRecordRow | undefined {
+  return db
+    .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
+    .get(id) as unknown as MemoryRecordRow | undefined
+}
+
 /** Filter for listing memory records with optional scope/status constraints. */
 export interface MemoryListQuery {
   scope?: { scope: MemoryScope; scopeId: string }
@@ -64,9 +74,7 @@ export function transitionMemoryStatus(
   options: MemoryStatusTransitionOptions = {}
 ): MemoryRecord | null {
   return inTransaction(db, () => {
-    const row = db
-      .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
-      .get(id) as unknown as MemoryRecordRow | undefined
+    const row = selectMemoryRow(db, id)
     if (!row) return null
     if (options.fromStatus && row.status !== options.fromStatus) return null
     if (options.requireUnexpired && row.expires_at !== null && row.expires_at <= now) return null
@@ -87,9 +95,7 @@ export function transitionMemoryStatus(
          WHERE id = ? AND scope = ? AND scope_id = ? AND status != 'archived'`
       ).run(now, row.supersedes, row.scope, row.scope_id)
     }
-    const updated = db
-      .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
-      .get(id) as unknown as MemoryRecordRow | undefined
+    const updated = selectMemoryRow(db, id)
     return updated ? toMemoryRecord(updated) : null
   })
 }

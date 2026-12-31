@@ -389,5 +389,15 @@ export const APP_MIGRATIONS: Migration[] = [
       db.exec(MEMORY_SCHEMA)
       createMemoryFts(db)
     }
+  },
+  {
+    version: 5,
+    name: 'memory-candidate-index',
+    up(db) {
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS memory_records_status_updated
+          ON memory_records(status, updated_at DESC, seq DESC)
+      `)
+    }
   }
 ]
