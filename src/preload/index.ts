@@ -50,8 +50,8 @@ const api: DesktopApi = {
     }
   },
   getHarnessState: () => ipcRenderer.invoke('harness:getState'),
-  refreshHarness: () => ipcRenderer.invoke('harness:refresh'),
-  upgradeHarness: () => ipcRenderer.invoke('harness:upgrade'),
+  refreshHarness: (harness) => ipcRenderer.invoke('harness:refresh', harness),
+  upgradeHarness: (harness) => ipcRenderer.invoke('harness:upgrade', harness),
   onHarnessState: (listener) => {
     const handler = (_event: unknown, snapshot: HarnessSnapshot): void => listener(snapshot)
     ipcRenderer.on('harness:stateChanged', handler)
@@ -60,10 +60,12 @@ const api: DesktopApi = {
     }
   },
   listRooms: () => ipcRenderer.invoke('rooms:list'),
+  listRoomAdapters: () => ipcRenderer.invoke('rooms:adapters'),
   getRoomSnapshot: (roomId) => ipcRenderer.invoke('rooms:snapshot', { roomId }),
   createRoom: (input) => ipcRenderer.invoke('rooms:create', input),
   postRoomMessage: (input) => ipcRenderer.invoke('rooms:postMessage', input),
   cancelRoomTask: (input) => ipcRenderer.invoke('rooms:cancelTask', input),
+  respondRoom: (input) => ipcRenderer.invoke('rooms:respond', input),
   onRoomChanged: (listener) => {
     const handler = (_event: unknown, change: RoomChangedEvent): void => listener(change)
     ipcRenderer.on('rooms:changed', handler)

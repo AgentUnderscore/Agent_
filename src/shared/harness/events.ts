@@ -70,6 +70,7 @@ export type RuntimeEvent =
       turnId?: string
       steps: Array<{ id: string; title: string; status: 'pending' | 'active' | 'done' }>
     })
+  | (RuntimeEventBase & { type: 'diff.updated'; turnId?: string; diff: string })
   | (RuntimeEventBase & {
       type: 'usage'
       turnId?: string

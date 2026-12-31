@@ -338,6 +338,53 @@ describe('RoomsManager detail content', () => {
     expect(newerIndex).toBeGreaterThan(olderIndex)
   })
 
+  it('shows adapter labels, unknown ids and models while omitting human adapter metadata', async () => {
+    const snapshotData = snapshot('room-1', {
+      participants: [
+        participant('builder', { name: 'Builder', adapterId: 'opencode' }),
+        participant('reviewer', {
+          name: 'Reviewer',
+          adapterId: 'codex',
+          model: 'gpt-5',
+          metadata: { reasoningEffort: 'high' }
+        }),
+        participant('custom', { name: 'Custom', adapterId: 'constructor' }),
+        participant('owner', {
+          name: 'Owner',
+          kind: 'human',
+          adapterId: 'codex',
+          model: 'gpt-5'
+        })
+      ]
+    })
+    await renderManagerWith(snapshotData)
+
+    const participants = section(label('rooms.participants'))
+    expect(
+      within(participants).getByText(
+        label('rooms.participantAdapter', { adapter: label('rooms.adapter.opencode') })
+      )
+    ).toBeTruthy()
+    expect(
+      within(participants).getByText(
+        label('rooms.participantAdapter', { adapter: label('rooms.adapter.codex') })
+      )
+    ).toBeTruthy()
+    expect(
+      within(participants).getByText(label('rooms.participantAdapter', { adapter: 'constructor' }))
+    ).toBeTruthy()
+    expect(
+      within(participants).getByText(label('rooms.participantModel', { model: 'gpt-5' }))
+    ).toBeTruthy()
+    expect(within(participants).queryByText('high')).toBeNull()
+
+    const ownerRow = within(participants)
+      .getByText(label('rooms.participant', { name: 'Owner', handle: 'owner' }))
+      .closest('li') as HTMLElement
+    expect(within(ownerRow).queryByText(/Harness:/)).toBeNull()
+    expect(within(ownerRow).queryByText(/Model:/)).toBeNull()
+  })
+
   it('hides only artifacts whose full content is already rendered in the transcript', async () => {
     const resultMessage: Message = {
       ...message('m-result', 'builder', 'user', 'result ready', 1000),

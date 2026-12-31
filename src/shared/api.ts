@@ -44,13 +44,15 @@ import type { Settings, SetAgentDefaultsInput, TerminalPalette } from './setting
 import type { A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
 import type { UpdateSettingsPatch, UpdateState } from './update'
-import type { HarnessSnapshot } from './harness'
+import type { HarnessId, HarnessSnapshot } from './harness'
 import type { Task } from './harness/domain'
+import type { Receipt, RuntimeResponse } from './harness/runtime'
 import type {
   CreateRoomInput,
   PostRoomMessageInput,
   PostRoomMessageResult,
   Room,
+  RoomAdapterInfo,
   RoomChangedEvent,
   RoomSnapshot
 } from './harness/room'
@@ -153,18 +155,26 @@ export interface DesktopApi {
   onUpdateState(listener: (state: UpdateState) => void): () => void
   /** Current harness versions and update status. */
   getHarnessState(): Promise<HarnessSnapshot>
-  /** Re-probe OpenCode and refresh the latest published version. */
-  refreshHarness(): Promise<HarnessSnapshot>
-  /** Run the explicit OpenCode upgrade action and return the new status. */
-  upgradeHarness(): Promise<HarnessSnapshot>
+  /** Re-probe harnesses and refresh latest published versions; one harness when given. */
+  refreshHarness(harness?: HarnessId): Promise<HarnessSnapshot>
+  /** Run the explicit harness upgrade action and return the new status. */
+  upgradeHarness(harness?: HarnessId): Promise<HarnessSnapshot>
   /** Pushes whenever harness status changes; returns an unsubscribe callback. */
   onHarnessState(listener: (snapshot: HarnessSnapshot) => void): () => void
   /** Experimental peer rooms; all refuse when the orchestrator flag is off. */
   listRooms(): Promise<Room[]>
+  /** Registered runtime adapters with capabilities and optional models for room creation. */
+  listRoomAdapters(): Promise<RoomAdapterInfo[]>
   getRoomSnapshot(roomId: string): Promise<RoomSnapshot | null>
   createRoom(input: CreateRoomInput): Promise<Room>
   postRoomMessage(input: PostRoomMessageInput): Promise<PostRoomMessageResult>
   cancelRoomTask(input: { roomId: string; taskId: string }): Promise<Task[]>
+  /** Answer a pending approval or question on a room participant runtime. */
+  respondRoom(input: {
+    roomId: string
+    handle: string
+    response: RuntimeResponse
+  }): Promise<Receipt | null>
   onRoomChanged(listener: (change: RoomChangedEvent) => void): () => void
   setMcpServerEnabled(input: { name: string; enabled: boolean }): Promise<Settings>
   /** Servers installed in OpenCode's own config, with the app's disable choice. */

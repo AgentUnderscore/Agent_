@@ -52,6 +52,17 @@ export interface RuntimeProbeResult {
   reason?: string
 }
 
+/** One model offered by a runtime adapter's catalog. */
+export interface RuntimeModel {
+  id: string
+  name: string
+  description?: string
+  isDefault?: boolean
+  reasoningEfforts?: string[]
+  defaultReasoningEffort?: string
+  serviceTiers?: Array<{ id: string; name: string }>
+}
+
 /** What an adapter needs to open or reattach a runtime session. */
 export interface OpenSessionRequest {
   sessionId?: string
@@ -92,4 +103,6 @@ export interface RuntimeAdapter {
   probe(): Promise<RuntimeProbeResult>
   capabilities(): Promise<RuntimeCapabilities>
   openSession(request: OpenSessionRequest): Promise<RuntimeSession>
+  /** Optional model catalog; adapters without one hide model pickers. */
+  listModels?(): Promise<RuntimeModel[]>
 }

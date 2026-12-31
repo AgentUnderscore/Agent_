@@ -24,8 +24,22 @@ const BASE_STATUS: HarnessStatus = {
   checkedAt: 100
 }
 
-function snapshot(patch: Partial<HarnessStatus> = {}): HarnessSnapshot {
-  return { opencode: { ...BASE_STATUS, ...patch } }
+function snapshot(
+  patch: Partial<HarnessStatus> = {},
+  codexPatch: Partial<HarnessStatus> = {}
+): HarnessSnapshot {
+  return {
+    opencode: { ...BASE_STATUS, ...patch },
+    codex: {
+      id: 'codex',
+      health: 'missing',
+      installed: false,
+      minimumVersion: '0.149.1',
+      updating: false,
+      checkedAt: 100,
+      ...codexPatch
+    }
+  }
 }
 
 function installApi(): {
@@ -50,9 +64,9 @@ function resetHarnessStore(): void {
   stopHarnessStore()
   useHarnessStore.setState({
     snapshot: null,
-    error: null,
-    errorSource: null,
-    action: null,
+    loadError: null,
+    actions: { opencode: null, codex: null },
+    errors: { opencode: null, codex: null },
     started: false,
     loading: false
   })
@@ -325,13 +339,13 @@ describe('HarnessNotice', () => {
     ).toBe(false)
 
     fireEvent.click(within(notice()).getByRole('button', { name: label('common.dismiss') }))
-    expect(useHarnessStore.getState().action).toBe('upgrade')
+    expect(useHarnessStore.getState().actions.opencode).toBe('upgrade')
     expect(noticeQuery()).toBeNull()
 
     await act(async () => {
       finish(snapshot({ health: 'ok', version: '2.6.0', checkedAt: 500 }))
     })
-    await waitFor(() => expect(useHarnessStore.getState().action).toBeNull())
+    await waitFor(() => expect(useHarnessStore.getState().actions.opencode).toBeNull())
   })
 
   it('keeps a dismissal for the same notice key across repeated pushes', () => {
@@ -432,7 +446,13 @@ describe('HarnessNotice', () => {
       minimumVersion: '2.3.0',
       latestVersion: '2.6.0'
     })
-    useHarnessStore.setState({ snapshot: base, error: 'upgrade crashed', errorSource: 'upgrade' })
+    useHarnessStore.setState({
+      snapshot: base,
+      errors: {
+        opencode: { message: 'upgrade crashed', source: 'upgrade' },
+        codex: null
+      }
+    })
     const first = render(<HarnessNotice />)
 
     const alert = within(notice()).getByRole('alert')
@@ -440,7 +460,13 @@ describe('HarnessNotice', () => {
     expect(within(alert).getByText('upgrade crashed')).toBeTruthy()
     first.unmount()
 
-    useHarnessStore.setState({ snapshot: base, error: 'refresh failed', errorSource: 'refresh' })
+    useHarnessStore.setState({
+      snapshot: base,
+      errors: {
+        opencode: { message: 'refresh failed', source: 'refresh' },
+        codex: null
+      }
+    })
     render(<HarnessNotice />)
     expect(notice()).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -501,7 +527,7 @@ describe('HarnessNotice', () => {
     await act(async () => {
       finish(snapshot({ health: 'ok', version: '2.6.0', checkedAt: 300 }))
     })
-    await waitFor(() => expect(useHarnessStore.getState().action).toBeNull())
+    await waitFor(() => expect(useHarnessStore.getState().actions.opencode).toBeNull())
     await waitFor(() => expect(live.textContent).toBe(label('harnesses.opencode.upToDate')))
     expect(noticeQuery()).toBeNull()
     expect(screen.getByRole('status')).toBe(live)
@@ -510,8 +536,10 @@ describe('HarnessNotice', () => {
     act(() => {
       useHarnessStore.setState({
         snapshot: snapshot({ health: 'ok', version: '2.6.0', checkedAt: 400 }),
-        error: 'network down',
-        errorSource: 'refresh'
+        errors: {
+          opencode: { message: 'network down', source: 'refresh' },
+          codex: null
+        }
       })
     })
     expect(screen.getByRole('status')).toBe(live)
@@ -672,7 +700,7 @@ describe('HarnessNotice', () => {
     await act(async () => {
       finish(snapshot({ health: 'ok', version: '2.6.0', checkedAt: 500 }))
     })
-    await waitFor(() => expect(useHarnessStore.getState().action).toBeNull())
+    await waitFor(() => expect(useHarnessStore.getState().actions.opencode).toBeNull())
     expect(noticeQuery()).toBeNull()
     expect(document.activeElement).toBe(shell)
   })
@@ -763,6 +791,77 @@ describe('HarnessNotice', () => {
     fireEvent.click(screen.getByRole('button', { name: label('settings.close') }))
     expect(useAppStore.getState().settingsOpen).toBe(false)
     expect(noticeQuery()).toBeNull()
+  })
+
+  it('ignores Codex status, action and error state when OpenCode is up to date', () => {
+    useHarnessStore.setState({
+      snapshot: snapshot(
+        { health: 'ok', version: '2.6.0', checkedAt: 100 },
+        {
+          health: 'update-available',
+          installed: true,
+          version: '0.149.1',
+          latestVersion: '0.150.0'
+        }
+      ),
+      actions: { opencode: null, codex: 'upgrade' },
+      errors: {
+        opencode: null,
+        codex: { message: 'codex failed', source: 'upgrade' }
+      }
+    })
+    render(<HarnessNotice />)
+
+    expect(noticeQuery()).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(label('harnesses.opencode.upToDate'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps the OpenCode notice active with its own action when Codex has activity and errors', async () => {
+    useHarnessStore.setState({
+      snapshot: snapshot(
+        {
+          health: 'update-available',
+          version: '2.4.0',
+          latestVersion: '2.6.0'
+        },
+        {}
+      ),
+      actions: { opencode: null, codex: 'refresh' },
+      errors: {
+        opencode: null,
+        codex: { message: 'codex failed', source: 'upgrade' }
+      }
+    })
+    let finish!: (value: HarnessSnapshot) => void
+    api.upgradeHarness.mockImplementationOnce(
+      () =>
+        new Promise<HarnessSnapshot>((resolve) => {
+          finish = resolve
+        })
+    )
+    render(<HarnessNotice />)
+    const card = notice()
+
+    expect(within(card).queryByRole('alert')).toBeNull()
+    const update = within(card).getByRole('button', {
+      name: label('harnesses.notice.update')
+    }) as HTMLButtonElement
+    expect(update.disabled).toBe(false)
+
+    fireEvent.click(update)
+    await waitFor(() => expect(api.upgradeHarness).toHaveBeenCalledTimes(1))
+    expect(api.upgradeHarness).toHaveBeenCalledWith()
+    expect(useHarnessStore.getState().actions.opencode).toBe('upgrade')
+    expect(useHarnessStore.getState().errors.codex).toEqual({
+      message: 'codex failed',
+      source: 'upgrade'
+    })
+
+    await act(async () => {
+      finish(snapshot({ health: 'ok', version: '2.6.0', checkedAt: 500 }))
+    })
+    await waitFor(() => expect(useHarnessStore.getState().actions.opencode).toBeNull())
   })
 
   it('renders beside UpdateToast in the shared notification stack', () => {

@@ -390,6 +390,44 @@ Acceptance:
   required).
 - `pnpm gates` green.
 
+#### Slice 2 implementation notes (2026-12-31)
+
+- **Transport modules:** `codex-locate.ts` discovers the CLI on PATH plus Windows npm/pnpm/
+  app locations and macOS Homebrew/app + Linux user paths, resolving Windows npm `.cmd`
+  shims to the packaged `codex.js`; `codex-probe.ts` probes version, reads the npm latest
+  release and runs `codex update`; `codex-app-server.ts` is a minimal JSONL JSON-RPC client
+  with request timeouts, server-request dispatch, stderr tails and dispose; `process-tree.ts`
+  kills the tree with `taskkill /T /F` on Windows and detached process group SIGTERM→SIGKILL
+  on POSIX.
+- **Adapter:** `codex-adapter.ts` (`id: 'codex'`) + `codex-runtime-session.ts` spawn one
+  app-server per peer-room session (thread). It negotiates `experimentalApi`, starts a
+  persistent thread (`ephemeral: false`) or resumes by persisted thread id (falling back
+  to a fresh thread only when the rollout is unavailable), streams normalized events via
+  `codex-event-map.ts` (text/reasoning deltas, tool calls/results, approvals, questions,
+  plan, diff, usage, compaction, errors), and supports steer (`turn/steer` with
+  `expectedTurnId`), local queueing while busy, interrupt/cancel (`turn/interrupt`),
+  approvals/questions (`codex-request-broker.ts`), model/reasoning/fast settings
+  (`serviceTier: 'priority'`), and a `delegate` dynamic tool routed through the room
+  orchestrator. The dynamic tool spec is only available on `thread/start` in app-server
+  0.180 (resumed threads do not accept `dynamicTools`); resumed threads keep their history
+  and approvals/questions but need a fresh Codex participant to receive the `delegate` tool.
+- **Updater:** `shared/harness.ts` adds `codex`, `CODEX_MIN_VERSION`, install copy and
+  `HarnessProbeResult`; `harness-controller.ts` + `service.ts` keep independent status,
+  latest-version cache, refresh locking and explicit upgrade per harness; `codex-probe.ts`
+  runs `codex update` (which invokes the user's install method, npm on the dev machine).
+  The local CLI was explicitly updated from 0.149.1 to 0.180.0 and re-verified live.
+- **Wiring:** foundation registers `codex` beside `fake`/`opencode`; composition passes the
+  late-bound delegate port; `RuntimePool` forwards participant `metadata` reasoning/fast
+  settings; IPC/preload expose optional harness ids for refresh/upgrade, room adapter
+  capabilities/models and `rooms:respond`; `app` quit waits for `orchestrator.close()` so
+  Codex process trees are terminated before exit.
+- **UI:** Settings > Harnesses shows OpenCode and Codex sections with independent
+  refresh/upgrade; room creation loads adapters/capabilities from `rooms:adapters` and
+  gates adapter/model/reasoning/fast fields; participant lists show harness/model labels.
+- **Tests:** unit tests cover locate/probe/process-tree/app-server/event-map/request-broker/
+  session/adapter/updater/rooms; a live Codex smoke test is env-gated on
+  `AGENT_CODEX_INTEGRATION=1` and the default suite makes no network/model calls.
+
 ### Slice 3 — Claude native adapter (optional Claude Code binary)
 
 Spike first (1–2 days): verify `@anthropic-ai/claude-agent-sdk` in Electron main on
@@ -530,6 +568,8 @@ Acceptance:
 - Pi / Pi Durable, additional ACP profiles, and optional Claude-over-ACP
   (`@agentclientprotocol/claude-agent-acp`) if a second Claude route earns its keep;
   reuse capability contract and normalizer tests; only after slices 1–5 are solid.
+- Google Antigravity ACP extension integration — saved for later evaluation:
+  <https://antigravity.google/docs/ide/extensions/acp/>.
 
 ## 5. Repository notes and guardrails
 

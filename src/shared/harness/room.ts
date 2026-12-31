@@ -1,5 +1,6 @@
 import type { Artifact, Message, MessagePart, Task, TaskState, WorkspaceRef } from './domain'
 import type { RuntimeEvent } from './events'
+import type { RuntimeCapabilities, RuntimeModel } from './runtime'
 import type { RoomProfile, RoomProfileSnapshot } from './room-policy'
 
 export type {
@@ -174,4 +175,11 @@ export interface DelegateResult {
   artifacts?: Artifact[]
   /** True when a wait ended before the task reached a terminal state. */
   timedOut?: boolean
+}
+
+/** One registered runtime adapter exposed to the flag-gated rooms UI. */
+export interface RoomAdapterInfo {
+  id: string
+  capabilities: RuntimeCapabilities
+  models?: RuntimeModel[]
 }

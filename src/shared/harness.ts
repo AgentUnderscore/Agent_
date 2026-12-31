@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 /** Minimum OpenCode version this build of Agent_ supports. */
 export const OPENCODE_MIN_VERSION = '2.3.0'
 /** Install command shown when OpenCode is missing. */
@@ -5,18 +7,51 @@ export const OPENCODE_INSTALL_COMMAND = 'npm i -g @opencode/cli@latest'
 /** Documentation page linked when OpenCode is missing. */
 export const OPENCODE_INSTALL_URL = 'https://github.com/anomalyco/opencode#installation'
 
+/** Minimum Codex CLI version this build of Agent_ supports. */
+export const CODEX_MIN_VERSION = '0.149.1'
+/** Install command shown when the Codex CLI is missing. */
+export const CODEX_INSTALL_COMMAND = 'npm i -g @openai/codex@latest'
+/** Documentation page linked when the Codex CLI is missing. */
+export const CODEX_INSTALL_URL = 'https://www.npmjs.com/package/@openai/codex'
+
 /** Harness identifiers known to settings. */
-export type HarnessId = 'opencode'
+export type HarnessId = 'opencode' | 'codex'
+
+/** Every harness id in display order. */
+export const HARNESS_IDS: readonly HarnessId[] = ['opencode', 'codex']
+
+/** Whether a value is one of the known harness ids. */
+export function isHarnessId(value: unknown): value is HarnessId {
+  return value === 'opencode' || value === 'codex'
+}
+
+/** Validate an optional harness id payload from IPC refresh/upgrade actions. */
+export const harnessActionInputSchema: z.ZodType<HarnessId | undefined> = z
+  .union([
+    z.enum(['opencode', 'codex']),
+    z.object({ harness: z.enum(['opencode', 'codex']).optional() }),
+    z.null(),
+    z.undefined()
+  ])
+  .optional()
+  .transform((value) => {
+    if (value === null || value === undefined) return undefined
+    if (typeof value === 'string') return value
+    return value.harness
+  })
 
 /** Health of an installed harness relative to Agent_'s bounds. */
 export type HarnessHealth =
   'checking' | 'ok' | 'update-available' | 'update-required' | 'missing' | 'error'
 
-/** Result of probing the installed OpenCode CLI. */
-export type OpenCodeProbeResult =
+/** Result of probing an installed harness CLI. */
+export type HarnessProbeResult =
   | { status: 'found'; version: string }
   | { status: 'missing' }
   | { status: 'error'; message: string }
+
+/** Result of probing the installed OpenCode CLI. */
+export type OpenCodeProbeResult = HarnessProbeResult
 
 /** Version and update status for one agent harness. */
 export interface HarnessStatus {
@@ -36,6 +71,7 @@ export interface HarnessStatus {
 /** All harness statuses shown under Settings > Harnesses. */
 export interface HarnessSnapshot {
   opencode: HarnessStatus
+  codex: HarnessStatus
 }
 
 interface ParsedVersion {

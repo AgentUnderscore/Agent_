@@ -1,59 +1,93 @@
 import {
+  CODEX_MIN_VERSION,
   OPENCODE_MIN_VERSION,
-  classifyHarnessHealth,
+  type HarnessId,
+  type HarnessProbeResult,
   type HarnessSnapshot,
-  type HarnessStatus,
-  type OpenCodeProbeResult
+  type HarnessStatus
 } from '../../shared/harness'
+import { HarnessController } from './harness-controller'
 
 const DEFAULT_CACHE_MS = 6 * 60 * 60 * 1000
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-/** Boundaries the harness service uses to probe and update OpenCode. */
-export interface HarnessServiceDeps {
-  probeVersion(): Promise<OpenCodeProbeResult>
-  serverVersion(): string | undefined
+/** Boundaries used to probe and update one external harness CLI. */
+export interface HarnessTargetDeps {
+  probeVersion(): Promise<HarnessProbeResult>
+  serverVersion?(): string | undefined
   fetchLatest(): Promise<string>
   upgrade(): Promise<void>
   restartService?(): Promise<void>
+}
+
+/** Boundaries the harness service uses to probe and update harness CLIs. */
+export interface HarnessServiceDeps extends HarnessTargetDeps {
+  /** Optional Codex updater; omitted only in OpenCode-focused unit tests. */
+  codex?: HarnessTargetDeps
   now?: () => number
   cacheMs?: number
 }
 
+function fallbackCodexStatus(): HarnessStatus {
+  return {
+    id: 'codex',
+    health: 'missing',
+    installed: false,
+    minimumVersion: CODEX_MIN_VERSION,
+    updating: false
+  }
+}
+
 /**
- * When to use: Settings > Harnesses and the app-wide OpenCode notice. Probes the
- * installed OpenCode version, compares it to the minimum and latest releases,
- * and runs an explicit upgrade on request.
+ * When to use: Settings > Harnesses and the app-wide harness notices. Probes
+ * each installed harness, compares it to the minimum and latest releases, and
+ * runs explicit upgrades (OpenCode, Codex) on request.
  */
 export class HarnessService {
-  private readonly now: () => number
-  private readonly cacheMs: number
   private readonly listeners = new Set<(snapshot: HarnessSnapshot) => void>()
-  private status: HarnessStatus
-  private latestCheckedAt: number | null = null
-  private updating = false
-  private active: Promise<HarnessSnapshot> | null = null
-  private queuedWaiters: Array<(snapshot: HarnessSnapshot) => void> = []
-  private queuedForce = false
+  private readonly opencode: HarnessController
+  private readonly codex: HarnessController | null
+  private readonly codexFallback: HarnessStatus = fallbackCodexStatus()
 
-  constructor(private readonly deps: HarnessServiceDeps) {
-    this.now = deps.now ?? Date.now
-    this.cacheMs = deps.cacheMs ?? DEFAULT_CACHE_MS
-    this.status = {
-      id: 'opencode',
-      health: 'checking',
-      installed: false,
-      minimumVersion: OPENCODE_MIN_VERSION,
-      updating: false
+  constructor(deps: HarnessServiceDeps) {
+    const now = deps.now ?? Date.now
+    const cacheMs = deps.cacheMs ?? DEFAULT_CACHE_MS
+    const onChange = (): void => {
+      this.emit()
     }
+    this.opencode = new HarnessController({
+      id: 'opencode',
+      minimumVersion: OPENCODE_MIN_VERSION,
+      probeVersion: deps.probeVersion,
+      ...(deps.serverVersion ? { serverVersion: deps.serverVersion } : {}),
+      fetchLatest: deps.fetchLatest,
+      upgrade: deps.upgrade,
+      ...(deps.restartService ? { restartService: deps.restartService } : {}),
+      now,
+      cacheMs,
+      onChange
+    })
+    this.codex = deps.codex
+      ? new HarnessController({
+          id: 'codex',
+          minimumVersion: CODEX_MIN_VERSION,
+          probeVersion: deps.codex.probeVersion,
+          ...(deps.codex.serverVersion ? { serverVersion: deps.codex.serverVersion } : {}),
+          fetchLatest: deps.codex.fetchLatest,
+          upgrade: deps.codex.upgrade,
+          ...(deps.codex.restartService ? { restartService: deps.codex.restartService } : {}),
+          now,
+          cacheMs,
+          onChange
+        })
+      : null
   }
 
   /** Copy of every harness status for the renderer. */
   snapshot(): HarnessSnapshot {
-    return { opencode: { ...this.status } }
+    return {
+      opencode: this.opencode.snapshot(),
+      codex: this.codex ? this.codex.snapshot() : { ...this.codexFallback }
+    }
   }
 
   /** Subscribe to status pushes; returns an unsubscribe callback. */
@@ -64,108 +98,36 @@ export class HarnessService {
     }
   }
 
-  /** Probe on startup so the settings pane and notice can populate. */
+  /** Probe every configured harness on startup so settings and notices populate. */
   async start(): Promise<void> {
     await this.refresh()
   }
 
-  /** Probe the installed version and refresh the cached latest release when stale. */
-  refresh(forceLatest = false): Promise<HarnessSnapshot> {
-    if (this.active) {
-      this.queuedForce = this.queuedForce || forceLatest
-      return new Promise((resolve) => {
-        this.queuedWaiters.push(resolve)
-      })
+  /** Probe installed versions, refreshing stale latest releases, optionally for one harness. */
+  async refresh(forceLatest = false, id?: HarnessId): Promise<HarnessSnapshot> {
+    if (id === 'opencode') {
+      const opencode = await this.opencode.refresh(forceLatest)
+      return { opencode, codex: this.codex ? this.codex.snapshot() : { ...this.codexFallback } }
     }
-    this.active = this.drainRefresh(forceLatest).finally(() => {
-      this.active = null
-    })
-    return this.active
+    if (id === 'codex') {
+      const codex = this.codex ? await this.codex.refresh(forceLatest) : { ...this.codexFallback }
+      return { opencode: this.opencode.snapshot(), codex }
+    }
+    const [opencode, codex] = await Promise.all([
+      this.opencode.refresh(forceLatest),
+      this.codex ? this.codex.refresh(forceLatest) : Promise.resolve({ ...this.codexFallback })
+    ])
+    return { opencode, codex }
   }
 
-  /** Run the explicit OpenCode upgrade and re-probe when it finishes. */
-  async upgrade(): Promise<HarnessSnapshot> {
-    if (this.updating) return this.snapshot()
-    this.updating = true
-    this.status = { ...this.status, updating: true, upgradeError: undefined }
-    this.emit()
-    try {
-      await this.deps.upgrade()
-      try {
-        await this.deps.restartService?.()
-      } catch {
-        // The upgrade itself succeeded; the next refresh reports service state.
-      }
-      await this.refresh(true)
-      this.updating = false
-      this.status = { ...this.status, updating: false }
-      return this.emit()
-    } catch (error) {
-      this.updating = false
-      this.status = { ...this.status, updating: false, upgradeError: messageOf(error) }
-      return this.emit()
+  /** Run the explicit upgrade for one harness (OpenCode by default) and re-probe. */
+  async upgrade(id: HarnessId = 'opencode'): Promise<HarnessSnapshot> {
+    if (id === 'codex') {
+      if (this.codex) await this.codex.upgrade()
+      return this.snapshot()
     }
-  }
-
-  private async drainRefresh(forceLatest: boolean): Promise<HarnessSnapshot> {
-    let snapshot = await this.performRefresh(forceLatest)
-    while (this.queuedWaiters.length > 0) {
-      const force = this.queuedForce
-      this.queuedForce = false
-      const waiters = this.queuedWaiters.splice(0)
-      try {
-        snapshot = await this.performRefresh(force)
-      } catch {
-        snapshot = this.snapshot()
-      }
-      for (const resolve of waiters) resolve(snapshot)
-    }
-    return snapshot
-  }
-
-  private async performRefresh(forceLatest: boolean): Promise<HarnessSnapshot> {
-    const now = this.now()
-    let probe: OpenCodeProbeResult
-    try {
-      probe = await this.deps.probeVersion()
-    } catch (error) {
-      probe = { status: 'error', message: messageOf(error) }
-    }
-    const serverVersion = this.deps.serverVersion()
-    const version = probe.status === 'found' ? probe.version : serverVersion
-    const probeError = probe.status === 'error' && !version ? probe.message : undefined
-    let latestVersion = this.status.latestVersion
-    let latestError: string | undefined
-    const stale =
-      forceLatest || this.latestCheckedAt === null || now - this.latestCheckedAt >= this.cacheMs
-    if (stale) {
-      try {
-        latestVersion = await this.deps.fetchLatest()
-        this.latestCheckedAt = now
-      } catch (error) {
-        latestError = messageOf(error)
-      }
-    }
-    const installed = Boolean(version)
-    this.status = {
-      id: 'opencode',
-      health: classifyHarnessHealth({
-        installed,
-        version: version ?? undefined,
-        minimumVersion: OPENCODE_MIN_VERSION,
-        latestVersion,
-        error: probeError
-      }),
-      installed,
-      version: version ?? undefined,
-      minimumVersion: OPENCODE_MIN_VERSION,
-      latestVersion,
-      latestError,
-      probeError,
-      updating: this.updating,
-      checkedAt: now
-    }
-    return this.emit()
+    await this.opencode.upgrade()
+    return this.snapshot()
   }
 
   private emit(): HarnessSnapshot {

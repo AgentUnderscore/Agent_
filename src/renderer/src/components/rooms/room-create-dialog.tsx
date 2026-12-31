@@ -1,14 +1,13 @@
-import { XIcon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { label } from '../../../../shared/labels'
 import { listRoomProfiles } from '../../../../shared/harness/profiles'
 import type { RoomProfile } from '../../../../shared/harness/room'
 import {
   CreateDialog,
-  Grow,
   HintText,
   LabeledField,
   MetaText,
+  Row,
   SelectField,
   Stack,
   Title
@@ -18,14 +17,12 @@ import { Input } from '@/components/ui/input'
 import { useRoomsStore } from '@/stores/rooms-store'
 import {
   MAX_PARTICIPANTS,
-  participantHandleError,
-  participantNameError,
   roomProfileLabel,
   roomWorkspaceSummary,
-  type CreateForm,
-  type ParticipantDraft,
-  type ParticipantPatch
+  type CreateForm
 } from './room-create-model'
+import type { RoomAdapterCatalog } from './room-participant-options'
+import { FieldError, ParticipantRow } from './room-participant-fields'
 import { useCreateForm } from './use-room-create-form'
 
 const NAME_ERROR_ID = 'room-create-name-error'
@@ -50,23 +47,6 @@ function useOpenerFocus(open: boolean): void {
     }
     wasOpen.current = open
   }, [open])
-}
-
-function FieldError({
-  id,
-  message
-}: {
-  id: string
-  message: string | null
-}): React.JSX.Element | null {
-  if (!message) return null
-  return (
-    <div role="alert">
-      <HintText tone="danger" id={id} className="p-0">
-        {message}
-      </HintText>
-    </div>
-  )
 }
 
 function NameField({ form, pending }: { form: CreateForm; pending: boolean }): React.JSX.Element {
@@ -106,82 +86,68 @@ function FolderField({ form, pending }: { form: CreateForm; pending: boolean }):
   )
 }
 
-function ParticipantRow({
-  row,
-  number,
+function AdapterCatalogStatus({
+  catalog,
   pending,
-  attempted,
-  onChange,
-  onBlurRow,
-  onRemove
+  onRetry
 }: {
-  row: ParticipantDraft
-  number: number
+  catalog: RoomAdapterCatalog
   pending: boolean
-  attempted: boolean
-  onChange: (key: number, patch: ParticipantPatch) => void
-  onBlurRow: (key: number) => void
-  onRemove: (key: number) => void
-}): React.JSX.Element {
-  const nameError = participantNameError(row, number, attempted)
-  const handleError = participantHandleError(row, number)
-  const nameErrorId = `room-create-participant-${row.key}-name-error`
-  const handleErrorId = `room-create-participant-${row.key}-handle-error`
-  return (
-    <div className="border-b border-border/60 py-3 last:border-b-0">
+  onRetry: () => void
+}): React.JSX.Element | null {
+  if (catalog.loading) {
+    return (
+      <MetaText as="p" role="status" wrap>
+        {label('rooms.create.adaptersLoading')}
+      </MetaText>
+    )
+  }
+  if (catalog.error !== null) {
+    return (
       <Stack gap={2}>
-        <div className="flex items-end gap-2">
-          <Grow>
-            <LabeledField as="label" label={label('rooms.create.participantName', { number })}>
-              <Input
-                value={row.name}
-                disabled={pending}
-                aria-invalid={nameError ? true : undefined}
-                aria-describedby={nameError ? nameErrorId : undefined}
-                onBlur={() => onBlurRow(row.key)}
-                onChange={(event) => onChange(row.key, { name: event.target.value })}
-              />
-            </LabeledField>
-          </Grow>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label('rooms.create.removeParticipant', { number })}
-            disabled={pending}
-            onClick={() => onRemove(row.key)}
-          >
-            <XIcon aria-hidden />
-          </Button>
+        <div role="alert">
+          <HintText tone="danger" className="p-0">
+            {label('rooms.create.adaptersError')}
+          </HintText>
         </div>
-        <FieldError id={nameErrorId} message={nameError} />
-        <LabeledField as="label" label={label('rooms.create.handle', { number })}>
-          <Input
-            value={row.handle}
-            disabled={pending}
-            aria-invalid={handleError ? true : undefined}
-            aria-describedby={handleError ? handleErrorId : undefined}
-            onBlur={() => onBlurRow(row.key)}
-            onChange={(event) => onChange(row.key, { handle: event.target.value })}
-          />
-        </LabeledField>
-        <FieldError id={handleErrorId} message={handleError} />
+        <Row wrap>
+          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={onRetry}>
+            {label('rooms.create.retryAdapters')}
+          </Button>
+        </Row>
       </Stack>
-    </div>
-  )
+    )
+  }
+  if (catalog.adapters !== null && catalog.adapters.length === 0) {
+    return (
+      <MetaText as="p" wrap>
+        {label('rooms.create.adaptersEmpty')}
+      </MetaText>
+    )
+  }
+  return null
 }
 
 function ParticipantsEditor({
   form,
-  pending
+  pending,
+  catalog,
+  loadAdapters
 }: {
   form: CreateForm
   pending: boolean
+  catalog: RoomAdapterCatalog
+  loadAdapters: () => Promise<void>
 }): React.JSX.Element {
   return (
     <Stack gap={2}>
       <Title as="h3">{label('rooms.create.participants')}</Title>
       <MetaText>{label('rooms.create.limit')}</MetaText>
+      <AdapterCatalogStatus
+        catalog={catalog}
+        pending={pending}
+        onRetry={() => void loadAdapters()}
+      />
       {form.rows.length === 0 ? (
         <MetaText as="p">{label('rooms.create.participantsEmpty')}</MetaText>
       ) : (
@@ -193,6 +159,7 @@ function ParticipantsEditor({
               number={index + 1}
               pending={pending}
               attempted={form.attempted}
+              catalog={catalog}
               onChange={form.updateRow}
               onBlurRow={form.blurRow}
               onRemove={form.removeRow}
@@ -200,7 +167,7 @@ function ParticipantsEditor({
           ))}
         </Stack>
       )}
-      <div>
+      <Row wrap>
         <Button
           type="button"
           variant="outline"
@@ -210,7 +177,7 @@ function ParticipantsEditor({
         >
           {label('rooms.create.addParticipant')}
         </Button>
-      </div>
+      </Row>
     </Stack>
   )
 }
@@ -254,11 +221,15 @@ function ProfileField({
 function RoomFields({
   form,
   pending,
-  profiles
+  profiles,
+  catalog,
+  loadAdapters
 }: {
   form: CreateForm
   pending: boolean
   profiles: RoomProfile[]
+  catalog: RoomAdapterCatalog
+  loadAdapters: () => Promise<void>
 }): React.JSX.Element {
   return (
     <>
@@ -270,7 +241,12 @@ function RoomFields({
         onChange={form.setProfileId}
       />
       <FolderField form={form} pending={pending} />
-      <ParticipantsEditor form={form} pending={pending} />
+      <ParticipantsEditor
+        form={form}
+        pending={pending}
+        catalog={catalog}
+        loadAdapters={loadAdapters}
+      />
     </>
   )
 }
@@ -291,7 +267,16 @@ export function RoomCreateDialog({
   const pending = useRoomsStore((state) => state.createPending)
   const error = useRoomsStore((state) => state.createError)
   const createRoom = useRoomsStore((state) => state.createRoom)
-  const form = useCreateForm(profiles)
+  const adapters = useRoomsStore((state) => state.adapters)
+  const adaptersLoading = useRoomsStore((state) => state.adaptersLoading)
+  const adaptersError = useRoomsStore((state) => state.adaptersError)
+  const loadAdapters = useRoomsStore((state) => state.loadAdapters)
+  const catalog: RoomAdapterCatalog = {
+    adapters,
+    loading: adaptersLoading,
+    error: adaptersError
+  }
+  const form = useCreateForm(profiles, catalog)
   useOpenerFocus(open)
 
   const change = (next: boolean): void => {
@@ -321,7 +306,13 @@ export function RoomCreateDialog({
       onSubmit={submit}
     >
       <Stack gap={4}>
-        <RoomFields form={form} pending={pending} profiles={profiles} />
+        <RoomFields
+          form={form}
+          pending={pending}
+          profiles={profiles}
+          catalog={catalog}
+          loadAdapters={loadAdapters}
+        />
         {error ? (
           <div role="alert">
             <HintText tone="danger" className="p-0">

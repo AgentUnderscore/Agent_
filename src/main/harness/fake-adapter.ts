@@ -12,6 +12,7 @@ import type {
   RuntimeSession
 } from '../../shared/harness/runtime'
 import type { FakeEventDraft, FakeTurnScript, FakeTurnStep } from './fake-script'
+import { RuntimeEventQueue } from './runtime-event-queue'
 
 /** Options for constructing the in-memory fake adapter. */
 export interface FakeRuntimeAdapterOptions {
@@ -63,41 +64,6 @@ interface FakeTurnControl {
 
 type EventBase = { sessionId: string; turnId: string; at: number }
 type Emit = (event: RuntimeEvent) => void
-
-class EventQueue {
-  private readonly buffer: RuntimeEvent[] = []
-  private readonly waiters: Array<(value: RuntimeEvent | null) => void> = []
-  private ended = false
-
-  push(event: RuntimeEvent): void {
-    if (this.ended) return
-    const waiter = this.waiters.shift()
-    if (waiter) waiter(event)
-    else this.buffer.push(event)
-  }
-
-  end(): void {
-    if (this.ended) return
-    this.ended = true
-    for (const waiter of this.waiters.splice(0)) waiter(null)
-  }
-
-  async *iterate(): AsyncIterableIterator<RuntimeEvent> {
-    while (true) {
-      const buffered = this.buffer.shift()
-      if (buffered) {
-        yield buffered
-        continue
-      }
-      if (this.ended) return
-      const next = await new Promise<RuntimeEvent | null>((resolve) => {
-        this.waiters.push(resolve)
-      })
-      if (next === null) return
-      yield next
-    }
-  }
-}
 
 function makeEvent(draft: FakeEventDraft, base: EventBase): RuntimeEvent {
   return { ...draft, ...base } as RuntimeEvent
@@ -175,7 +141,7 @@ export class FakeRuntimeSession implements RuntimeSession {
   readonly id: string
   readonly nativeRef: string
   readonly history: RuntimeEvent[]
-  private readonly queue = new EventQueue()
+  private readonly queue = new RuntimeEventQueue()
   private readonly capabilities: RuntimeCapabilities
   private readonly clock: () => number
   private readonly idFactory: () => string

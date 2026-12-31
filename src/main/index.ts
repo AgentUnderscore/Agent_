@@ -318,7 +318,24 @@ app.whenReady().then(() => {
   app.on('activate', showWindow)
 })
 
-app.on('before-quit', () => {
+let harnessShutdownComplete = false
+
+/** Close peer-room runtimes (including Codex process trees) before the app exits. */
+function closeHarnessOrchestrator(): Promise<void> | null {
+  const foundation = services.harnessOrchestrator
+  if (!foundation) return null
+  return foundation.orchestrator.close().finally(() => {
+    foundation.store.close()
+    harnessShutdownComplete = true
+  })
+}
+
+app.on('before-quit', (event) => {
+  const orchestratorClose = harnessShutdownComplete ? null : closeHarnessOrchestrator()
+  if (orchestratorClose) {
+    event.preventDefault()
+    void orchestratorClose.finally(() => app.quit())
+  }
   background?.markQuitting()
   services.scheduler.ticker.stop()
   services.terminal.tabs.disposeAll()
@@ -330,12 +347,6 @@ app.on('before-quit', () => {
   void services.a2uiBridge.close()
   void services.browserBridge.close()
   void services.delegateBridge?.close()
-  if (services.harnessOrchestrator) {
-    const foundation = services.harnessOrchestrator
-    void foundation.orchestrator
-      .close()
-      .finally(() => foundation.store.close())
-  }
   void services.supervisor.stop()
 })
 

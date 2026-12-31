@@ -56,16 +56,15 @@ import type { BrowserBridge } from './browser/bridge'
 import type { BrowserService } from './browser/service'
 import { createElectronUpdateBackend } from './updates/backend'
 import { UpdateService } from './updates/service'
-import {
-  fetchLatestOpenCodeVersion,
-  probeOpenCodeVersion,
-  upgradeOpenCode
-} from './harness/opencode-probe'
-import { HarnessService } from './harness/service'
-import { harnessOrchestratorEnabled } from './harness/feature'
-import { createHarnessFoundation, type HarnessFoundation } from './harness/foundation'
+import type { HarnessService } from './harness/service'
+import type { HarnessFoundation } from './harness/foundation'
 import type { DelegateBridge } from './harness/delegate-bridge'
 import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
+import {
+  createDelegatePort,
+  createHarnesses,
+  createHarnessOrchestrator
+} from './harness/wiring'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 import { channelBrokerPort, defaultUpdateChannel, type AppChannel } from '../shared/channel'
 
@@ -355,31 +354,6 @@ function createUpdates(settings: SettingsService, channel: AppChannel): UpdateSe
   return updates
 }
 
-/** Create the harness status service backed by the OpenCode CLI probe. */
-function createHarnesses(supervisor: OpenCodeSupervisor, port: OpenCodePort): HarnessService {
-  return new HarnessService({
-    probeVersion: probeOpenCodeVersion,
-    serverVersion: () => supervisor.status().version,
-    fetchLatest: fetchLatestOpenCodeVersion,
-    upgrade: upgradeOpenCode,
-    restartService: () => port.restartService()
-  })
-}
-
-/** Build the experimental harness foundation only when the opt-in flag is set. */
-function harnessOrchestratorEntry(port: OpenCodePort): Pick<Services, 'harnessOrchestrator'> {
-  if (!harnessOrchestratorEnabled()) return {}
-  return {
-    harnessOrchestrator: createHarnessFoundation(
-      join(app.getPath('userData'), 'harness-orchestrator.db'),
-      {
-        port,
-        workspaceRoot: join(app.getPath('userData'), 'harness-workspaces')
-      }
-    )
-  }
-}
-
 /** Tool storage beside the app's other data. */
 function createToolbox(): ToolboxService {
   return new ToolboxService(
@@ -405,7 +379,7 @@ export function createServices(channel: AppChannel): Services {
     tools: proposalTools(toolbox),
     sessionAgent: createSessionAgent({ registry, chats, port: adapterPort })
   })
-  let peerOrchestrator: PeerRoomOrchestrator | null = null
+  const orchestratorRef: { current: PeerRoomOrchestrator | null } = { current: null }
   const { bridges, port, chatRunner, supervisor } = createChatStack({
     adapterPort,
     toolbox,
@@ -419,7 +393,7 @@ export function createServices(channel: AppChannel): Services {
     projects,
     teams,
     images,
-    getOrchestrator: () => peerOrchestrator
+    getOrchestrator: () => orchestratorRef.current
   })
   const terminal = createTerminal({
     registry,
@@ -440,8 +414,11 @@ export function createServices(channel: AppChannel): Services {
   })
   review.bind(scheduling.scheduler)
   wireBroker(broker, core.mcpConfig)
-  const harnessEntry = harnessOrchestratorEntry(port)
-  peerOrchestrator = harnessEntry.harnessOrchestrator?.orchestrator ?? null
+  const foundation = createHarnessOrchestrator(
+    port,
+    createDelegatePort(() => orchestratorRef.current)
+  )
+  orchestratorRef.current = foundation?.orchestrator ?? null
   return {
     channel,
     ...core,
@@ -462,6 +439,6 @@ export function createServices(channel: AppChannel): Services {
     toolbox,
     workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
     workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
-    ...harnessEntry
+    ...(foundation ? { harnessOrchestrator: foundation } : {})
   }
 }

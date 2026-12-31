@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { label } from '../../../../shared/labels'
 import { CODE_ROOM_PROFILE, snapshotRoomProfile } from '../../../../shared/harness/profiles'
@@ -7,12 +8,66 @@ import type {
   CreateRoomInput,
   PostRoomMessageResult,
   Room,
+  RoomAdapterInfo,
   RoomSnapshot
 } from '../../../../shared/harness/room'
+import type { RuntimeCapabilities } from '../../../../shared/harness/runtime'
 import type { Task } from '../../../../shared/harness/domain'
 import { useAppStore } from '@/stores/app-store'
 import { stopRoomsStore, useRoomsStore } from '@/stores/rooms-store'
 import { RoomCreateDialog } from './room-create-dialog'
+
+const BASE_CAPABILITIES: RuntimeCapabilities = {
+  steer: true,
+  queue: true,
+  approvals: true,
+  questions: true,
+  resume: true,
+  modelSelection: false,
+  reasoningEffort: false,
+  fastMode: false,
+  modes: [],
+  configOptions: {},
+  compact: true,
+  fork: true,
+  diff: true,
+  streaming: 'token',
+  sandbox: 'host'
+}
+
+function adapter(
+  id: string,
+  capabilities: Partial<RuntimeCapabilities> = {},
+  models?: RoomAdapterInfo['models']
+): RoomAdapterInfo {
+  return {
+    id,
+    capabilities: { ...BASE_CAPABILITIES, ...capabilities },
+    ...(models ? { models } : {})
+  }
+}
+
+const OPENCODE_ADAPTER = adapter('opencode', { modelSelection: true })
+const CODEX_ADAPTER = adapter(
+  'codex',
+  { modelSelection: true, reasoningEffort: true, fastMode: true },
+  [
+    {
+      id: 'gpt-5',
+      name: 'GPT-5',
+      reasoningEfforts: ['low', 'high'],
+      defaultReasoningEffort: 'low',
+      serviceTiers: [{ id: 'priority', name: 'Fast' }]
+    },
+    {
+      id: 'gpt-5-mini',
+      name: 'GPT-5 mini',
+      reasoningEfforts: ['low'],
+      serviceTiers: [{ id: 'standard', name: 'Standard' }]
+    }
+  ]
+)
+const FAKE_ADAPTER = adapter('fake', { fastMode: true })
 
 const initialAppState = useAppStore.getState()
 const initialRoomsState = useRoomsStore.getState()
@@ -64,6 +119,7 @@ interface FakeApi {
     createRoom: ReturnType<typeof vi.fn>
     postRoomMessage: ReturnType<typeof vi.fn>
     cancelRoomTask: ReturnType<typeof vi.fn>
+    listRoomAdapters: ReturnType<typeof vi.fn>
   }
 }
 
@@ -77,7 +133,8 @@ function installApi(): FakeApi {
       messages: [],
       taskIds: []
     })),
-    cancelRoomTask: vi.fn(async () => [] as Task[])
+    cancelRoomTask: vi.fn(async () => [] as Task[]),
+    listRoomAdapters: vi.fn(async () => [OPENCODE_ADAPTER] as RoomAdapterInfo[])
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return { api }
@@ -91,6 +148,7 @@ beforeEach(() => {
   useAppStore.setState(initialAppState, true)
   useAppStore.setState({ harnessOrchestrator: true })
   api = installApi().api
+  useRoomsStore.setState({ adapters: [OPENCODE_ADAPTER] })
 })
 
 afterEach(() => {
@@ -131,6 +189,45 @@ function describedByText(input: HTMLElement): string {
   const id = input.getAttribute('aria-describedby')
   expect(id).toBeTruthy()
   return document.getElementById(id as string)?.textContent ?? ''
+}
+
+function describedByTexts(input: HTMLElement): string[] {
+  const ids = (input.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
+  return ids.map((id) => document.getElementById(id)?.textContent ?? '')
+}
+
+function adapterSelect(number = 1): HTMLButtonElement {
+  return screen.getByRole('combobox', {
+    name: label('rooms.create.adapter', { number })
+  }) as HTMLButtonElement
+}
+
+function modelSelect(number = 1): HTMLButtonElement | null {
+  return screen.queryByRole('combobox', {
+    name: label('rooms.create.model', { number })
+  }) as HTMLButtonElement | null
+}
+
+function reasoningSelect(number = 1): HTMLButtonElement | null {
+  return screen.queryByRole('combobox', {
+    name: label('rooms.create.reasoning', { number })
+  }) as HTMLButtonElement | null
+}
+
+function fastSwitch(number = 1): HTMLButtonElement | null {
+  return screen.queryByRole('switch', {
+    name: label('rooms.create.fastMode', { number })
+  }) as HTMLButtonElement | null
+}
+
+async function chooseOption(
+  user: ReturnType<typeof userEvent.setup>,
+  trigger: HTMLButtonElement,
+  name: string
+): Promise<void> {
+  trigger.focus()
+  await user.keyboard('{ArrowDown}')
+  await user.click(await screen.findByRole('option', { name }))
 }
 
 describe('RoomCreateDialog validation', () => {
@@ -240,6 +337,35 @@ describe('RoomCreateDialog validation', () => {
     expect(participantNameInput().getAttribute('aria-invalid')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(submitButton().disabled).toBe(false)
+  })
+
+  it('treats a spaces-only participant row as blank, valid and omitted', async () => {
+    renderDialog()
+    fireEvent.change(nameInput(), { target: { value: 'Space room' } })
+    fireEvent.change(participantNameInput(), { target: { value: '   ' } })
+    expect(submitButton().disabled).toBe(false)
+
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
+      name: 'Space room',
+      profileId: 'code',
+      participants: []
+    })
+  })
+
+  it('rejects a spaces-only participant name when a handle is present', () => {
+    renderDialog()
+    fireEvent.change(nameInput(), { target: { value: 'Spaced' } })
+    fireEvent.change(participantNameInput(), { target: { value: '   ' } })
+    fireEvent.change(handleInput(), { target: { value: 'builder' } })
+    expect(submitButton().disabled).toBe(true)
+
+    fireEvent.blur(participantNameInput())
+    expect(participantNameInput().getAttribute('aria-invalid')).toBe('true')
+    expect(describedByText(participantNameInput())).toBe(
+      label('rooms.create.participantNameRequired', { number: 1 })
+    )
   })
 
   it('stops adding participants at 12 and allows adding again after a removal', () => {
@@ -385,5 +511,357 @@ describe('RoomCreateDialog pending and errors', () => {
         .disabled
     ).toBe(false)
     expect(api.createRoom).toHaveBeenCalledTimes(1)
+  })
+
+  it('autofocuses the room name and closes on Escape when not pending', async () => {
+    const onOpenChange = vi.fn()
+    renderDialog(onOpenChange)
+
+    await waitFor(() => expect(document.activeElement).toBe(nameInput()))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('keeps Tab focus inside the dialog and wraps backward from the first control', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    const dialog = screen.getByRole('dialog')
+    await waitFor(() => expect(document.activeElement).toBe(nameInput()))
+
+    await user.tab({ shift: true })
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    expect(document.activeElement).not.toBe(nameInput())
+  })
+
+  it('disables every participant control while create is pending', async () => {
+    const user = userEvent.setup()
+    useRoomsStore.setState({ adapters: [OPENCODE_ADAPTER, CODEX_ADAPTER] })
+    const pending = deferred<Room>()
+    api.createRoom.mockReturnValueOnce(pending.promise)
+    renderDialog()
+
+    fireEvent.change(nameInput(), { target: { value: 'Pending controls' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
+    await chooseOption(user, adapterSelect(), label('rooms.adapter.codex'))
+    await chooseOption(user, modelSelect()!, 'GPT-5')
+    await chooseOption(user, reasoningSelect()!, 'high')
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+
+    expect(participantNameInput().disabled).toBe(true)
+    expect(handleInput().disabled).toBe(true)
+    expect(adapterSelect().disabled).toBe(true)
+    expect(modelSelect()!.disabled).toBe(true)
+    expect(reasoningSelect()!.disabled).toBe(true)
+    expect(fastSwitch()!.disabled).toBe(true)
+    expect(
+      (
+        screen.getByRole('button', {
+          name: label('rooms.create.removeParticipant', { number: 1 })
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+    expect(
+      (
+        screen.getByRole('button', {
+          name: label('rooms.create.addParticipant')
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+
+    pending.resolve(room('created', { name: 'Pending controls' }))
+    await waitFor(() => expect(useRoomsStore.getState().createPending).toBe(false))
+  })
+})
+
+describe('RoomCreateDialog adapter catalog', () => {
+  it('shows loading status, keeps fields editable and allows blank participant creation', async () => {
+    useRoomsStore.setState({ adapters: null, adaptersLoading: true, adaptersError: null })
+    renderDialog()
+
+    expect(screen.getByRole('status').textContent).toBe(label('rooms.create.adaptersLoading'))
+    expect(nameInput().disabled).toBe(false)
+    expect(adapterSelect().disabled).toBe(true)
+    fireEvent.change(nameInput(), { target: { value: 'Loading room' } })
+    expect(submitButton().disabled).toBe(false)
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
+      name: 'Loading room',
+      profileId: 'code',
+      participants: []
+    })
+  })
+
+  it('shows catalog error alert and retries while preserving typed drafts', async () => {
+    useRoomsStore.setState({
+      adapters: null,
+      adaptersLoading: false,
+      adaptersError: label('rooms.create.adaptersError')
+    })
+    renderDialog()
+
+    expect(screen.getByRole('alert').textContent).toContain(label('rooms.create.adaptersError'))
+    fireEvent.change(nameInput(), { target: { value: 'Retry room' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
+    expect(submitButton().disabled).toBe(true)
+    expect(api.listRoomAdapters).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: label('rooms.create.retryAdapters') }))
+    await waitFor(() => expect(api.listRoomAdapters).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(adapterSelect().disabled).toBe(false))
+    expect(participantNameInput().value).toBe('Builder')
+    expect(nameInput().value).toBe('Retry room')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(submitButton().disabled).toBe(false)
+
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
+      { name: 'Builder', adapterId: 'opencode' }
+    ])
+  })
+
+  it('shows a named empty catalog and blocks nonblank participants only', () => {
+    useRoomsStore.setState({ adapters: [] })
+    renderDialog()
+
+    expect(screen.getAllByText(label('rooms.create.adaptersEmpty')).length).toBeGreaterThan(0)
+    expect(adapterSelect().disabled).toBe(true)
+    fireEvent.change(nameInput(), { target: { value: 'Blank room' } })
+    expect(submitButton().disabled).toBe(false)
+    fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
+    expect(submitButton().disabled).toBe(true)
+    fireEvent.change(participantNameInput(), { target: { value: '' } })
+    expect(submitButton().disabled).toBe(false)
+  })
+
+  it.each<[string, RoomAdapterInfo[], string]>([
+    ['OpenCode when present', [CODEX_ADAPTER, OPENCODE_ADAPTER], 'opencode'],
+    ['first entry when OpenCode is absent', [CODEX_ADAPTER], 'codex']
+  ])('resolves an untouched adapter to %s', async (_name, adapters, expected) => {
+    useRoomsStore.setState({ adapters })
+    renderDialog()
+
+    fireEvent.change(nameInput(), { target: { value: 'Default adapter' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
+      { name: 'Builder', adapterId: expected }
+    ])
+  })
+
+  it('shows an unavailable alert and requires a new selection when an adapter disappears', async () => {
+    const user = userEvent.setup()
+    useRoomsStore.setState({ adapters: [OPENCODE_ADAPTER, CODEX_ADAPTER] })
+    renderDialog()
+    fireEvent.change(nameInput(), { target: { value: 'Missing adapter' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
+    await chooseOption(user, adapterSelect(), label('rooms.adapter.codex'))
+    expect(modelSelect()).toBeTruthy()
+
+    act(() => {
+      useRoomsStore.setState({ adapters: [OPENCODE_ADAPTER] })
+    })
+    expect(screen.getByRole('alert').textContent).toContain(label('rooms.create.adapterMissing'))
+    expect(adapterSelect().getAttribute('aria-invalid')).toBe('true')
+    expect(describedByText(adapterSelect())).toBe(label('rooms.create.adapterMissing'))
+    expect(modelSelect()).toBeNull()
+    expect(submitButton().disabled).toBe(true)
+
+    await chooseOption(user, adapterSelect(), label('rooms.adapter.opencode'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(submitButton().disabled).toBe(false)
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
+      { name: 'Builder', adapterId: 'opencode' }
+    ])
+  })
+})
+
+describe('RoomCreateDialog participant runtime options', () => {
+  it('creates mixed participants with exact supported settings', async () => {
+    const user = userEvent.setup()
+    useRoomsStore.setState({ adapters: [OPENCODE_ADAPTER, CODEX_ADAPTER] })
+    renderDialog()
+
+    fireEvent.change(nameInput(), { target: { value: 'Mixed room' } })
+    fireEvent.change(participantNameInput(1), { target: { value: 'Coder' } })
+    fireEvent.change(handleInput(1), { target: { value: 'coder' } })
+    await chooseOption(user, adapterSelect(1), label('rooms.adapter.codex'))
+    expect(modelSelect(1)).toBeTruthy()
+    expect(reasoningSelect(1)).toBeNull()
+    expect(fastSwitch(1)).toBeTruthy()
+    expect(fastSwitch(1)!.disabled).toBe(true)
+    expect(describedByText(fastSwitch(1)!)).toBe(label('rooms.create.fastUnavailable'))
+    expect(modelSelect(1)!.textContent).toContain(label('rooms.create.default'))
+
+    await chooseOption(user, modelSelect(1)!, 'GPT-5')
+    expect(reasoningSelect(1)).toBeTruthy()
+    expect(fastSwitch(1)!.disabled).toBe(false)
+    expect(fastSwitch(1)!.getAttribute('aria-describedby')).toBeNull()
+    await chooseOption(user, reasoningSelect(1)!, 'high')
+    fireEvent.click(fastSwitch(1)!)
+    expect(fastSwitch(1)!.getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: label('rooms.create.addParticipant') }))
+    fireEvent.change(participantNameInput(2), { target: { value: 'Helper' } })
+    expect(modelSelect(2)).toBeNull()
+    expect(reasoningSelect(2)).toBeNull()
+    expect(fastSwitch(2)).toBeNull()
+    expect(adapterSelect(2).textContent).toContain(label('rooms.adapter.opencode'))
+
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
+      name: 'Mixed room',
+      profileId: 'code',
+      participants: [
+        {
+          name: 'Coder',
+          handle: 'coder',
+          adapterId: 'codex',
+          model: 'gpt-5',
+          metadata: { reasoningEffort: 'high', fastMode: true }
+        },
+        { name: 'Helper', adapterId: 'opencode' }
+      ]
+    })
+  })
+
+  it('clears model, reasoning and fast mode on model and adapter changes', async () => {
+    const user = userEvent.setup()
+    useRoomsStore.setState({
+      adapters: [OPENCODE_ADAPTER, CODEX_ADAPTER, FAKE_ADAPTER]
+    })
+    renderDialog()
+
+    fireEvent.change(nameInput(), { target: { value: 'Reset room' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
+    await chooseOption(user, adapterSelect(), label('rooms.adapter.codex'))
+    await chooseOption(user, modelSelect()!, 'GPT-5')
+    await chooseOption(user, reasoningSelect()!, 'high')
+    fireEvent.click(fastSwitch()!)
+    expect(fastSwitch()!.getAttribute('aria-checked')).toBe('true')
+
+    await chooseOption(user, modelSelect()!, 'GPT-5 mini')
+    expect(reasoningSelect()!.textContent).toContain(label('rooms.create.default'))
+    expect(fastSwitch()!.getAttribute('aria-checked')).toBe('false')
+    expect(fastSwitch()!.disabled).toBe(true)
+    expect(describedByText(fastSwitch()!)).toBe(label('rooms.create.fastUnavailable'))
+
+    await chooseOption(user, modelSelect()!, 'GPT-5')
+    await chooseOption(user, reasoningSelect()!, 'high')
+    fireEvent.click(fastSwitch()!)
+    await chooseOption(user, adapterSelect(), label('rooms.adapter.fake'))
+    expect(modelSelect()).toBeNull()
+    expect(reasoningSelect()).toBeNull()
+    expect(fastSwitch()!.disabled).toBe(false)
+    expect(fastSwitch()!.getAttribute('aria-checked')).toBe('false')
+
+    fireEvent.click(fastSwitch()!)
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
+      { name: 'Coder', adapterId: 'fake', metadata: { fastMode: true } }
+    ])
+  })
+
+  it('invalidates a selected model when the current catalog no longer offers it', async () => {
+    const user = userEvent.setup()
+    useRoomsStore.setState({ adapters: [CODEX_ADAPTER] })
+    renderDialog()
+
+    fireEvent.change(nameInput(), { target: { value: 'Stale model' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
+    await chooseOption(user, adapterSelect(), label('rooms.adapter.codex'))
+    await chooseOption(user, modelSelect()!, 'GPT-5')
+    await chooseOption(user, reasoningSelect()!, 'high')
+    expect(submitButton().disabled).toBe(false)
+
+    const updated = adapter(
+      'codex',
+      { modelSelection: true, reasoningEffort: true, fastMode: true },
+      [
+        {
+          id: 'gpt-5-mini',
+          name: 'GPT-5 mini',
+          reasoningEfforts: ['low'],
+          serviceTiers: [{ id: 'standard', name: 'Standard' }]
+        }
+      ]
+    )
+    act(() => {
+      useRoomsStore.setState({ adapters: [updated] })
+    })
+    expect(submitButton().disabled).toBe(true)
+    expect(screen.getByText(label('rooms.create.modelUnavailable'))).toBeTruthy()
+    const model = modelSelect()!
+    expect(model.getAttribute('aria-invalid')).toBe('true')
+    expect(describedByTexts(model)).toContain(label('rooms.create.modelUnavailable'))
+
+    fireEvent.click(screen.getByRole('button', { name: label('rooms.create.resetUnavailable') }))
+    expect(submitButton().disabled).toBe(false)
+    expect(screen.queryByText(label('rooms.create.modelUnavailable'))).toBeNull()
+    expect(modelSelect()!.textContent).toContain(label('rooms.create.default'))
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
+      { name: 'Coder', adapterId: 'codex' }
+    ])
+  })
+
+  it('explains and resets stale reasoning and fast mode selections', async () => {
+    const user = userEvent.setup()
+    useRoomsStore.setState({ adapters: [CODEX_ADAPTER] })
+    renderDialog()
+
+    fireEvent.change(nameInput(), { target: { value: 'Stale runtime' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
+    await chooseOption(user, adapterSelect(), label('rooms.adapter.codex'))
+    await chooseOption(user, modelSelect()!, 'GPT-5')
+    await chooseOption(user, reasoningSelect()!, 'high')
+    fireEvent.click(fastSwitch()!)
+    expect(submitButton().disabled).toBe(false)
+
+    const updated = adapter(
+      'codex',
+      { modelSelection: true, reasoningEffort: true, fastMode: true },
+      [
+        {
+          id: 'gpt-5',
+          name: 'GPT-5',
+          reasoningEfforts: ['low'],
+          serviceTiers: [{ id: 'standard', name: 'Standard' }]
+        }
+      ]
+    )
+    act(() => {
+      useRoomsStore.setState({ adapters: [updated] })
+    })
+    expect(submitButton().disabled).toBe(true)
+    expect(screen.getByText(label('rooms.create.reasoningUnavailable'))).toBeTruthy()
+    expect(screen.getByText(label('rooms.create.fastReset'))).toBeTruthy()
+    const reasoning = reasoningSelect()!
+    expect(reasoning.getAttribute('aria-invalid')).toBe('true')
+    expect(describedByTexts(reasoning)).toContain(label('rooms.create.reasoningUnavailable'))
+    const fast = fastSwitch()!
+    expect(fast.disabled).toBe(true)
+    expect(describedByTexts(fast)).toContain(label('rooms.create.fastUnavailable'))
+    expect(describedByTexts(fast)).toContain(label('rooms.create.fastReset'))
+
+    fireEvent.click(screen.getByRole('button', { name: label('rooms.create.resetUnavailable') }))
+    expect(submitButton().disabled).toBe(false)
+    expect(screen.queryByText(label('rooms.create.reasoningUnavailable'))).toBeNull()
+    expect(screen.queryByText(label('rooms.create.fastReset'))).toBeNull()
+    expect(reasoningSelect()!.textContent).toContain(label('rooms.create.default'))
+    expect(fastSwitch()!.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
+      { name: 'Coder', adapterId: 'codex', model: 'gpt-5' }
+    ])
   })
 })

@@ -6,6 +6,7 @@ import type {
   CreateRoomInput,
   PostRoomMessageResult,
   Room,
+  RoomAdapterInfo,
   RoomChangedEvent,
   RoomParticipantView,
   RoomSnapshot
@@ -94,6 +95,7 @@ interface FakeApi {
     createRoom: ReturnType<typeof vi.fn>
     postRoomMessage: ReturnType<typeof vi.fn>
     cancelRoomTask: ReturnType<typeof vi.fn>
+    listRoomAdapters: ReturnType<typeof vi.fn>
   }
   push: (change: RoomChangedEvent) => void
   unsubscribe: ReturnType<typeof vi.fn>
@@ -116,7 +118,8 @@ function installApi(): FakeApi {
       messages: [],
       taskIds: []
     })),
-    cancelRoomTask: vi.fn(async () => [] as Task[])
+    cancelRoomTask: vi.fn(async () => [] as Task[]),
+    listRoomAdapters: vi.fn(async () => [] as RoomAdapterInfo[])
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return { api, push: (change) => listener?.(change), unsubscribe }
@@ -157,6 +160,128 @@ describe('useRoomsStore gate', () => {
     expect(api.createRoom).not.toHaveBeenCalled()
     expect(api.postRoomMessage).not.toHaveBeenCalled()
     expect(api.cancelRoomTask).not.toHaveBeenCalled()
+    expect(api.listRoomAdapters).not.toHaveBeenCalled()
+  })
+})
+
+describe('useRoomsStore adapter catalog', () => {
+  const opencodeAdapter: RoomAdapterInfo = {
+    id: 'opencode',
+    capabilities: {
+      steer: true,
+      queue: true,
+      approvals: true,
+      questions: true,
+      resume: true,
+      modelSelection: true,
+      reasoningEffort: false,
+      fastMode: false,
+      modes: [],
+      configOptions: {},
+      compact: true,
+      fork: true,
+      diff: true,
+      streaming: 'token',
+      sandbox: 'host'
+    }
+  }
+
+  it('loads the adapter catalog on open and distinguishes an empty catalog from null', async () => {
+    const { api } = installApi()
+    api.listRoomAdapters.mockResolvedValueOnce([opencodeAdapter])
+
+    useRoomsStore.getState().setCreateOpen(true)
+    expect(useRoomsStore.getState().adaptersLoading).toBe(true)
+    await settle()
+
+    expect(api.listRoomAdapters).toHaveBeenCalledTimes(1)
+    expect(useRoomsStore.getState().adapters).toEqual([opencodeAdapter])
+    expect(useRoomsStore.getState().adaptersLoading).toBe(false)
+    expect(useRoomsStore.getState().adaptersError).toBeNull()
+
+    useRoomsStore.getState().setCreateOpen(false)
+    api.listRoomAdapters.mockResolvedValueOnce([])
+    useRoomsStore.getState().setCreateOpen(true)
+    await settle()
+    expect(useRoomsStore.getState().adapters).toEqual([])
+    expect(useRoomsStore.getState().adaptersError).toBeNull()
+  })
+
+  it('records an adapter catalog failure and retries with the same action', async () => {
+    const { api } = installApi()
+    api.listRoomAdapters.mockRejectedValueOnce(new Error('offline'))
+
+    await useRoomsStore.getState().loadAdapters()
+    expect(useRoomsStore.getState().adapters).toBeNull()
+    expect(useRoomsStore.getState().adaptersLoading).toBe(false)
+    expect(useRoomsStore.getState().adaptersError).toBe(label('rooms.create.adaptersError'))
+
+    api.listRoomAdapters.mockResolvedValueOnce([opencodeAdapter])
+    await useRoomsStore.getState().loadAdapters()
+    expect(api.listRoomAdapters).toHaveBeenCalledTimes(2)
+    expect(useRoomsStore.getState().adapters).toEqual([opencodeAdapter])
+    expect(useRoomsStore.getState().adaptersError).toBeNull()
+  })
+
+  it('deduplicates in-flight catalog requests', async () => {
+    const { api } = installApi()
+    const pending = deferred<RoomAdapterInfo[]>()
+    api.listRoomAdapters.mockReturnValueOnce(pending.promise)
+
+    const first = useRoomsStore.getState().loadAdapters()
+    const second = useRoomsStore.getState().loadAdapters()
+    useRoomsStore.getState().setCreateOpen(true)
+    expect(api.listRoomAdapters).toHaveBeenCalledTimes(1)
+    expect(useRoomsStore.getState().adaptersLoading).toBe(true)
+
+    pending.resolve([opencodeAdapter])
+    await Promise.all([first, second])
+    expect(useRoomsStore.getState().adapters).toEqual([opencodeAdapter])
+    expect(useRoomsStore.getState().adaptersLoading).toBe(false)
+  })
+
+  it('refuses catalog IPC while the experimental flag is off', async () => {
+    const { api } = installApi()
+    useAppStore.setState({ harnessOrchestrator: false })
+
+    await useRoomsStore.getState().loadAdapters()
+    useRoomsStore.getState().setCreateOpen(true)
+    await settle()
+
+    expect(api.listRoomAdapters).not.toHaveBeenCalled()
+    expect(useRoomsStore.getState().adapters).toBeNull()
+    expect(useRoomsStore.getState().adaptersLoading).toBe(false)
+  })
+
+  it('drops a late catalog response after teardown', async () => {
+    const { api } = installApi()
+    const pending = deferred<RoomAdapterInfo[]>()
+    api.listRoomAdapters.mockReturnValueOnce(pending.promise)
+
+    const request = useRoomsStore.getState().loadAdapters()
+    stopRoomsStore()
+    pending.resolve([opencodeAdapter])
+    await request
+
+    expect(useRoomsStore.getState().adapters).toBeNull()
+    expect(useRoomsStore.getState().adaptersLoading).toBe(false)
+    expect(useRoomsStore.getState().adaptersError).toBeNull()
+  })
+
+  it('clears catalog state and ignores a late response when the flag turns off', async () => {
+    const { api } = installApi()
+    const pending = deferred<RoomAdapterInfo[]>()
+    api.listRoomAdapters.mockReturnValueOnce(pending.promise)
+
+    const request = useRoomsStore.getState().loadAdapters()
+    useAppStore.setState({ harnessOrchestrator: false })
+    expect(useRoomsStore.getState().adapters).toBeNull()
+    expect(useRoomsStore.getState().adaptersLoading).toBe(false)
+
+    pending.resolve([opencodeAdapter])
+    await request
+    expect(useRoomsStore.getState().adapters).toBeNull()
+    expect(useRoomsStore.getState().adaptersLoading).toBe(false)
   })
 })
 

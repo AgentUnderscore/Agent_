@@ -1,8 +1,10 @@
 import { dirname, join } from 'node:path'
 import type { RuntimeAdapter } from '../../shared/harness/runtime'
 import type { OpenCodePort } from '../opencode/port'
+import { CodexRuntimeAdapter } from './codex-adapter'
 import { openHarnessDatabase } from './database'
 import { DelegationGraph } from './delegation'
+import type { DelegateSessionPort } from './delegate-tools'
 import { FakeRuntimeAdapter } from './fake-adapter'
 import { OpenCodeRuntimeAdapter } from './opencode-adapter'
 import { RuntimeAdapterRegistry } from './registry'
@@ -19,6 +21,8 @@ export interface HarnessFoundationOptions {
   port?: OpenCodePort
   /** Additional runtime adapters registered beside the built-in fake adapter. */
   adapters?: RuntimeAdapter[]
+  /** Late-bound delegate tool port exposed to Codex dynamic tools. */
+  delegate?: DelegateSessionPort
   now?: () => number
   idFactory?: () => string
 }
@@ -59,10 +63,20 @@ export function createHarnessFoundation(
     ...(options.idFactory ? { idFactory: options.idFactory } : {})
   })
   registry.register(fakeAdapter)
-  if (options.port) {
+  const provided = new Set((options.adapters ?? []).map((adapter) => adapter.id))
+  if (options.port && !provided.has('opencode')) {
     registry.register(
       new OpenCodeRuntimeAdapter({
         port: options.port,
+        ...(options.now ? { now: options.now } : {}),
+        ...(options.idFactory ? { idFactory: options.idFactory } : {})
+      })
+    )
+  }
+  if (!provided.has('codex')) {
+    registry.register(
+      new CodexRuntimeAdapter({
+        ...(options.delegate ? { delegate: options.delegate } : {}),
         ...(options.now ? { now: options.now } : {}),
         ...(options.idFactory ? { idFactory: options.idFactory } : {})
       })

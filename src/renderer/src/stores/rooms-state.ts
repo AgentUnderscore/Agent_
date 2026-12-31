@@ -1,4 +1,9 @@
-import type { CreateRoomInput, Room, RoomSnapshot } from '../../../shared/harness/room'
+import type {
+  CreateRoomInput,
+  Room,
+  RoomAdapterInfo,
+  RoomSnapshot
+} from '../../../shared/harness/room'
 
 /** The renderer store contract for experimental peer rooms. */
 export interface RoomsState {
@@ -28,6 +33,12 @@ export interface RoomsState {
   createPending: boolean
   /** Last creation failure shown inside the create dialog. */
   createError: string | null
+  /** Registered runtime adapters, or null before the first successful catalog load. */
+  adapters: RoomAdapterInfo[] | null
+  /** True while a catalog request is in flight. */
+  adaptersLoading: boolean
+  /** Last catalog load failure, or null. */
+  adaptersError: string | null
   /** Per-room pending state for posting a message. */
   postPending: Record<string, boolean>
   /** Per-room post failure message. */
@@ -52,6 +63,8 @@ export interface RoomsState {
   refreshSnapshot(): Promise<void>
   /** Open or close the shared create-room dialog. */
   setCreateOpen(open: boolean): void
+  /** Fetch the adapter catalog unless a request is already in flight. */
+  loadAdapters(): Promise<void>
   /** Create one room; returns it on success or null on failure. */
   createRoom(input: CreateRoomInput): Promise<Room | null>
   /** Post a trimmed message into one room; clears its draft on matching success. */

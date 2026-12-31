@@ -18,8 +18,11 @@ export interface DelegateSessionPort {
 }
 
 const MAX_INPUTS = 20
+const DELEGATE_DESCRIPTION =
+  'Delegate a task to another participant in this peer room. Returns a task id; completion arrives in your inbox. Set wait for short tasks.'
 
-const DELEGATE_INPUT = {
+/** JSON schema of the `delegate` host tool shared by OpenCode and Codex. */
+export const DELEGATE_INPUT = {
   type: 'object',
   properties: {
     to: {
@@ -93,7 +96,8 @@ function readInputs(args: BridgeArgs): MessagePart[] | undefined {
   return value.map(readPart)
 }
 
-function readRequest(args: BridgeArgs): DelegateRequest {
+/** Validate raw `delegate` tool arguments into a typed request. */
+export function parseDelegateRequest(args: BridgeArgs): DelegateRequest {
   const to = readString(args, 'to', 80).replace(/^@/, '').toLowerCase()
   const instruction = readString(args, 'instruction', 20_000)
   const wait = readOptionalBoolean(args, 'wait')
@@ -113,7 +117,7 @@ async function delegateCall(
   args: BridgeArgs,
   ctx: { sessionID?: string }
 ): Promise<ClientMcpToolResult> {
-  const request = readRequest(args)
+  const request = parseDelegateRequest(args)
   if (!ctx.sessionID) throw fail('invalid_input', 'delegate must be called from a room session.')
   try {
     return text(await port.delegateFromSession(ctx.sessionID, request))
@@ -127,10 +131,24 @@ export function buildDelegateTools(port: DelegateSessionPort): ClientMcpTool[] {
   return [
     {
       name: 'delegate',
-      description:
-        'Delegate a task to another participant in this peer room. Returns a task id; completion arrives in your inbox. Set wait for short tasks.',
+      description: DELEGATE_DESCRIPTION,
       inputSchema: DELEGATE_INPUT,
       handler: (args, ctx) => delegateCall(port, args, ctx)
     }
   ]
+}
+
+/** Build the Codex dynamic tool spec for the `delegate` host tool. */
+export function buildDelegateDynamicTool(): {
+  type: 'function'
+  name: string
+  description: string
+  inputSchema: unknown
+} {
+  return {
+    type: 'function',
+    name: 'delegate',
+    description: DELEGATE_DESCRIPTION,
+    inputSchema: DELEGATE_INPUT
+  }
 }

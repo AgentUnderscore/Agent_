@@ -8,13 +8,26 @@ import {
   blankParticipantDraft,
   buildRoomInput,
   participantRowValid,
-  type CreateForm,
-  type ParticipantDraft,
-  type ParticipantPatch
+  type CreateForm
 } from './room-create-model'
+import type {
+  ParticipantDraft,
+  ParticipantPatch,
+  RoomAdapterCatalog
+} from './room-participant-options'
+
+function applyPatch(row: ParticipantDraft, patch: ParticipantPatch): ParticipantDraft {
+  if ('adapterId' in patch) {
+    return { ...row, ...patch, model: '', reasoningEffort: '', fastMode: false }
+  }
+  if ('model' in patch) {
+    return { ...row, ...patch, reasoningEffort: '', fastMode: false }
+  }
+  return { ...row, ...patch }
+}
 
 /** Manage the room create form fields, touched state and validation. */
-export function useCreateForm(profiles: RoomProfile[]): CreateForm {
+export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatalog): CreateForm {
   const nextKey = useRef(1)
   const firstProfile = profiles[0]?.id ?? ''
   const [name, setName] = useState('')
@@ -45,7 +58,7 @@ export function useCreateForm(profiles: RoomProfile[]): CreateForm {
   }
 
   const updateRow = (key: number, patch: ParticipantPatch): void => {
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
+    setRows((current) => current.map((row) => (row.key === key ? applyPatch(row, patch) : row)))
   }
 
   const blurRow = (key: number): void => {
@@ -65,7 +78,7 @@ export function useCreateForm(profiles: RoomProfile[]): CreateForm {
         : null
   const folderError = trimmedFolder.length > FOLDER_MAX ? label('rooms.create.folderTooLong') : null
   const profileValid = profiles.some((profile) => profile.id === profileId)
-  const rowsValid = rows.every(participantRowValid)
+  const rowsValid = rows.every((row) => participantRowValid(row, catalog))
 
   return {
     name,
@@ -85,7 +98,7 @@ export function useCreateForm(profiles: RoomProfile[]): CreateForm {
     attempted,
     markAttempted: () => setAttempted(true),
     valid: nameValid && trimmedFolder.length <= FOLDER_MAX && profileValid && rowsValid,
-    input: () => buildRoomInput(name, profileId, folder, rows),
+    input: () => buildRoomInput(name, profileId, folder, rows, catalog),
     reset
   }
 }

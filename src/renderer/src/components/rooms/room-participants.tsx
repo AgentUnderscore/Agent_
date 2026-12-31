@@ -1,6 +1,7 @@
 import { label } from '../../../../shared/labels'
 import type { RoomParticipantView } from '../../../../shared/harness/room'
 import { MetaText, Row, Title } from '@/components/common'
+import { roomAdapterLabel } from './room-participant-options'
 import { RoomRow, RoomSection } from './room-parts'
 
 /** When to use: list room participants with status and busy state, or its empty state. */
@@ -25,6 +26,18 @@ export function RoomParticipantsSection({
                   })}
                 </Title>
                 <MetaText>{label(`rooms.participantStatus.${participant.status}`)}</MetaText>
+                {participant.kind === 'runtime' && participant.adapterId ? (
+                  <MetaText>
+                    {label('rooms.participantAdapter', {
+                      adapter: roomAdapterLabel(participant.adapterId)
+                    })}
+                  </MetaText>
+                ) : null}
+                {participant.kind === 'runtime' && participant.model ? (
+                  <MetaText>
+                    {label('rooms.participantModel', { model: participant.model })}
+                  </MetaText>
+                ) : null}
                 <MetaText>
                   {participant.busy ? label('rooms.busy') : label('rooms.notBusy')}
                 </MetaText>

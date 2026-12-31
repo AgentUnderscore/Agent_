@@ -89,9 +89,9 @@ beforeEach(() => {
   })
   useHarnessStore.setState({
     snapshot: null,
-    error: null,
-    errorSource: null,
-    action: null,
+    loadError: null,
+    actions: { opencode: null, codex: null },
+    errors: { opencode: null, codex: null },
     started: false,
     loading: false
   })

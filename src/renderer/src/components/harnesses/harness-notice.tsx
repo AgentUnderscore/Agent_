@@ -7,11 +7,7 @@ import { focusHarnessPane } from '@/components/settings/harness-focus'
 import { ErrorNote } from '@/components/settings/updates-settings-rows'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/stores/app-store'
-import {
-  useHarnessStore,
-  type HarnessAction,
-  type HarnessErrorSource
-} from '@/stores/harness-store'
+import { useHarnessStore, type HarnessAction, type HarnessError } from '@/stores/harness-store'
 
 interface UpgradeFailure {
   failed: boolean
@@ -43,16 +39,12 @@ function noticeBody(status: HarnessStatus): string {
   return ''
 }
 
-function noticeUpgradeFailure(
-  opencode: HarnessStatus,
-  error: string | null,
-  errorSource: HarnessErrorSource | null
-): UpgradeFailure {
+function noticeUpgradeFailure(opencode: HarnessStatus, error: HarnessError | null): UpgradeFailure {
   if (opencode.upgradeError?.trim()) {
     return { failed: true, detail: opencode.upgradeError }
   }
-  if (errorSource === 'upgrade' && error !== null) {
-    return { failed: true, detail: error }
+  if (error?.source === 'upgrade') {
+    return { failed: true, detail: error.message }
   }
   if (opencode.upgradeError !== undefined) {
     return { failed: true, detail: opencode.upgradeError }
@@ -77,7 +69,7 @@ function NoticeActions({
   const updateDisabled = action !== null || updating
   const update = (): void => {
     const store = useHarnessStore.getState()
-    if (store.action !== null || store.snapshot?.opencode.updating) return
+    if (store.actions.opencode !== null || store.snapshot?.opencode.updating) return
     void store.upgrade()
   }
   return (
@@ -143,9 +135,8 @@ function NoticeCard({
  */
 export function HarnessNotice(): React.JSX.Element {
   const snapshot = useHarnessStore((state) => state.snapshot)
-  const action = useHarnessStore((state) => state.action)
-  const error = useHarnessStore((state) => state.error)
-  const errorSource = useHarnessStore((state) => state.errorSource)
+  const action = useHarnessStore((state) => state.actions.opencode)
+  const error = useHarnessStore((state) => state.errors.opencode)
   const settingsOpen = useAppStore((state) => state.settingsOpen)
   const settingsSection = useAppStore((state) => state.settingsSection)
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
@@ -182,7 +173,7 @@ export function HarnessNotice(): React.JSX.Element {
         <NoticeCard
           opencode={opencode}
           action={action}
-          failure={noticeUpgradeFailure(opencode, error, errorSource)}
+          failure={noticeUpgradeFailure(opencode, error)}
           focusRef={focusRef}
           onDismiss={dismiss}
           onOpenSettings={openSettings}

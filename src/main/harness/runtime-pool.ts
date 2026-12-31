@@ -137,12 +137,22 @@ export class RuntimePool {
       title: `${room.name} · ${current.name}`,
       ...(previous?.nativeRef ? { nativeRef: previous.nativeRef } : {})
     }
+    const reasoningEffort =
+      typeof current.metadata?.reasoningEffort === 'string'
+        ? current.metadata.reasoningEffort
+        : undefined
+    const fastMode =
+      typeof current.metadata?.fastMode === 'boolean' ? current.metadata.fastMode : undefined
+    const mode = typeof current.metadata?.mode === 'string' ? current.metadata.mode : undefined
     const [capabilitiesResult, runtimeResult] = await Promise.allSettled([
       adapter.capabilities(),
       adapter.openSession({
         sessionId,
         ...(workspace ? { workspace } : {}),
         ...(current.model ? { model: current.model } : {}),
+        ...(reasoningEffort ? { reasoningEffort } : {}),
+        ...(fastMode !== undefined ? { fastMode } : {}),
+        ...(mode ? { mode } : {}),
         metadata
       })
     ])

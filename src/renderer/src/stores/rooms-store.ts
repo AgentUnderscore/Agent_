@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { label } from '../../../shared/labels'
 import type { CreateRoomInput, PostRoomMessageResult, Room } from '../../../shared/harness/room'
 import { useAppStore } from './app-store'
+import { loadRoomAdapters, teardownRoomAdapters } from './rooms-adapters'
 import { messageOf } from './store-utils'
 import type { RoomsState } from './rooms-state'
 
@@ -228,7 +229,14 @@ function stopSubscription(set: RoomsSet, forced = false): void {
   snapshotInFlightRoom = null
   snapshotTrailingRoom = null
   snapshotPendingRoom = null
-  set({ liveMessage: null, createOpen: false })
+  teardownRoomAdapters()
+  set({
+    liveMessage: null,
+    createOpen: false,
+    adapters: null,
+    adaptersLoading: false,
+    adaptersError: null
+  })
 }
 
 async function refreshRoomIfSelected(set: RoomsSet, get: RoomsGet, roomId: string): Promise<void> {
@@ -414,6 +422,9 @@ export const useRoomsStore = create<RoomsState>()((set, get) => ({
   createOpen: false,
   createPending: false,
   createError: null,
+  adapters: null,
+  adaptersLoading: false,
+  adaptersError: null,
   postPending: {},
   postErrors: {},
   postRetry: {},
@@ -446,6 +457,11 @@ export const useRoomsStore = create<RoomsState>()((set, get) => ({
   setCreateOpen(open) {
     if (!open && get().createPending) return
     set({ createOpen: open, createError: null })
+    if (open) void loadRoomAdapters(set)
+  },
+
+  loadAdapters() {
+    return loadRoomAdapters(set)
   },
 
   createRoom(input) {

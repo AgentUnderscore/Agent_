@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 const metadataSchema = z.record(z.string(), z.unknown())
+const handleSchema = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 
 const messagePartSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string().max(20_000) }),
@@ -16,11 +17,7 @@ const messagePartSchema = z.discriminatedUnion('kind', [
 /** One participant requested from the renderer when creating a peer room. */
 export const roomParticipantInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  handle: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
-    .optional(),
+  handle: handleSchema.optional(),
   adapterId: z.string().trim().min(1).max(80),
   description: z.string().trim().max(400).optional(),
   model: z.string().trim().max(200).optional(),
@@ -47,11 +44,7 @@ export const roomIdSchema = z.object({ roomId: z.string().trim().min(1).max(120)
 export const postRoomMessageSchema = z.object({
   roomId: z.string().trim().min(1).max(120),
   text: z.string().trim().min(1).max(20_000),
-  to: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
-    .optional(),
+  to: handleSchema.optional(),
   targets: z
     .array(z.string().trim().regex(/^@?[a-z0-9][a-z0-9-]{0,39}$/))
     .min(1)
@@ -64,4 +57,23 @@ export const postRoomMessageSchema = z.object({
 export const cancelRoomTaskSchema = z.object({
   roomId: z.string().trim().min(1).max(120),
   taskId: z.string().trim().min(1).max(120)
+})
+
+/** Validate an approval or clarifying-question answer for a room participant. */
+export const roomResponseSchema = z.object({
+  roomId: z.string().trim().min(1).max(120),
+  handle: handleSchema,
+  response: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('approval'),
+      approvalId: z.string().trim().min(1).max(200),
+      decision: z.enum(['approved', 'denied']),
+      reason: z.string().trim().max(1000).optional()
+    }),
+    z.object({
+      kind: z.literal('question'),
+      questionId: z.string().trim().min(1).max(200),
+      answer: z.string().max(20_000)
+    })
+  ])
 })

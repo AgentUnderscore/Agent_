@@ -1,9 +1,21 @@
 import { label } from '../../../../shared/labels'
 import type {
   CreateRoomInput,
+  RoomAdapterInfo,
   RoomParticipantInput,
   RoomProfile
 } from '../../../../shared/harness/room'
+import {
+  adapterForRow,
+  fastModeState,
+  modelSelectable,
+  reasoningEffortsFor,
+  resolvedAdapterId,
+  selectedRowModel,
+  type ParticipantDraft,
+  type ParticipantPatch,
+  type RoomAdapterCatalog
+} from './room-participant-options'
 
 /** Maximum number of participants accepted in one room create request. */
 export const MAX_PARTICIPANTS = 12
@@ -12,18 +24,6 @@ export const NAME_MAX = 80
 /** Maximum trimmed project folder path length. */
 export const FOLDER_MAX = 1000
 const HANDLE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
-const ADAPTER_ID = 'opencode'
-
-/** One editable participant row in the room create dialog. */
-export interface ParticipantDraft {
-  key: number
-  name: string
-  handle: string
-  nameBlurred: boolean
-}
-
-/** A partial edit to one participant row's text fields. */
-export type ParticipantPatch = Partial<Pick<ParticipantDraft, 'name' | 'handle'>>
 
 /** State and validation exposed by the room create form hook. */
 export interface CreateForm {
@@ -50,25 +50,49 @@ export interface CreateForm {
 
 /** Create one blank participant row with a stable React key. */
 export function blankParticipantDraft(key: number): ParticipantDraft {
-  return { key, name: '', handle: '', nameBlurred: false }
+  return {
+    key,
+    name: '',
+    handle: '',
+    nameBlurred: false,
+    adapterId: '',
+    model: '',
+    reasoningEffort: '',
+    fastMode: false
+  }
 }
 
 /** True when both trimmed row fields are empty, so the row is omitted from the request. */
-export function participantRowBlank(row: ParticipantDraft): boolean {
+function participantRowBlank(row: ParticipantDraft): boolean {
   return row.name.trim() === '' && row.handle.trim() === ''
 }
 
 function rowHasContent(row: ParticipantDraft): boolean {
-  return row.name !== '' || row.handle.trim() !== ''
+  return row.name.trim() !== '' || row.handle.trim() !== ''
+}
+
+function rowAdapterConfigValid(row: ParticipantDraft, adapter: RoomAdapterInfo): boolean {
+  const models = adapter.models ?? []
+  if (row.model !== '') {
+    if (!modelSelectable(adapter) || !models.some((model) => model.id === row.model)) return false
+  }
+  if (row.reasoningEffort !== '') {
+    if (!reasoningEffortsFor(row, adapter).includes(row.reasoningEffort)) return false
+  }
+  if (row.fastMode && !fastModeState(row, adapter).enabled) return false
+  return true
 }
 
 /** True when a participant row can be submitted as typed; blank rows are valid. */
-export function participantRowValid(row: ParticipantDraft): boolean {
-  if (row.name === '' && row.handle.trim() === '') return true
+export function participantRowValid(row: ParticipantDraft, catalog: RoomAdapterCatalog): boolean {
   const name = row.name.trim()
-  if (name.length < 1 || name.length > NAME_MAX) return false
   const handle = row.handle.trim()
-  return handle === '' || HANDLE_RE.test(handle)
+  if (name === '' && handle === '') return true
+  if (name.length < 1 || name.length > NAME_MAX) return false
+  if (handle !== '' && !HANDLE_RE.test(handle)) return false
+  const adapter = adapterForRow(row, catalog)
+  if (!adapter) return false
+  return rowAdapterConfigValid(row, adapter)
 }
 
 /** Localized participant name error for one row, or null when none is shown yet. */
@@ -94,12 +118,27 @@ export function participantHandleError(row: ParticipantDraft, number: number): s
   return null
 }
 
-function participantInput(row: ParticipantDraft): RoomParticipantInput {
+function participantInput(
+  row: ParticipantDraft,
+  catalog: RoomAdapterCatalog
+): RoomParticipantInput {
+  const adapterId = resolvedAdapterId(row, catalog) ?? ''
+  const adapter = adapterForRow(row, catalog)
   const handle = row.handle.trim()
+  const model = selectedRowModel(row, adapter)?.id ?? ''
+  const efforts = reasoningEffortsFor(row, adapter)
+  const reasoningEffort =
+    row.reasoningEffort !== '' && efforts.includes(row.reasoningEffort) ? row.reasoningEffort : ''
+  const fastMode = row.fastMode && fastModeState(row, adapter).enabled
+  const metadata: Record<string, unknown> = {}
+  if (reasoningEffort !== '') metadata.reasoningEffort = reasoningEffort
+  if (fastMode) metadata.fastMode = true
   return {
     name: row.name.trim(),
     ...(handle ? { handle } : {}),
-    adapterId: ADAPTER_ID
+    adapterId,
+    ...(model ? { model } : {}),
+    ...(Object.keys(metadata).length > 0 ? { metadata } : {})
   }
 }
 
@@ -124,13 +163,16 @@ export function buildRoomInput(
   name: string,
   profileId: string,
   folder: string,
-  rows: ParticipantDraft[]
+  rows: ParticipantDraft[],
+  catalog: RoomAdapterCatalog
 ): CreateRoomInput {
   const trimmedFolder = folder.trim()
   return {
     name: name.trim(),
     profileId,
     ...(trimmedFolder ? { projectFolder: trimmedFolder } : {}),
-    participants: rows.filter((row) => !participantRowBlank(row)).map(participantInput)
+    participants: rows
+      .filter((row) => !participantRowBlank(row))
+      .map((row) => participantInput(row, catalog))
   }
 }
