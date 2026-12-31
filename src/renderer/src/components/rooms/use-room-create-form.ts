@@ -10,6 +10,7 @@ import {
   participantRowValid,
   type CreateForm
 } from './room-create-model'
+import { NO_FOLDER } from './room-create-folder-model'
 import type {
   ParticipantDraft,
   ParticipantPatch,
@@ -26,45 +27,67 @@ function applyPatch(row: ParticipantDraft, patch: ParticipantPatch): Participant
   return { ...row, ...patch }
 }
 
+/** Participant rows for one room draft: add, remove, patch and blur. */
+function useParticipantRows(): {
+  rows: ParticipantDraft[]
+  addRow: () => void
+  removeRow: (key: number) => void
+  updateRow: (key: number, patch: ParticipantPatch) => void
+  blurRow: (key: number) => void
+  reset: () => void
+} {
+  const nextKey = useRef(1)
+  const [rows, setRows] = useState<ParticipantDraft[]>(() => [blankParticipantDraft(0)])
+
+  return {
+    rows,
+    addRow: () => {
+      if (rows.length >= MAX_PARTICIPANTS) return
+      nextKey.current += 1
+      setRows((current) => [...current, blankParticipantDraft(nextKey.current)])
+    },
+    removeRow: (key) => {
+      setRows((current) => current.filter((row) => row.key !== key))
+    },
+    updateRow: (key, patch) => {
+      setRows((current) => current.map((row) => (row.key === key ? applyPatch(row, patch) : row)))
+    },
+    blurRow: (key) => {
+      setRows((current) =>
+        current.map((row) => (row.key === key ? { ...row, nameBlurred: true } : row))
+      )
+    },
+    reset: () => {
+      nextKey.current += 1
+      setRows([blankParticipantDraft(nextKey.current)])
+    }
+  }
+}
+
 /** Manage the room create form fields, touched state and validation. */
 export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatalog): CreateForm {
-  const nextKey = useRef(1)
+  const participants = useParticipantRows()
   const firstProfile = profiles[0]?.id ?? ''
   const [name, setName] = useState('')
   const [nameBlurred, setNameBlurred] = useState(false)
   const [profileId, setProfileId] = useState(() => firstProfile)
   const [folder, setFolder] = useState('')
-  const [rows, setRows] = useState<ParticipantDraft[]>(() => [blankParticipantDraft(0)])
+  const [folderChoice, setFolderChoice] = useState(NO_FOLDER)
   const [attempted, setAttempted] = useState(false)
 
   const reset = (): void => {
-    nextKey.current += 1
     setName('')
     setNameBlurred(false)
     setProfileId(firstProfile)
     setFolder('')
-    setRows([blankParticipantDraft(nextKey.current)])
+    setFolderChoice(NO_FOLDER)
+    participants.reset()
     setAttempted(false)
   }
 
-  const addRow = (): void => {
-    if (rows.length >= MAX_PARTICIPANTS) return
-    nextKey.current += 1
-    setRows((current) => [...current, blankParticipantDraft(nextKey.current)])
-  }
-
-  const removeRow = (key: number): void => {
-    setRows((current) => current.filter((row) => row.key !== key))
-  }
-
-  const updateRow = (key: number, patch: ParticipantPatch): void => {
-    setRows((current) => current.map((row) => (row.key === key ? applyPatch(row, patch) : row)))
-  }
-
-  const blurRow = (key: number): void => {
-    setRows((current) =>
-      current.map((row) => (row.key === key ? { ...row, nameBlurred: true } : row))
-    )
+  const selectFolder = (choice: string, path: string): void => {
+    setFolderChoice(choice)
+    setFolder(path)
   }
 
   const trimmedName = name.trim()
@@ -78,6 +101,7 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
         : null
   const folderError = trimmedFolder.length > FOLDER_MAX ? label('rooms.create.folderTooLong') : null
   const profileValid = profiles.some((profile) => profile.id === profileId)
+  const rows = participants.rows
   const rowsValid = rows.every((row) => participantRowValid(row, catalog))
 
   return {
@@ -88,13 +112,14 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
     profileId,
     setProfileId,
     folder,
-    setFolder,
+    folderChoice,
+    selectFolder,
     folderError,
     rows,
-    addRow,
-    removeRow,
-    updateRow,
-    blurRow,
+    addRow: participants.addRow,
+    removeRow: participants.removeRow,
+    updateRow: participants.updateRow,
+    blurRow: participants.blurRow,
     attempted,
     markAttempted: () => setAttempted(true),
     valid: nameValid && trimmedFolder.length <= FOLDER_MAX && profileValid && rowsValid,

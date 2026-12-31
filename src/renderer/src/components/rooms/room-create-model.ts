@@ -35,7 +35,8 @@ export interface CreateForm {
   profileId: string
   setProfileId: (value: string) => void
   folder: string
-  setFolder: (value: string) => void
+  folderChoice: string
+  selectFolder: (choice: string, folder: string) => void
   folderError: string | null
   rows: ParticipantDraft[]
   addRow: () => void

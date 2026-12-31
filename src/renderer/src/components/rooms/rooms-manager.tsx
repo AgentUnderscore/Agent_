@@ -8,32 +8,8 @@ import { useRoomsStore } from '@/stores/rooms-store'
 import { RoomComposer } from './room-composer'
 import { RoomCreateDialog } from './room-create-dialog'
 import { RoomDetail } from './room-detail'
+import { RoomErrorAction } from './room-error-action'
 import type { RoomSnapshot } from '../../../../shared/harness/room'
-
-function ErrorState({
-  message,
-  actionLabel,
-  onAction
-}: {
-  message: string
-  actionLabel: string
-  onAction: () => void
-}): React.JSX.Element {
-  return (
-    <Stack gap={2}>
-      <div role="alert">
-        <HintText tone="danger" className="p-0">
-          {message}
-        </HintText>
-      </div>
-      <div>
-        <Button variant="outline" size="sm" onClick={onAction}>
-          {actionLabel}
-        </Button>
-      </div>
-    </Stack>
-  )
-}
 
 function MissingState({ onRefresh }: { onRefresh: () => void }): React.JSX.Element {
   return (
@@ -76,14 +52,18 @@ function RoomBody({
   }
   if (error && snapshot === null) {
     return (
-      <ErrorState message={error} actionLabel={label('rooms.retry')} onAction={onRetrySnapshot} />
+      <RoomErrorAction
+        message={error}
+        actionLabel={label('rooms.retry')}
+        onAction={onRetrySnapshot}
+      />
     )
   }
   if (snapshot) {
     return (
       <Stack gap={4}>
         {error ? (
-          <ErrorState
+          <RoomErrorAction
             message={error}
             actionLabel={label('rooms.retry')}
             onAction={onRetrySnapshot}

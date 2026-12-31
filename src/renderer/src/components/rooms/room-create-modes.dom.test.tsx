@@ -11,7 +11,10 @@ import type {
   RoomSnapshot
 } from '../../../../shared/harness/room'
 import type { RuntimeCapabilities } from '../../../../shared/harness/runtime'
+import type { Project } from '../../../../shared/project-types'
+import type { CreateProjectInput } from '../../../../shared/project-contracts'
 import { useAppStore } from '@/stores/app-store'
+import { useProjectStore } from '@/stores/project-store'
 import { stopRoomsStore, useRoomsStore } from '@/stores/rooms-store'
 import { RoomCreateDialog } from './room-create-dialog'
 
@@ -69,6 +72,7 @@ const FAKE = adapter('fake', { fastMode: true })
 
 const initialAppState = useAppStore.getState()
 const initialRoomsState = useRoomsStore.getState()
+const initialProjectState = useProjectStore.getState()
 
 function room(id = 'room-1', patch: Partial<Room> = {}): Room {
   return {
@@ -108,6 +112,9 @@ function installApi(): {
   cancelRoomTask: ReturnType<typeof vi.fn>
   listRoomAdapters: ReturnType<typeof vi.fn>
   respondRoom: ReturnType<typeof vi.fn>
+  listProjects: ReturnType<typeof vi.fn>
+  createProject: ReturnType<typeof vi.fn>
+  chooseWorkspaceFolder: ReturnType<typeof vi.fn>
 } {
   const value = {
     onRoomChanged: vi.fn(() => () => {}),
@@ -117,7 +124,18 @@ function installApi(): {
     postRoomMessage: vi.fn(async () => ({ messages: [], taskIds: [] })),
     cancelRoomTask: vi.fn(async () => []),
     listRoomAdapters: vi.fn(async () => [] as RoomAdapterInfo[]),
-    respondRoom: vi.fn(async () => null)
+    respondRoom: vi.fn(async () => null),
+    listProjects: vi.fn(async () => [] as Project[]),
+    createProject: vi.fn(async (input: CreateProjectInput) => ({
+      id: 'created',
+      name: input.name,
+      folder: input.folder ?? `/repo/${input.name}`,
+      brief: '',
+      participants: [],
+      createdAt: 1,
+      updatedAt: 1
+    })),
+    chooseWorkspaceFolder: vi.fn(async () => null as string | null)
   }
   Object.defineProperty(window, 'api', { value, configurable: true })
   return value
@@ -129,6 +147,7 @@ beforeEach(() => {
   stopRoomsStore()
   useRoomsStore.setState(initialRoomsState, true)
   useAppStore.setState(initialAppState, true)
+  useProjectStore.setState(initialProjectState, true)
   useAppStore.setState({ harnessOrchestrator: true })
   api = installApi()
   useRoomsStore.setState({ adapters: [CLAUDE, CODEX, OPENCODE, FAKE] })
@@ -139,6 +158,7 @@ afterEach(() => {
   stopRoomsStore()
   useRoomsStore.setState(initialRoomsState, true)
   useAppStore.setState(initialAppState, true)
+  useProjectStore.setState(initialProjectState, true)
   vi.restoreAllMocks()
 })
 

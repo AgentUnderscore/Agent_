@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { label } from '../../../../shared/labels'
 import type { Project, ProjectTeamRef } from '../../../../shared/project-types'
 import type { Team } from '../../../../shared/team-types'
@@ -155,41 +155,72 @@ function FolderRow({
   return (
     <Row>
       <Grow className="truncate text-xs text-muted-foreground">{value}</Grow>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onChoose}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) onChoose()
+        }}
+      >
         {action}
       </Button>
     </Row>
   )
 }
 
-function ProjectFields({ draft }: { draft: ProjectDraft }): React.JSX.Element {
+function ModeButtons({
+  mode,
+  disabled,
+  onMode
+}: {
+  mode: 'new' | 'existing'
+  disabled: boolean
+  onMode: (mode: 'new' | 'existing') => void
+}): React.JSX.Element {
+  return (
+    <div className="flex gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant={mode === 'new' ? 'default' : 'outline'}
+        disabled={disabled}
+        onClick={() => onMode('new')}
+      >
+        {label('projects.mode.new')}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant={mode === 'existing' ? 'default' : 'outline'}
+        disabled={disabled}
+        onClick={() => onMode('existing')}
+      >
+        {label('projects.mode.existing')}
+      </Button>
+    </div>
+  )
+}
+
+function ProjectFields({
+  draft,
+  disabled
+}: {
+  draft: ProjectDraft
+  disabled: boolean
+}): React.JSX.Element {
   return (
     <Stack>
       <Input
         aria-label={label('projects.name')}
         placeholder={label('projects.namePlaceholder')}
         value={draft.name}
+        disabled={disabled}
         onChange={(event) => draft.setName(event.target.value)}
       />
 
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant={draft.mode === 'new' ? 'default' : 'outline'}
-          onClick={() => draft.setMode('new')}
-        >
-          {label('projects.mode.new')}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={draft.mode === 'existing' ? 'default' : 'outline'}
-          onClick={() => draft.setMode('existing')}
-        >
-          {label('projects.mode.existing')}
-        </Button>
-      </div>
+      <ModeButtons mode={draft.mode} disabled={disabled} onMode={draft.setMode} />
 
       <FolderRow
         value={
@@ -200,7 +231,7 @@ function ProjectFields({ draft }: { draft: ProjectDraft }): React.JSX.Element {
         action={
           draft.mode === 'new' ? label('projects.chooseParent') : label('projects.chooseFolder')
         }
-        disabled={draft.choosing}
+        disabled={disabled || draft.choosing}
         onChoose={() => void draft.choose(draft.mode === 'new' ? 'parent' : 'folder')}
       />
       <HintText className="p-0">
@@ -217,6 +248,7 @@ function ProjectFields({ draft }: { draft: ProjectDraft }): React.JSX.Element {
           .filter(Boolean)
           .join('\n\n')}
         missingMembers={0}
+        disabled={disabled}
         onAdd={draft.addTeam}
         onRemove={draft.removeTeam}
         onClear={draft.clearTeams}
@@ -230,6 +262,7 @@ function ProjectFields({ draft }: { draft: ProjectDraft }): React.JSX.Element {
         emptyHint={label('projects.create.agentsNone')}
         options={draft.bots}
         applied={draft.agents}
+        disabled={disabled}
         onAdd={draft.addAgent}
         onRemove={draft.removeAgent}
         onClear={draft.clearAgents}
@@ -254,14 +287,47 @@ export function ProjectCreateDialog({
   onCreated: (project: Project) => void
 }): React.JSX.Element {
   const draft = useProjectDraft()
-  const error = useProjectStore((state) => state.error)
   const clearError = useProjectStore((state) => state.clearError)
+  const [pending, setPending] = useState(false)
+  const [localError, setLocalError] = useState<string | null>(null)
+  const submitting = useRef(false)
 
   const change = (next: boolean): void => {
-    if (!next) draft.reset()
+    if (!next && (pending || submitting.current)) return
+    if (!next) {
+      draft.reset()
+      setLocalError(null)
+    }
     clearError()
     onOpenChange(next)
   }
+
+  const submit = async (): Promise<void> => {
+    if (submitting.current) return
+    submitting.current = true
+    setPending(true)
+    setLocalError(null)
+    clearError()
+    try {
+      const project = await draft.create()
+      if (!project) {
+        setLocalError(useProjectStore.getState().error)
+        return
+      }
+      draft.reset()
+      clearError()
+      onOpenChange(false)
+      onCreated(project)
+    } finally {
+      submitting.current = false
+      setPending(false)
+    }
+  }
+
+  const canSubmit =
+    !pending &&
+    Boolean(draft.name.trim()) &&
+    (draft.mode === 'existing' ? Boolean(draft.folder) : Boolean(draft.effectiveParent))
 
   return (
     <CreateDialog
@@ -269,18 +335,20 @@ export function ProjectCreateDialog({
       onOpenChange={change}
       title={label('projects.create.title')}
       description={label('projects.create.description')}
-      submitDisabled={
-        !draft.name.trim() || (draft.mode === 'existing' ? !draft.folder : !draft.effectiveParent)
-      }
-      onSubmit={async () => {
-        const project = await draft.create()
-        if (!project) return
-        change(false)
-        onCreated(project)
-      }}
+      submitDisabled={!canSubmit}
+      submitLabel={pending ? label('projects.create.pending') : undefined}
+      dismissDisabled={pending}
+      onSubmit={submit}
     >
-      <ProjectFields draft={draft} />
-      {error ? <HintText tone="danger">{error}</HintText> : null}
+      <ProjectFields draft={draft} disabled={pending} />
+      <p role="status" aria-live="polite" className="sr-only">
+        {pending ? label('projects.create.pending') : ''}
+      </p>
+      {localError ? (
+        <div role="alert">
+          <HintText tone="danger">{localError}</HintText>
+        </div>
+      ) : null}
     </CreateDialog>
   )
 }

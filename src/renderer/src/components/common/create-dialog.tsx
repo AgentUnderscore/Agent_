@@ -25,6 +25,8 @@ export function CreateDialog({
   submitHint,
   submitFormNoValidate = false,
   dismissDisabled = false,
+  returnFocus = true,
+  initialFocus,
   backLabel,
   onBack,
   onSubmit,
@@ -43,6 +45,10 @@ export function CreateDialog({
   submitFormNoValidate?: boolean
   /** Keeps the dialog open while a save is in flight: no cancel, no close, no Escape. */
   dismissDisabled?: boolean
+  /** False suppresses the shell's own focus restore, for a handoff to a sibling modal. */
+  returnFocus?: boolean
+  /** Overrides which control receives focus when the dialog opens. */
+  initialFocus?: React.ComponentProps<typeof DialogContent>['initialFocus']
   /** Label for the footer's back action; defaults to "Back". */
   backLabel?: string
   /** Adds a footer back action, for a wizard step that can be left. */
@@ -55,6 +61,8 @@ export function CreateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={!dismissDisabled}
+        finalFocus={returnFocus ? undefined : false}
+        initialFocus={initialFocus}
         className={cn(
           'flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden p-0',
           contentClassName
