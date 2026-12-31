@@ -7,7 +7,7 @@ import { requirePreset } from '../shared/mcp-presets'
 import { screenSettingsPatchSchema } from '../shared/screen-settings'
 import { McpRegistry } from './mcp/registry'
 import { saveScreenSettings } from './screen/preferences'
-import { SettingsService } from './settings'
+import { SettingsService, setClaudePath } from './settings'
 
 const roots: string[] = []
 
@@ -465,5 +465,50 @@ describe('SettingsService images folder', () => {
 
     await expect(service.setImagesRoot('relative/images')).rejects.toThrow('absolute path')
     expect((await service.read()).imagesRoot).toBeUndefined()
+  })
+})
+
+describe('SettingsService claude path', () => {
+  it('defaults to unset and sets a trimmed absolute executable path', async () => {
+    const service = new SettingsService(await tempFile())
+    const executable = join(tmpdir(), 'claude-bin', 'claude')
+
+    expect((await service.read()).claudePath).toBeUndefined()
+    expect((await setClaudePath(service, `  ${executable}  `)).claudePath).toBe(executable)
+    expect((await service.read()).claudePath).toBe(executable)
+  })
+
+  it('overwrites and clears the claude path with null, empty or whitespace input', async () => {
+    const service = new SettingsService(await tempFile())
+    const first = join(tmpdir(), 'claude-bin', 'claude')
+    const second = join(tmpdir(), 'other-bin', 'claude')
+
+    await setClaudePath(service, first)
+    expect((await setClaudePath(service, second)).claudePath).toBe(second)
+
+    expect((await setClaudePath(service, null)).claudePath).toBeUndefined()
+    expect((await service.read()).claudePath).toBeUndefined()
+
+    await setClaudePath(service, first)
+    expect((await setClaudePath(service, '')).claudePath).toBeUndefined()
+    await setClaudePath(service, first)
+    expect((await setClaudePath(service, '   ')).claudePath).toBeUndefined()
+    expect((await service.read()).claudePath).toBeUndefined()
+  })
+
+  it('rejects a relative claude executable path without changing stored settings', async () => {
+    const service = new SettingsService(await tempFile())
+    const executable = join(tmpdir(), 'claude-bin', 'claude')
+
+    await expect(setClaudePath(service, 'tools/claude')).rejects.toThrow(
+      'Claude executable path must be absolute'
+    )
+    expect((await service.read()).claudePath).toBeUndefined()
+
+    await setClaudePath(service, executable)
+    await expect(setClaudePath(service, 'bin/claude')).rejects.toThrow(
+      'Claude executable path must be absolute'
+    )
+    expect((await service.read()).claudePath).toBe(executable)
   })
 })

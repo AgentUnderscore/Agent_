@@ -1,2 +1,6 @@
 allowBuilds:
   electron-winstaller: true
+# Claude Code is discovered from the user's own install; never pull the SDK's
+# ~300 MB optional platform binaries into the default build.
+ignoredOptionalDependencies:
+  - '@anthropic-ai/claude-agent-sdk-*'

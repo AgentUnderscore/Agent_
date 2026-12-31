@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/harness/room'
 import {
   adapterForRow,
+  advertisedModes,
   fastModeState,
   modelSelectable,
   reasoningEffortsFor,
@@ -56,6 +57,7 @@ export function blankParticipantDraft(key: number): ParticipantDraft {
     handle: '',
     nameBlurred: false,
     adapterId: '',
+    mode: '',
     model: '',
     reasoningEffort: '',
     fastMode: false
@@ -73,6 +75,7 @@ function rowHasContent(row: ParticipantDraft): boolean {
 
 function rowAdapterConfigValid(row: ParticipantDraft, adapter: RoomAdapterInfo): boolean {
   const models = adapter.models ?? []
+  if (row.mode !== '' && !advertisedModes(adapter).includes(row.mode)) return false
   if (row.model !== '') {
     if (!modelSelectable(adapter) || !models.some((model) => model.id === row.model)) return false
   }
@@ -126,11 +129,14 @@ function participantInput(
   const adapter = adapterForRow(row, catalog)
   const handle = row.handle.trim()
   const model = selectedRowModel(row, adapter)?.id ?? ''
+  const mode =
+    row.mode !== '' && advertisedModes(adapter).includes(row.mode) ? row.mode : ''
   const efforts = reasoningEffortsFor(row, adapter)
   const reasoningEffort =
     row.reasoningEffort !== '' && efforts.includes(row.reasoningEffort) ? row.reasoningEffort : ''
   const fastMode = row.fastMode && fastModeState(row, adapter).enabled
   const metadata: Record<string, unknown> = {}
+  if (mode !== '') metadata.mode = mode
   if (reasoningEffort !== '') metadata.reasoningEffort = reasoningEffort
   if (fastMode) metadata.fastMode = true
   return {

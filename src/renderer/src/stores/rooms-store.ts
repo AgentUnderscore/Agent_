@@ -1,8 +1,15 @@
 import { create } from 'zustand'
 import { label } from '../../../shared/labels'
-import type { CreateRoomInput, PostRoomMessageResult, Room } from '../../../shared/harness/room'
+import type { CreateRoomInput, Room } from '../../../shared/harness/room'
 import { useAppStore } from './app-store'
 import { loadRoomAdapters, teardownRoomAdapters } from './rooms-adapters'
+import { respondRoomAction } from './rooms-response'
+import {
+  failureMessage,
+  uniqueFailureHandles,
+  upsertRoom,
+  withoutDraft
+} from './rooms-store-helpers'
 import { messageOf } from './store-utils'
 import type { RoomsState } from './rooms-state'
 
@@ -25,6 +32,17 @@ let snapshotInFlightRoom: string | null = null
 let snapshotTrailingRoom: string | null = null
 let snapshotPendingRoom: string | null = null
 let snapshotTimer: ReturnType<typeof setTimeout> | null = null
+let snapshotLatest: { promise: Promise<void>; finish: () => void } | null = null
+
+/** Wait for the newest snapshot fetch, if one is still in flight. */
+export function waitForCurrentSnapshotRefresh(): Promise<void> | null {
+  return snapshotLatest?.promise ?? null
+}
+
+function clearSnapshotLatest(): void {
+  snapshotLatest?.finish()
+  snapshotLatest = null
+}
 
 function enabled(): boolean {
   return useAppStore.getState().harnessOrchestrator
@@ -42,22 +60,9 @@ function clearSnapshotTimer(): void {
   snapshotTimer = null
 }
 
-function withoutDraft(drafts: Record<string, string>, roomId: string): Record<string, string> {
-  if (!(roomId in drafts)) return drafts
-  const next = { ...drafts }
-  delete next[roomId]
-  return next
-}
-
-function upsertRoom(list: Room[] | null, room: Room): Room[] {
-  if (!list) return [room]
-  return list.some((item) => item.id === room.id)
-    ? list.map((item) => (item.id === room.id ? room : item))
-    : [...list, room]
-}
-
 /** Drop a snapshot and mark the selected room unavailable without losing its id. */
 function markMissing(set: RoomsSet, roomId: string): void {
+  clearSnapshotLatest()
   snapshotSeq += 1
   snapshotInFlightRoom = null
   clearSnapshotTimer()
@@ -135,6 +140,11 @@ async function fetchSnapshot(set: RoomsSet, get: RoomsGet, roomId: string): Prom
   if (!enabled() || get().selectedRoomId !== roomId) return
   const seq = ++snapshotSeq
   snapshotInFlightRoom = roomId
+  let finish!: () => void
+  const promise = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  snapshotLatest = { promise, finish }
   const hasCurrent = get().snapshot?.room.id === roomId
   set({ snapshotLoading: !hasCurrent, snapshotError: null, snapshotMissing: false })
   try {
@@ -150,6 +160,8 @@ async function fetchSnapshot(set: RoomsSet, get: RoomsGet, roomId: string): Prom
     if (seq !== snapshotSeq || get().selectedRoomId !== roomId) return
     set({ snapshotLoading: false, snapshotError: label('rooms.detailError') })
   } finally {
+    finish()
+    if (snapshotLatest?.finish === finish) snapshotLatest = null
     if (seq === snapshotSeq) {
       snapshotInFlightRoom = null
       const trailing = snapshotTrailingRoom
@@ -180,6 +192,7 @@ function queueSnapshotRefresh(set: RoomsSet, get: RoomsGet, roomId: string): voi
 }
 
 function clearSnapshotState(set: RoomsSet, roomId: string | null): void {
+  clearSnapshotLatest()
   snapshotSeq += 1
   snapshotInFlightRoom = null
   clearSnapshotTimer()
@@ -222,6 +235,7 @@ function stopSubscription(set: RoomsSet, forced = false): void {
   unsubscribe = null
   clearRoomsTimer()
   clearSnapshotTimer()
+  clearSnapshotLatest()
   roomsSeq += 1
   roomsInFlight = 0
   roomsTrailing = false
@@ -246,23 +260,6 @@ async function refreshRoomIfSelected(set: RoomsSet, get: RoomsGet, roomId: strin
   } catch {
     // Snapshot errors are recorded by fetchSnapshot; a delivered post is not undone.
   }
-}
-
-function uniqueFailureHandles(failures: NonNullable<PostRoomMessageResult['failures']>): string[] {
-  return [...new Set(failures.map((failure) => failure.handle))]
-}
-
-function failureMessage(
-  result: PostRoomMessageResult,
-  failures: NonNullable<PostRoomMessageResult['failures']>
-): string {
-  const handles = uniqueFailureHandles(failures).join(', ')
-  const errors = [...new Set(failures.map((failure) => failure.error))].join('; ')
-  const accepted = result.taskIds.length > 0 || result.messages.length > 0
-  return label(accepted ? 'rooms.composer.partialError' : 'rooms.composer.allFailed', {
-    handles,
-    error: errors
-  })
 }
 
 async function refreshRoomsAction(set: RoomsSet, get: RoomsGet): Promise<void> {
@@ -430,7 +427,10 @@ export const useRoomsStore = create<RoomsState>()((set, get) => ({
   postRetry: {},
   cancelPending: {},
   cancelErrors: {},
+  responsePending: {},
+  responseErrors: {},
   liveMessage: null,
+  liveRevision: 0,
 
   start() {
     startSubscription(set, get)
@@ -474,6 +474,10 @@ export const useRoomsStore = create<RoomsState>()((set, get) => ({
 
   cancelTask(roomId, taskId) {
     return cancelTaskAction(set, get, roomId, taskId)
+  },
+
+  respond(roomId, handle, response) {
+    return respondRoomAction(set, get, roomId, handle, response, waitForCurrentSnapshotRefresh)
   },
 
   setDraft(roomId, text) {

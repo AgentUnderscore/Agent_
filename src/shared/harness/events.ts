@@ -6,6 +6,8 @@ export interface RuntimeEventBase {
   sessionId: string
   turnId?: string
   at: number
+  /** Parent tool call id when this event was forwarded from a subagent. */
+  parentCallId?: string
   /** Optional raw provider event for diagnostics; consumers must not require it. */
   native?: unknown
 }
@@ -80,6 +82,20 @@ export type RuntimeEvent =
       cost?: number
     })
   | (RuntimeEventBase & { type: 'compaction'; turnId?: string; summary?: string })
+  | (RuntimeEventBase & {
+      type: 'rate.limit'
+      status: 'allowed' | 'warning' | 'rejected'
+      rateLimitType?: string
+      utilization?: number
+      resetsAt?: number
+    })
+  | (RuntimeEventBase & {
+      type: 'subagent.started'
+      callId: string
+      name?: string
+      prompt?: string
+    })
+  | (RuntimeEventBase & { type: 'subagent.ended'; callId: string; isError?: boolean })
   | (RuntimeEventBase & {
       type: 'diagnostics'
       turnId?: string

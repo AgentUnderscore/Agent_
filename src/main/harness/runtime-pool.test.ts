@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '../../shared/harness/events'
 import type {
+  OpenSessionRequest,
   Receipt,
   RuntimeAdapter,
   RuntimeCapabilities,
@@ -213,5 +214,89 @@ describe('RuntimePool open and close lifecycle', () => {
     const accepted = await pool.send(room.id, 't', { text: 'second' })
     expect(accepted.receipt.status).toBe('accepted')
     expect(pool.hasPendingTurn(room.id, 't')).toBe(true)
+  })
+
+  it('strips reserved session metadata supplied by room participants', async () => {
+    const { rooms, registry, pool } = setup()
+    const captured: OpenSessionRequest[] = []
+    const adapter: RuntimeAdapter = {
+      id: 'meta',
+      probe: async () => ({ available: true }),
+      capabilities: async () => CAPS,
+      openSession: async (request) => {
+        captured.push(request)
+        return stubSession('meta-runtime', () => undefined)
+      }
+    }
+    registry.register(adapter)
+    const room = await rooms.create({
+      name: 'Meta room',
+      profileId: 'content',
+      participants: [
+        {
+          name: 'Meta',
+          handle: 'm',
+          adapterId: 'meta',
+          metadata: {
+            nativeRef: 'injected-ref',
+            fork: true,
+            claudeSessionId: 'injected-claude',
+            sessionRef: 'injected-session',
+            codexThreadId: 'injected-thread',
+            threadId: 'injected-thread-2',
+            opencodeSessionID: 'injected-open',
+            mode: 'plan'
+          }
+        }
+      ]
+    })
+
+    await pool.open(room, room.participants[0]!)
+
+    expect(captured).toHaveLength(1)
+    expect(captured[0]?.metadata).toMatchObject({
+      mode: 'plan',
+      handle: 'm',
+      title: 'Meta room · Meta'
+    })
+    expect(captured[0]?.metadata).not.toHaveProperty('nativeRef')
+    expect(captured[0]?.metadata).not.toHaveProperty('fork')
+    expect(captured[0]?.metadata).not.toHaveProperty('claudeSessionId')
+    expect(captured[0]?.metadata).not.toHaveProperty('sessionRef')
+    expect(captured[0]?.metadata).not.toHaveProperty('codexThreadId')
+    expect(captured[0]?.metadata).not.toHaveProperty('threadId')
+    expect(captured[0]?.metadata).not.toHaveProperty('opencodeSessionID')
+  })
+
+  it('reopens a runtime after its session reports closed', async () => {
+    const { rooms, registry, pool } = setup()
+    let opens = 0
+    let firstClosed = false
+    const adapter: RuntimeAdapter = {
+      id: 'closes',
+      probe: async () => ({ available: true }),
+      capabilities: async () => CAPS,
+      openSession: async () => {
+        opens += 1
+        const session = stubSession(`closes-${opens}`, () => undefined)
+        const tracked = {
+          ...session,
+          isClosed: (): boolean => (opens === 1 ? firstClosed : false)
+        }
+        return tracked
+      }
+    }
+    registry.register(adapter)
+    const room = await rooms.create({
+      name: 'Closes room',
+      profileId: 'content',
+      participants: [{ name: 'Closer', handle: 'c', adapterId: 'closes' }]
+    })
+
+    await pool.open(room, room.participants[0]!)
+    expect(opens).toBe(1)
+    firstClosed = true
+    await pool.open(room, room.participants[0]!)
+    expect(opens).toBe(2)
   })
 })

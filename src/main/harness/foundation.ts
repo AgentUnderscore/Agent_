@@ -1,11 +1,13 @@
 import { dirname, join } from 'node:path'
 import type { RuntimeAdapter } from '../../shared/harness/runtime'
 import type { OpenCodePort } from '../opencode/port'
+import { ClaudeRuntimeAdapter, type ClaudeRuntimeAdapterOptions } from './claude-adapter'
 import { CodexRuntimeAdapter } from './codex-adapter'
 import { openHarnessDatabase } from './database'
 import { DelegationGraph } from './delegation'
 import type { DelegateSessionPort } from './delegate-tools'
 import { FakeRuntimeAdapter } from './fake-adapter'
+import type { HostToolRegistry } from './host-tools'
 import { OpenCodeRuntimeAdapter } from './opencode-adapter'
 import { RuntimeAdapterRegistry } from './registry'
 import { PeerRoomOrchestrator } from './room-orchestrator'
@@ -23,6 +25,10 @@ export interface HarnessFoundationOptions {
   adapters?: RuntimeAdapter[]
   /** Late-bound delegate tool port exposed to Codex dynamic tools. */
   delegate?: DelegateSessionPort
+  /** Host tool handlers exposed to Claude sessions through an in-process SDK MCP server. */
+  hostTools?: HostToolRegistry
+  /** Claude adapter overrides used by composition and tests. */
+  claude?: ClaudeRuntimeAdapterOptions
   now?: () => number
   idFactory?: () => string
 }
@@ -64,24 +70,33 @@ export function createHarnessFoundation(
   })
   registry.register(fakeAdapter)
   const provided = new Set((options.adapters ?? []).map((adapter) => adapter.id))
-  if (options.port && !provided.has('opencode')) {
-    registry.register(
-      new OpenCodeRuntimeAdapter({
-        port: options.port,
-        ...(options.now ? { now: options.now } : {}),
-        ...(options.idFactory ? { idFactory: options.idFactory } : {})
-      })
-    )
+  const clock = {
+    ...(options.now ? { now: options.now } : {}),
+    ...(options.idFactory ? { idFactory: options.idFactory } : {})
   }
-  if (!provided.has('codex')) {
-    registry.register(
+  const registerDefault = (id: string, create: () => RuntimeAdapter): void => {
+    if (!provided.has(id)) registry.register(create())
+  }
+  if (options.port && !provided.has('opencode')) {
+    registry.register(new OpenCodeRuntimeAdapter({ port: options.port, ...clock }))
+  }
+  registerDefault(
+    'codex',
+    () =>
       new CodexRuntimeAdapter({
         ...(options.delegate ? { delegate: options.delegate } : {}),
-        ...(options.now ? { now: options.now } : {}),
-        ...(options.idFactory ? { idFactory: options.idFactory } : {})
+        ...clock
       })
-    )
-  }
+  )
+  registerDefault(
+    'claude',
+    () =>
+      new ClaudeRuntimeAdapter({
+        ...(options.hostTools ? { hostTools: options.hostTools } : {}),
+        ...options.claude,
+        ...clock
+      })
+  )
   for (const adapter of options.adapters ?? []) {
     if (!registry.has(adapter.id)) registry.register(adapter)
   }

@@ -17,7 +17,8 @@ const BASE_STATUS: HarnessStatus = {
 function snapshot(patch: Partial<HarnessStatus> = {}): HarnessSnapshot {
   return {
     opencode: { ...BASE_STATUS, ...patch },
-    codex: { ...BASE_STATUS, id: 'codex', ...patch }
+    codex: { ...BASE_STATUS, id: 'codex', ...patch },
+    claude: { ...BASE_STATUS, id: 'claude', ...patch }
   }
 }
 
@@ -46,6 +47,7 @@ function installApi(): {
     getHarnessState: ReturnType<typeof vi.fn>
     refreshHarness: ReturnType<typeof vi.fn>
     upgradeHarness: ReturnType<typeof vi.fn>
+    setClaudePath: ReturnType<typeof vi.fn>
   }
   push: (next: HarnessSnapshot) => void
   unsubscribe: ReturnType<typeof vi.fn>
@@ -59,7 +61,8 @@ function installApi(): {
     }),
     getHarnessState: vi.fn(async () => snapshot()),
     refreshHarness: vi.fn(async () => snapshot({ checkedAt: 200 })),
-    upgradeHarness: vi.fn(async () => snapshot({ version: '2.6.0', health: 'ok', checkedAt: 300 }))
+    upgradeHarness: vi.fn(async () => snapshot({ version: '2.6.0', health: 'ok', checkedAt: 300 })),
+    setClaudePath: vi.fn(async () => snapshot({ checkedAt: 200 }))
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return { api, push: (next) => listener?.(next), unsubscribe }
@@ -70,8 +73,8 @@ function resetStore(): void {
   useHarnessStore.setState({
     snapshot: null,
     loadError: null,
-    actions: { opencode: null, codex: null },
-    errors: { opencode: null, codex: null },
+    actions: { opencode: null, codex: null, claude: null },
+    errors: { opencode: null, codex: null, claude: null },
     started: false,
     loading: false
   })
@@ -102,7 +105,7 @@ describe('useHarnessStore', () => {
     const failure = { message: 'stale error', source: 'refresh' as const }
     useHarnessStore.setState({
       loadError: 'stale load',
-      errors: { opencode: failure, codex: null }
+      errors: { opencode: failure, codex: null, claude: null }
     })
     const pushed = snapshot({ checkedAt: 400, health: 'ok', version: '2.6.0' })
     push(pushed)
@@ -124,7 +127,8 @@ describe('useHarnessStore', () => {
     expect(useHarnessStore.getState().loadError).toBe('bridge unavailable')
     expect(useHarnessStore.getState().errors).toEqual({
       opencode: null,
-      codex: null
+      codex: null,
+      claude: null
     })
     expect(useHarnessStore.getState().snapshot).toBeNull()
     expect(useHarnessStore.getState().loading).toBe(false)
@@ -156,15 +160,21 @@ describe('useHarnessStore', () => {
       loadError: 'stale load',
       errors: {
         opencode: { message: 'old opencode', source: 'refresh' },
-        codex: { message: 'old codex', source: 'upgrade' }
+        codex: { message: 'old codex', source: 'upgrade' },
+        claude: { message: 'old claude', source: 'refresh' }
       }
     })
     const request = useHarnessStore.getState().refresh()
     expect(useHarnessStore.getState().actions).toEqual({
       opencode: 'refresh',
-      codex: 'refresh'
+      codex: 'refresh',
+      claude: 'refresh'
     })
-    expect(useHarnessStore.getState().errors).toEqual({ opencode: null, codex: null })
+    expect(useHarnessStore.getState().errors).toEqual({
+      opencode: null,
+      codex: null,
+      claude: null
+    })
 
     await expect(useHarnessStore.getState().refresh()).resolves.toBeUndefined()
     await expect(useHarnessStore.getState().upgrade()).resolves.toBeUndefined()
@@ -175,7 +185,11 @@ describe('useHarnessStore', () => {
     pending.resolve(returned)
     await expect(request).resolves.toBeUndefined()
     expect(useHarnessStore.getState().snapshot).toEqual(returned)
-    expect(useHarnessStore.getState().actions).toEqual({ opencode: null, codex: null })
+    expect(useHarnessStore.getState().actions).toEqual({
+      opencode: null,
+      codex: null,
+      claude: null
+    })
   })
 
   it('no-arg upgrade locks only OpenCode and calls the no-arg upgrade', async () => {
@@ -187,13 +201,15 @@ describe('useHarnessStore', () => {
     useHarnessStore.setState({
       errors: {
         opencode: { message: 'old opencode', source: 'refresh' },
-        codex: { message: 'old codex', source: 'refresh' }
+        codex: { message: 'old codex', source: 'refresh' },
+        claude: { message: 'old claude', source: 'refresh' }
       }
     })
     const request = useHarnessStore.getState().upgrade()
     expect(useHarnessStore.getState().actions).toEqual({
       opencode: 'upgrade',
-      codex: null
+      codex: null,
+      claude: null
     })
     expect(useHarnessStore.getState().errors.opencode).toBeNull()
     expect(useHarnessStore.getState().errors.codex).toEqual({
@@ -210,7 +226,11 @@ describe('useHarnessStore', () => {
     pending.resolve(returned)
     await expect(request).resolves.toBeUndefined()
     expect(useHarnessStore.getState().snapshot).toEqual(returned)
-    expect(useHarnessStore.getState().actions).toEqual({ opencode: null, codex: null })
+    expect(useHarnessStore.getState().actions).toEqual({
+      opencode: null,
+      codex: null,
+      claude: null
+    })
   })
 
   it('runs independent explicit actions concurrently and merges only their own status', async () => {
@@ -229,7 +249,8 @@ describe('useHarnessStore', () => {
     expect(api.refreshHarness).toHaveBeenNthCalledWith(2, 'codex')
     expect(useHarnessStore.getState().actions).toEqual({
       opencode: 'refresh',
-      codex: 'refresh'
+      codex: 'refresh',
+      claude: null
     })
 
     opencodeRequest.resolve(snapshot({ version: '2.5.0', health: 'ok', checkedAt: 300 }))
@@ -241,7 +262,11 @@ describe('useHarnessStore', () => {
     await codexPending
     expect(useHarnessStore.getState().snapshot?.opencode.version).toBe('2.5.0')
     expect(useHarnessStore.getState().snapshot?.codex.version).toBe('2.5.0')
-    expect(useHarnessStore.getState().actions).toEqual({ opencode: null, codex: null })
+    expect(useHarnessStore.getState().actions).toEqual({
+      opencode: null,
+      codex: null,
+      claude: null
+    })
   })
 
   it('locks a harness duplicate without blocking the other harness', async () => {
@@ -271,24 +296,35 @@ describe('useHarnessStore', () => {
     await useHarnessStore.getState().refresh('codex')
     expect(useHarnessStore.getState().errors).toEqual({
       opencode: null,
-      codex: { message: 'codex refresh failed', source: 'refresh' }
+      codex: { message: 'codex refresh failed', source: 'refresh' },
+      claude: null
     })
-    expect(useHarnessStore.getState().actions).toEqual({ opencode: null, codex: null })
+    expect(useHarnessStore.getState().actions).toEqual({
+      opencode: null,
+      codex: null,
+      claude: null
+    })
 
     api.upgradeHarness.mockRejectedValueOnce(new Error('codex upgrade failed'))
     await useHarnessStore.getState().upgrade('codex')
     expect(useHarnessStore.getState().errors).toEqual({
       opencode: null,
-      codex: { message: 'codex upgrade failed', source: 'upgrade' }
+      codex: { message: 'codex upgrade failed', source: 'upgrade' },
+      claude: null
     })
 
     api.refreshHarness.mockRejectedValueOnce(new Error('refresh all failed'))
     await useHarnessStore.getState().refresh()
     expect(useHarnessStore.getState().errors).toEqual({
       opencode: { message: 'refresh all failed', source: 'refresh' },
-      codex: { message: 'refresh all failed', source: 'refresh' }
+      codex: { message: 'refresh all failed', source: 'refresh' },
+      claude: { message: 'refresh all failed', source: 'refresh' }
     })
-    expect(useHarnessStore.getState().actions).toEqual({ opencode: null, codex: null })
+    expect(useHarnessStore.getState().actions).toEqual({
+      opencode: null,
+      codex: null,
+      claude: null
+    })
   })
 
   it('does not let an older initial read overwrite a newer push', async () => {

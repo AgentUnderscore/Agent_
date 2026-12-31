@@ -35,6 +35,8 @@ export interface Settings {
   workspaceRoot?: string
   /** Where generated images belong; absent means the default beside the workspace folders. */
   imagesRoot?: string
+  /** Manual Claude Code executable path; absent means PATH and platform discovery. */
+  claudePath?: string
   /** Terminal ANSI palette; absent means the pastel default. */
   terminalPalette?: TerminalPalette
   /** Size of the Thinking header and notes in agent replies; absent means small. */
@@ -83,6 +85,7 @@ export const settingsSchema = z.object({
   autoPaidFallback: z.boolean().optional(),
   workspaceRoot: z.string().trim().min(1).max(1024).optional(),
   imagesRoot: z.string().trim().min(1).max(1024).optional(),
+  claudePath: z.string().trim().min(1).max(1024).optional(),
   terminalPalette: z.enum(['pastel', 'vivid']).optional(),
   thinkingTextSize: replyTextSizeSchema.optional(),
   toolTextSize: replyTextSizeSchema.optional(),

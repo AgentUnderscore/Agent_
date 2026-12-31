@@ -110,6 +110,7 @@ interface FakeApi {
     createRoom: ReturnType<typeof vi.fn>
     postRoomMessage: ReturnType<typeof vi.fn>
     cancelRoomTask: ReturnType<typeof vi.fn>
+    respondRoom: ReturnType<typeof vi.fn>
   }
   unsubscribe: ReturnType<typeof vi.fn>
 }
@@ -125,7 +126,8 @@ function installApi(): FakeApi {
       messages: [],
       taskIds: []
     })),
-    cancelRoomTask: vi.fn(async () => [] as Task[])
+    cancelRoomTask: vi.fn(async () => [] as Task[]),
+    respondRoom: vi.fn(async () => null)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return { api, unsubscribe }

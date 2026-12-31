@@ -17,7 +17,11 @@ describe('createHarnessFoundation', () => {
 
     expect(foundation.registry.has('fake')).toBe(true)
     expect(foundation.registry.has('codex')).toBe(true)
-    expect(foundation.registry.list().map((adapter) => adapter.id)).toEqual(['fake', 'codex'])
+    expect(foundation.registry.list().map((adapter) => adapter.id)).toEqual([
+      'fake',
+      'codex',
+      'claude'
+    ])
     expect(foundation.store.listSessions()).toEqual([])
     expect(foundation.tasks.listTasks()).toEqual([])
     expect(foundation.orchestrator.listRooms()).toEqual([])

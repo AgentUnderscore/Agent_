@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { cliExecutableCandidates, type CliInstallDirsSpec } from './cli-locate'
 
 /** How to launch the Codex CLI on this machine. */
 export interface CodexLaunchSpec {
@@ -28,67 +28,24 @@ function executableNames(platform: NodeJS.Platform): string[] {
   return platform === 'win32' ? ['codex.cmd', 'codex.exe', 'codex.bat'] : ['codex']
 }
 
-function installDirs(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string[] {
-  const dirs = [join(home, '.local', 'bin'), join(home, '.codex', 'bin')]
-  if (platform === 'win32') {
-    const appData = env.APPDATA
-    const localAppData = env.LOCALAPPDATA
-    if (appData) dirs.push(join(appData, 'npm'))
-    if (localAppData) {
-      dirs.push(
-        join(localAppData, 'pnpm'),
-        join(localAppData, 'Programs', 'Codex'),
-        join(localAppData, 'Programs', 'OpenAI', 'Codex'),
-        join(localAppData, 'Microsoft', 'WindowsApps')
-      )
-    }
-    dirs.push(join(home, '.bun', 'bin'))
-    return dirs
-  }
-  if (platform === 'darwin') {
-    dirs.push(
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
-      '/Applications/Codex.app/Contents/Resources',
-      '/Applications/Codex.app/Contents/MacOS',
-      join(home, '.bun', 'bin'),
-      join(home, 'Library', 'pnpm')
-    )
-    return dirs
-  }
-  dirs.push(
-    '/usr/local/bin',
-    '/usr/bin',
-    '/snap/bin',
-    join(home, '.npm-global', 'bin'),
-    join(home, '.bun', 'bin'),
-    join(home, '.local', 'share', 'pnpm')
-  )
-  return dirs
+const CODEX_INSTALL_DIRS: CliInstallDirsSpec = {
+  homeDirs: ['.codex/bin'],
+  windowsPrograms: [['Programs', 'Codex'], ['Programs', 'OpenAI', 'Codex']],
+  darwinDirs: [
+    '/Applications/Codex.app/Contents/Resources',
+    '/Applications/Codex.app/Contents/MacOS'
+  ],
+  darwinTail: ['bun', 'pnpmLib'],
+  unixTail: ['npmGlobal', 'bun', 'pnpmShare']
 }
 
 /** Build the ordered Codex executable candidates for a platform. */
 export function codexExecutableCandidates(options: CodexLocateOptions = {}): string[] {
-  const platform = options.platform ?? process.platform
-  const env = options.env ?? process.env
-  const home = options.home ?? homedir()
-  const names = executableNames(platform)
-  const seen = new Set<string>()
-  const candidates: string[] = []
-  const addDir = (dir: string): void => {
-    if (!dir) return
-    for (const name of names) {
-      const full = join(dir, name)
-      const key = platform === 'win32' ? full.toLowerCase() : full
-      if (seen.has(key)) continue
-      seen.add(key)
-      candidates.push(full)
-    }
-  }
-  const pathValue = platform === 'win32' ? (env.PATH ?? env.Path ?? '') : (env.PATH ?? '')
-  for (const entry of pathValue.split(delimiter)) addDir(entry.replace(/^"|"$/g, ''))
-  for (const dir of installDirs(platform, env, home)) addDir(dir)
-  return candidates
+  return cliExecutableCandidates({
+    ...options,
+    names: executableNames,
+    installDirs: CODEX_INSTALL_DIRS
+  })
 }
 
 function launchForPath(

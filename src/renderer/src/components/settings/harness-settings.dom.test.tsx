@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  CLAUDE_MIN_VERSION,
   CODEX_INSTALL_COMMAND,
   CODEX_INSTALL_URL,
   CODEX_MIN_VERSION,
@@ -34,7 +35,8 @@ const BASE_STATUS: HarnessStatus = {
 
 function snapshot(
   patch: Partial<HarnessStatus> = {},
-  codexPatch: Partial<HarnessStatus> = {}
+  codexPatch: Partial<HarnessStatus> = {},
+  claudePatch: Partial<HarnessStatus> = {}
 ): HarnessSnapshot {
   return {
     opencode: { ...BASE_STATUS, ...patch },
@@ -46,6 +48,17 @@ function snapshot(
       updating: false,
       checkedAt: 100,
       ...codexPatch
+    },
+    claude: {
+      id: 'claude',
+      health: 'ok',
+      installed: true,
+      version: CLAUDE_MIN_VERSION,
+      minimumVersion: CLAUDE_MIN_VERSION,
+      latestVersion: CLAUDE_MIN_VERSION,
+      updating: false,
+      checkedAt: 100,
+      ...claudePatch
     }
   }
 }
@@ -55,6 +68,7 @@ function installApi(): {
   getHarnessState: ReturnType<typeof vi.fn>
   refreshHarness: ReturnType<typeof vi.fn>
   upgradeHarness: ReturnType<typeof vi.fn>
+  setClaudePath: ReturnType<typeof vi.fn>
   openExternal: ReturnType<typeof vi.fn>
 } {
   const api = {
@@ -62,6 +76,7 @@ function installApi(): {
     getHarnessState: vi.fn(async () => snapshot()),
     refreshHarness: vi.fn(async () => snapshot({ checkedAt: 200 })),
     upgradeHarness: vi.fn(async () => snapshot({ version: '2.6.0', health: 'ok', checkedAt: 300 })),
+    setClaudePath: vi.fn(async () => snapshot({}, {}, { checkedAt: 300 })),
     openExternal: vi.fn(async () => undefined)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
@@ -75,8 +90,8 @@ function resetHarnessStore(): void {
   useHarnessStore.setState({
     snapshot: null,
     loadError: null,
-    actions: { opencode: null, codex: null },
-    errors: { opencode: null, codex: null },
+    actions: { opencode: null, codex: null, claude: null },
+    errors: { opencode: null, codex: null, claude: null },
     started: false,
     loading: false
   })
@@ -597,7 +612,8 @@ describe('HarnessSettings', () => {
           item.error !== null && item.errorSource !== null
             ? { message: item.error, source: item.errorSource }
             : null,
-        codex: null
+        codex: null,
+        claude: null
       }
     })
     render(<HarnessSettings />)
@@ -681,7 +697,9 @@ describe('HarnessSettings', () => {
     expect(regions).toEqual([
       label('harnesses.opencode.versionSection'),
       label('settings.general.connection'),
-      label('harnesses.codex.versionSection')
+      label('harnesses.codex.versionSection'),
+      label('harnesses.claude.versionSection'),
+      label('harnesses.claude.accessSection')
     ])
   })
 
@@ -936,7 +954,8 @@ describe('HarnessSettings', () => {
       ),
       errors: {
         opencode: null,
-        codex: { message: 'codex refresh failed', source: 'refresh' }
+        codex: { message: 'codex refresh failed', source: 'refresh' },
+        claude: null
       }
     })
     render(<HarnessSettings />)
@@ -968,7 +987,8 @@ describe('HarnessSettings', () => {
       ),
       errors: {
         opencode: null,
-        codex: { message: 'codex upgrade failed', source: 'upgrade' }
+        codex: { message: 'codex upgrade failed', source: 'upgrade' },
+        claude: null
       }
     })
     render(<HarnessSettings />)

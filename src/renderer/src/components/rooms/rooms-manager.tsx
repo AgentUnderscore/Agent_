@@ -106,6 +106,7 @@ export function RoomsManager(): React.JSX.Element {
   const snapshotMissing = useRoomsStore((state) => state.snapshotMissing)
   const createOpen = useRoomsStore((state) => state.createOpen)
   const liveMessage = useRoomsStore((state) => state.liveMessage)
+  const liveRevision = useRoomsStore((state) => state.liveRevision)
   const setCreateOpen = useRoomsStore((state) => state.setCreateOpen)
   const refreshRooms = useRoomsStore((state) => state.refreshRooms)
   const refreshSnapshot = useRoomsStore((state) => state.refreshSnapshot)
@@ -140,7 +141,7 @@ export function RoomsManager(): React.JSX.Element {
       ) : null}
       <RoomCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
       <p role="status" aria-live="polite" className="sr-only">
-        {liveMessage ?? ''}
+        <span key={liveRevision}>{liveMessage ?? ''}</span>
       </p>
     </PageColumn>
   )

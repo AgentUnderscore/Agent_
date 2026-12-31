@@ -13,6 +13,15 @@ import type { CodexLaunchSpec } from './codex-locate'
 import { probeCodexVersion } from './codex-probe'
 import { CodexRuntimeSession } from './codex-runtime-session'
 import type { DelegateSessionPort } from './delegate-tools'
+import {
+  asString,
+  metadataBoolean,
+  metadataString,
+  nativeRefFrom,
+  probeSafely,
+  requireWorkspace,
+  sessionTuningOptions
+} from './records'
 
 const FAST_SERVICE_TIER = 'priority'
 const MODEL_CACHE_MS = 5 * 60 * 1000
@@ -59,30 +68,6 @@ interface RawModel {
   defaultReasoningEffort?: unknown
   supportedReasoningEfforts?: unknown
   serviceTiers?: unknown
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function asBoolean(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined
-}
-
-function metadataString(request: OpenSessionRequest, key: string): string | undefined {
-  return asString(request.metadata?.[key])
-}
-
-function metadataBoolean(request: OpenSessionRequest, key: string): boolean | undefined {
-  return asBoolean(request.metadata?.[key])
-}
-
-function nativeRefOf(request: OpenSessionRequest): string | undefined {
-  return (
-    metadataString(request, 'nativeRef') ??
-    metadataString(request, 'codexThreadId') ??
-    metadataString(request, 'threadId')
-  )
 }
 
 function reasoningEfforts(raw: unknown): string[] {
@@ -164,18 +149,13 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
   /** Probe the installed Codex CLI version and availability. */
   async probe(): Promise<RuntimeProbeResult> {
-    try {
+    return probeSafely(async () => {
       const probe = await probeCodexVersion({
         ...(this.options.locate ? { locate: this.options.locate } : {}),
         ...(this.options.spawn ? { spawn: this.options.spawn } : {})
       })
       return probeResult(probe)
-    } catch (error) {
-      return {
-        available: false,
-        reason: error instanceof Error ? error.message : String(error)
-      }
-    }
+    })
   }
 
   /** Capabilities Codex app-server supports: approvals, questions, steer, resume and settings. */
@@ -185,10 +165,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
   /** Open a fresh Codex thread or resume a persisted thread id with its settings. */
   async openSession(request: OpenSessionRequest = {}): Promise<RuntimeSession> {
-    const workspacePath = request.workspace?.path?.trim()
-    if (!workspacePath) throw new Error('Codex session requires a workspace directory')
+    const nativeRef = nativeRefFrom(request, ['nativeRef', 'codexThreadId', 'threadId'])
     const sessionId = request.sessionId?.trim() || this.idFactory()
-    const nativeRef = nativeRefOf(request)
+    const workspacePath = requireWorkspace(request, 'Codex')
     const model = request.model ?? metadataString(request, 'model')
     const reasoningEffort = request.reasoningEffort ?? metadataString(request, 'reasoningEffort')
     const fastMode = request.fastMode ?? metadataBoolean(request, 'fastMode')
@@ -197,9 +176,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       id: sessionId,
       workspacePath,
       ...(nativeRef ? { nativeRef } : {}),
-      ...(model ? { model } : {}),
-      ...(reasoningEffort ? { reasoningEffort } : {}),
-      ...(fastMode !== undefined ? { fastMode } : {}),
+      ...sessionTuningOptions({ model, reasoningEffort, fastMode }),
       ...(this.options.delegate ? { delegate: this.options.delegate } : {}),
       ...(this.options.approvalPolicy ? { approvalPolicy: this.options.approvalPolicy } : {}),
       ...(this.options.sandbox ? { sandbox: this.options.sandbox } : {}),

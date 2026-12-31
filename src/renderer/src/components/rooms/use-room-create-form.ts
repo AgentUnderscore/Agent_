@@ -18,7 +18,7 @@ import type {
 
 function applyPatch(row: ParticipantDraft, patch: ParticipantPatch): ParticipantDraft {
   if ('adapterId' in patch) {
-    return { ...row, ...patch, model: '', reasoningEffort: '', fastMode: false }
+    return { ...row, ...patch, mode: '', model: '', reasoningEffort: '', fastMode: false }
   }
   if ('model' in patch) {
     return { ...row, ...patch, reasoningEffort: '', fastMode: false }

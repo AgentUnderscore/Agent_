@@ -14,22 +14,35 @@ export const CODEX_INSTALL_COMMAND = 'npm i -g @openai/codex@latest'
 /** Documentation page linked when the Codex CLI is missing. */
 export const CODEX_INSTALL_URL = 'https://www.npmjs.com/package/@openai/codex'
 
+/**
+ * When to use: Settings and the Claude adapter need Claude Code's minimum
+ * version, install and login commands, and the manual executable path schema.
+ */
+export {
+  CLAUDE_INSTALL_COMMAND,
+  CLAUDE_INSTALL_COMMAND_UNIX,
+  CLAUDE_INSTALL_URL,
+  CLAUDE_LOGIN_COMMAND,
+  CLAUDE_MIN_VERSION,
+  setClaudePathInputSchema
+} from './harness/claude'
+
 /** Harness identifiers known to settings. */
-export type HarnessId = 'opencode' | 'codex'
+export type HarnessId = 'opencode' | 'codex' | 'claude'
 
 /** Every harness id in display order. */
-export const HARNESS_IDS: readonly HarnessId[] = ['opencode', 'codex']
+export const HARNESS_IDS: readonly HarnessId[] = ['opencode', 'codex', 'claude']
 
 /** Whether a value is one of the known harness ids. */
 export function isHarnessId(value: unknown): value is HarnessId {
-  return value === 'opencode' || value === 'codex'
+  return value === 'opencode' || value === 'codex' || value === 'claude'
 }
 
 /** Validate an optional harness id payload from IPC refresh/upgrade actions. */
 export const harnessActionInputSchema: z.ZodType<HarnessId | undefined> = z
   .union([
-    z.enum(['opencode', 'codex']),
-    z.object({ harness: z.enum(['opencode', 'codex']).optional() }),
+    z.enum(['opencode', 'codex', 'claude']),
+    z.object({ harness: z.enum(['opencode', 'codex', 'claude']).optional() }),
     z.null(),
     z.undefined()
   ])
@@ -40,15 +53,38 @@ export const harnessActionInputSchema: z.ZodType<HarnessId | undefined> = z
     return value.harness
   })
 
+/** Authentication state reported by a harness's own status command. */
+export interface HarnessAuthStatus {
+  authenticated: boolean
+  /** How the CLI is authenticated, such as `claude.ai` or `api_key`. */
+  method?: string
+  /** Active API backend, such as `firstParty`, `bedrock` or `vertex`. */
+  provider?: string
+  subscriptionType?: string
+  email?: string
+  expiresAt?: string
+  /** Extra non-secret detail, such as an API key environment variable name. */
+  detail?: string
+  /** Why authentication could not be read, when the status probe failed. */
+  error?: string
+}
+
 /** Health of an installed harness relative to Agent_'s bounds. */
 export type HarnessHealth =
   'checking' | 'ok' | 'update-available' | 'update-required' | 'missing' | 'error'
 
 /** Result of probing an installed harness CLI. */
 export type HarnessProbeResult =
-  | { status: 'found'; version: string }
-  | { status: 'missing' }
-  | { status: 'error'; message: string }
+  | {
+      status: 'found'
+      version: string
+      /** Resolved executable path, when the probe launcher knows one. */
+      path?: string
+      /** Authentication state, when the harness reports it. */
+      auth?: HarnessAuthStatus
+    }
+  | { status: 'missing'; path?: string }
+  | { status: 'error'; message: string; path?: string; auth?: HarnessAuthStatus }
 
 /** Result of probing the installed OpenCode CLI. */
 export type OpenCodeProbeResult = HarnessProbeResult
@@ -63,6 +99,10 @@ export interface HarnessStatus {
   latestVersion?: string
   latestError?: string
   probeError?: string
+  /** Resolved executable path when the probe launcher found one. */
+  path?: string
+  /** Authentication state when the harness reports it. */
+  auth?: HarnessAuthStatus
   updating: boolean
   upgradeError?: string
   checkedAt?: number
@@ -72,6 +112,7 @@ export interface HarnessStatus {
 export interface HarnessSnapshot {
   opencode: HarnessStatus
   codex: HarnessStatus
+  claude: HarnessStatus
 }
 
 interface ParsedVersion {

@@ -1,6 +1,6 @@
 # Agent_ Multi-Harness Orchestrator — Experimental Roadmap
 
-Status: draft plan, 2026-12-25 (updated 2026-12-31: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings).
+Status: draft plan, 2026-12-25 (updated 2026-12-31: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings + implementation notes; Slice 3 Claude spike findings + implementation notes).
 Target branch: `experimental/harness-orchestrator`.
 Scope: experimental branch first; production paths stay untouched until a slice proves itself.
 
@@ -439,6 +439,62 @@ install locations: Windows `.local/bin`/npm/app install, macOS `~/.local/bin`,
 Homebrew and app bundle, Linux `~/.local/bin`, distro and npm paths); an app-managed
 download is optional and never part of the default build.
 
+#### Slice 3 spike findings (2026-12-31)
+
+- **Local install/auth:** Claude Code CLI `2.1.358 (Claude Code)` is installed natively
+  on Windows at `%USERPROFILE%\.local\bin\claude.exe` (on PATH, auto-updates enabled).
+  `claude auth status` reports JSON (`loggedIn`, `authMethod`, `apiProvider`,
+  `subscriptionType`, `email`, `loginExpiresAt`, `apiKeySource`); with a fake
+  `ANTHROPIC_API_KEY` it reports `loggedIn: true`, `authMethod: "api_key"`,
+  `apiKeySource: "ANTHROPIC_API_KEY"`. `claude update` checks/installs updates and is
+  the explicit update action; npm registry latest for `@anthropic-ai/claude-code` is
+  `2.1.358`. No Claude.ai login or credential storage inside Agent_.
+- **SDK/binary strategy:** `@anthropic-ai/claude-agent-sdk@0.3.358` matches the CLI
+  line; its `query({ prompt, options })` accepts an async iterable of `SDKUserMessage`
+  for multi-turn streaming input, `includePartialMessages` for token deltas,
+  `forwardSubagentText`, `canUseTool`, `onUserDialog`/`supportedDialogKinds`, `resume`,
+  `forkSession`, `sessionId`, `model`, `effort`, `pathToClaudeCodeExecutable`,
+  `spawnClaudeCodeProcess`. The optional platform package
+  (`@anthropic-ai/claude-agent-sdk-win32-x64`, ~313 MB `claude.exe`) is NOT needed when
+  `pathToClaudeCodeExecutable` points at the user's preinstalled CLI; exclude optional
+  platform packages from the default build and pass the detected/manual binary path.
+- **Verified live against 2.1.358 (Windows, Pro subscription):** streaming turns with
+  partial `stream_event` text deltas; `initializationResult()` resolves before any
+  prompt (`models`, `account`, `capabilities`, `pid`); `supportedModels()` returns 15
+  models with `supportedEffortLevels` and `supportsFastMode`; multi-turn streaming input
+  in one process; `canUseTool` allow/deny (deny returns error `tool_result` and populates
+  `permission_denials`); `interrupt()` while a tool is running or an approval is pending
+  aborts `canUseTool`'s `AbortSignal` immediately, returns `{ still_queued }`, settles
+  the turn as `error_during_execution`, and the session keeps working afterwards;
+  `resume` preserves the session id and history; `resume` + `forkSession` creates a new
+  session id while preserving history; passing a fresh UUID as `sessionId` is honored
+  and survives resume (so the native ref is known at open); an in-process SDK MCP
+  server (`createSdkMcpServer`/`tool()`) connects as `source: "sdk"`, appears as
+  `mcp__<server>__<tool>`, passes through `canUseTool` and round-trips its result;
+  `q.close()` leaves no lingering `claude.exe` stream-json processes.
+- **AskUserQuestion:** surfaces through `canUseTool` with `toolName:
+  "AskUserQuestion"` and input `{ questions: [{ question, header, options:
+  [{ label, description }], multiSelect }] }`. The host answers by allowing with
+  `updatedInput: { questions, answers: { [questionText]: chosenLabel } }`; without
+  answers the tool result is "The user did not answer the questions." Optional
+  `annotations: { [question]: { unanswered } }` is supported by the CLI capability
+  `ask_user_question_unanswered_v1`. `onUserDialog` was not invoked for
+  AskUserQuestion when `canUseTool` was present; no dialog kinds need declaring to
+  handle clarifying questions.
+- **Busy input semantics:** plain streaming-input push while a turn is running folds
+  the message into the in-flight turn (one result, `num_turns` increments); the CLI does
+  not emit a separate `turn.started`/`turn.ended`. `priority: 'now'` splits into an
+  empty first result then a new turn, so the adapter will manage `queue` locally and
+  send `steer` as a plain fold-in push.
+- **Turn boundaries:** the SDK emits `system/init` per turn/startup and `result` per
+  turn; there is no explicit `turn.started` message. The adapter assigns turn ids when
+  it pushes a prompt and closes them on `result` (`success` → completed,
+  `error_during_execution` after interrupt/cancel → interrupted/canceled, otherwise
+  failed with `errors`).
+- **Electron main:** `@anthropic-ai/claude-agent-sdk` is ESM-only; load it with a
+  dynamic `import()` from main (externalize the dependency), keep `zod` from the app
+  for `tool()` schemas, and avoid bundling the optional platform package.
+
 Deliverables:
 - `claude-native` adapter over `@anthropic-ai/claude-agent-sdk` and `query()` with
   streaming input, `includePartialMessages`, `forwardSubagentText` and `canUseTool`:
@@ -481,6 +537,74 @@ Acceptance:
 - Claude uses only the auth chosen by the user; no Claude.ai login or credentials are
   hosted by Agent_.
 - `pnpm gates` green.
+
+#### Slice 3 implementation notes (2026-12-31)
+
+- **SDK and binary strategy:** `@anthropic-ai/claude-agent-sdk@0.3.358` is an exact
+  dependency loaded lazily with dynamic `import()` from `claude-sdk.ts`; the optional
+  platform packages (`@anthropic-ai/claude-agent-sdk-*`) are ignored in
+  `pnpm-workspace.yaml` and excluded in `electron-builder.yml`. `claude-locate.ts`
+  detects a preinstalled `claude` (PATH plus platform install dirs; Windows `.cmd`/`.bat`
+  npm shims resolve to the sibling `node_modules/@anthropic-ai/claude-code/cli.js` when
+  present, otherwise shell launch), and a manual `claudePath` override in Settings wins.
+  No Claude Code binary is bundled or downloaded by Agent_.
+- **Probe and updater:** `claude-probe.ts` runs `claude --version` and
+  `claude auth status` (parses `loggedIn`, `authMethod`, `apiProvider`,
+  `subscriptionType`/`planTier`, `email`, `loginExpiresAt`, `apiKeySource`; a non-first-party
+  provider counts as authenticated), reads the latest npm version for
+  `@anthropic-ai/claude-code`, and runs the explicit `claude update` action. `claude` is
+  registered in `HarnessService`/controller with independent version/health, path and auth
+  fields, refresh cache/lock and upgrade; `CLAUDE_MIN_VERSION` is `2.1.327`.
+- **Adapter and session:** `claude-adapter.ts` (`id: 'claude'`) exposes capabilities
+  (steer/queue/approvals/questions/resume/modelSelection/reasoningEffort/fastMode/fork,
+  modes `default`/`acceptEdits`/`plan`, streaming `token`, sandbox `host`), probe, a cached
+  model catalog from `initializationResult().models` (mapping `supportedEffortLevels` to
+  `reasoningEfforts` and `supportsFastMode`), and opens `claude-runtime-session.ts` over one
+  SDK `query()` per session with streaming input, `includePartialMessages`,
+  `forwardSubagentText`, `settingSources: []`, and `mcpServersDelivery`/`settingsDelivery:
+  'initialize'`. It normalizes permission modes, filters model/effort, maps fast mode to
+  `settings.fastMode`, queues input locally while busy and folds `steer` into the in-flight
+  push, supports interrupt/cancel (`query.interrupt()` plus canceling pending broker
+  requests; `error_during_execution` settles as interrupted/canceled), approvals and
+  `AskUserQuestion` through `claude-request-broker.ts` (SDK host MCP tools are trusted and
+  auto-allowed; question answers are keyed by question text; cancellation denies), resume
+  by `nativeRef` (a fresh UUID is passed as the CLI `sessionId`, so the native ref is known
+  at open and survives resume), and `fork()` (resume + `forkSession` + new session id).
+  `claude-process.ts` spawns into a process group/tree and routes kill/abort through
+  `terminateProcessTree`; `close()` ends input, closes the query and waits for the consumer.
+- **Event mapper:** `claude-event-map.ts` normalizes stream text/thinking deltas, assistant
+  fallback text/tool_use (Agent/Task subagent start), user `tool_result`/subagent end,
+  `tool_progress`, `rate_limit_event` (`rate.limit`), `compact_boundary` (`compaction`),
+  `permission_denied` diagnostics, and result usage/error/fallback text. `shared/harness/
+  events.ts` adds `rate.limit`, `subagent.started`, `subagent.ended` and optional
+  `parentCallId`.
+- **Host tools:** `host-tools.ts` (`HostToolRegistry`) and `bridges.ts` expose the existing
+  browser, MCP, toolbox, schedules, A2UI and room `delegate` bridges as lazy named tool
+  sources; `claude-host-tools.ts` converts JSON-schema tool inputs to Zod shapes and wraps
+  each bridge handler as an in-process SDK MCP tool (`createSdkMcpServer` per source,
+  `alwaysLoad: true`), reusing the OpenCode bridge handlers.
+- **Wiring and IPC:** the foundation registers `claude` beside `fake`/`codex`; composition
+  passes `bridges.hostTools` to the orchestrator and to Claude locate; IPC/preload add
+  `harness:setClaudePath` (`window.api.setClaudePath({ path })`, relative paths rejected,
+  `null` clears) returning a refreshed snapshot; `shared/harness.ts` adds `claude`,
+  `CLAUDE_MIN_VERSION`, install/login constants, `HarnessAuthStatus`, path/auth probe
+  fields, `HarnessSnapshot.claude` and `setClaudePathInputSchema`; `runtime.ts` adds
+  `RuntimeModel.supportsFastMode` and optional `RuntimeSession.fork?()`.
+- **UI:** rooms render a `Needs your response` section (`room-interactions.tsx` +
+  `room-interactions-model.ts`) deriving pending approvals/questions from the room event
+  stream and answering through `rooms-store.respond` → `window.api.respondRoom`; room
+  creation adds a permission-mode select when an adapter advertises more than one mode,
+  the Claude adapter label and `supportsFastMode` fast-mode gating; Settings > Harnesses
+  adds a Claude section with version/update, authentication status, detected/manual path
+  save/clear, install/login guidance and the no-hosted-login/no-bundled-binary note; the
+  harness store tracks per-harness actions/errors including `setPath` and `claude`.
+- **Tests:** unit tests cover locate/probe/event-map/request-broker/process/host-tools/
+  runtime-session/adapter, harness service/controller/IPC/settings/shared, and renderer
+  room interactions, rooms store response flow, mode/fast-mode options, harness store and
+  Settings. A live smoke test is env-gated on `AGENT_CLAUDE_INTEGRATION=1`
+  (`claude-integration.test.ts`: probe/models/streaming tool turn, approval +
+  AskUserQuestion, host `delegate` round-trip, resume, fork, interrupt/continue and spawned
+  CLI process cleanup). The default suite makes no network/model calls.
 
 ### Slice 4 — Minimal ACP client adapter
 
@@ -621,12 +745,13 @@ Acceptance:
 2. Resolved (2026-12-31): raw `codex app-server` JSON-RPC over stdio. The 0.180.0
    `@openai/codex-sdk` wraps `codex exec --experimental-json` per turn and lacks
    persistent sessions, steer, interactive approvals, dynamic tools and model catalog.
-3. Claude binary strategy after the Slice 3 spike: preinstalled detection + manual path only
-   first vs an explicit app-managed install/update action across Windows, macOS and Linux
-   (recommend preinstalled + manual path first; add managed install only if per-OS packaging,
-   signing and integrity checks prove clean).
-4. Claude auth for distributed builds: user-authenticated installed Claude Code vs API
-   key / supported cloud provider; no in-app Claude.ai login either way.
+3. Resolved (2026-12-31): preinstalled Claude Code detection + manual executable path;
+   explicit `claude update` action for installed CLIs; no app-managed download or bundled
+   platform binary in the default build. Detect current OS/arch support and report
+   unavailable when no binary exists.
+4. Resolved (2026-12-31): user-authenticated Claude Code binary (subscription login via
+   `claude auth login`), API key env, or supported cloud provider (Bedrock / Vertex /
+   Foundry). No in-app Claude.ai login, credential collection or storage.
 5. Resolved: Slice 1 includes a minimal flag-gated renderer room view (module hidden when
    the orchestrator flag is off); richer room controls and approvals UI follow later.
 6. Whether A2A server exposure (Slice 6) ships in this branch or is deferred to a follow-up;

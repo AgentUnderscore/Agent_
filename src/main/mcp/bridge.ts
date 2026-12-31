@@ -30,31 +30,31 @@ export function enabledMcpRows(servers: McpServerConfig[]): McpLookupRow[] {
 /** Schema of `list`: the tool takes no arguments. */
 const LIST_INPUT = { type: 'object', properties: {} }
 
+/** Build the read-only MCP lookup tool for any harness transport. */
+export function buildMcpTools(settings: Pick<SettingsService, 'read'>): ClientMcpTool[] {
+  return [
+    {
+      name: 'list',
+      description:
+        'List the MCP servers enabled for this agent. Check here before assuming a service is available.',
+      inputSchema: LIST_INPUT,
+      handler: async () => {
+        const { mcpServers } = await settings.read()
+        return text(enabledMcpRows(mcpServers))
+      }
+    }
+  ]
+}
+
 /**
  * Exposes a read-only MCP lookup to OpenCode beside the Toolbox and schedule
  * bridges, so an agent can discover its servers instead of guessing a name.
  */
 export class McpBridge extends DirectoryBridge {
   constructor(
-    private readonly settings: Pick<SettingsService, 'read'>,
+    settings: Pick<SettingsService, 'read'>,
     port: OpenCodePort
   ) {
-    super('mcp', port, () => this.listTools())
-  }
-
-  /** The one tool: list the servers enabled for this agent now. */
-  private listTools(): ClientMcpTool[] {
-    return [
-      {
-        name: 'list',
-        description:
-          'List the MCP servers enabled for this agent. Check here before assuming a service is available.',
-        inputSchema: LIST_INPUT,
-        handler: async () => {
-          const { mcpServers } = await this.settings.read()
-          return text(enabledMcpRows(mcpServers))
-        }
-      }
-    ]
+    super('mcp', port, () => buildMcpTools(settings))
   }
 }

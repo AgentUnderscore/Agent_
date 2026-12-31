@@ -1,9 +1,16 @@
 import type { RuntimeEvent } from '../../shared/harness/events'
 import type { RuntimeResponse } from '../../shared/harness/runtime'
+import {
+  answeredResult,
+  approvalRequestInput,
+  emitApprovalRequested,
+  emitQuestionAnswered,
+  emitQuestionRequested,
+  finishApprovalAnswered
+} from './broker-events'
 import { JsonRpcRequestError } from './codex-app-server'
 import { parseDelegateRequest, type DelegateSessionPort } from './delegate-tools'
-
-type Rec = Record<string, unknown>
+import { asRecord, messageOf, questionOptionLabels, str, type Rec } from './records'
 
 /** Dependencies for the server-request broker of one Codex thread. */
 export interface CodexRequestBrokerOptions {
@@ -41,18 +48,6 @@ interface PendingQuestionGroup {
   total: number
   answers: Map<string, string[]>
   resolve: (result: unknown) => void
-}
-
-function asRecord(value: unknown): Rec | null {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Rec) : null
-}
-
-function str(value: unknown): string | undefined {
-  return typeof value === 'string' && value ? value : undefined
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 function approvalDetail(params: Rec): string {
@@ -159,15 +154,7 @@ export class CodexRequestBroker {
         resolve,
         ...(turnId ? { turnId } : {})
       })
-      this.options.emit({
-        sessionId: this.options.sessionId,
-        at: this.options.now(),
-        ...(turnId ? { turnId } : {}),
-        type: 'approval.requested',
-        approvalId,
-        title,
-        ...(detail ? { detail } : {})
-      })
+      emitApprovalRequested(this.options, approvalRequestInput(approvalId, title, detail, turnId))
     })
   }
 
@@ -178,16 +165,7 @@ export class CodexRequestBroker {
     if (!pending) return { accepted: false, reason: 'No pending approval' }
     this.approvals.delete(response.approvalId)
     pending.resolve(approvalResult(pending.method, pending.params, response.decision))
-    this.options.emit({
-      sessionId: this.options.sessionId,
-      at: this.options.now(),
-      ...(pending.turnId ? { turnId: pending.turnId } : {}),
-      type: 'approval.answered',
-      approvalId: response.approvalId,
-      decision: response.decision,
-      ...(response.reason ? { reason: response.reason } : {})
-    })
-    return { accepted: true, ...(pending.turnId ? { turnId: pending.turnId } : {}) }
+    return finishApprovalAnswered(this.options, response, pending)
   }
 
   private receiveQuestions(params: Rec): Promise<unknown> {
@@ -206,20 +184,13 @@ export class CodexRequestBroker {
         const question = asRecord(raw) ?? {}
         const rawId = str(question.id) ?? `q-${index}`
         const exposed = this.questions.has(rawId) ? `${itemId}:${rawId}` : rawId
-        const options = Array.isArray(question.options)
-          ? question.options
-              .map((option) => str((asRecord(option) ?? {}).label))
-              .filter((value): value is string => Boolean(value))
-          : []
+        const options = questionOptionLabels(question)
         this.questions.set(exposed, { group, rawId, questionId: exposed })
-        this.options.emit({
-          sessionId: this.options.sessionId,
-          at: this.options.now(),
-          ...(turnId ? { turnId } : {}),
-          type: 'question.requested',
+        emitQuestionRequested(this.options, {
           questionId: exposed,
           prompt: str(question.question) ?? str(question.header) ?? 'Codex needs input',
-          ...(options.length > 0 ? { options } : {})
+          ...(options.length > 0 ? { options } : {}),
+          ...(turnId ? { turnId } : {})
         })
       })
     })
@@ -231,20 +202,17 @@ export class CodexRequestBroker {
     this.questions.delete(questionId)
     const { group, rawId } = pending
     group.answers.set(rawId, [answer])
-    this.options.emit({
-      sessionId: this.options.sessionId,
-      at: this.options.now(),
-      ...(group.turnId ? { turnId: group.turnId } : {}),
-      type: 'question.answered',
+    emitQuestionAnswered(this.options, {
       questionId,
-      answer
+      answer,
+      ...(group.turnId ? { turnId: group.turnId } : {})
     })
     if (group.answers.size >= group.total) {
       const answers: Record<string, { answers: string[] }> = {}
       for (const [id, values] of group.answers) answers[id] = { answers: values }
       group.resolve({ answers })
     }
-    return { accepted: true, ...(group.turnId ? { turnId: group.turnId } : {}) }
+    return answeredResult(group.turnId)
   }
 
   private async callDynamicTool(params: Rec): Promise<unknown> {

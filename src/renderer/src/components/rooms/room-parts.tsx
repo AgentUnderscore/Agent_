@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { cn } from 'cn'
 import { label } from '../../../../shared/labels'
 import type { Message, MessagePart } from '../../../../shared/harness/domain'
 import { FieldLabel, MetaText, Stack, Title } from '@/components/common'
@@ -11,14 +12,21 @@ const OUTPUT_CLASS =
 /** When to use: group one room detail section under a consistent semantic heading. */
 export function RoomSection({
   title,
+  headingId,
+  headingTabIndex,
   children
 }: {
   title: string
+  /** Lets a focus fallback point at the section heading. */
+  headingId?: string
+  headingTabIndex?: number
   children: ReactNode
 }): React.JSX.Element {
   return (
     <Stack as="section" gap={2}>
-      <Title as="h2">{title}</Title>
+      <Title as="h2" id={headingId} tabIndex={headingTabIndex}>
+        {title}
+      </Title>
       {children}
     </Stack>
   )
@@ -27,12 +35,30 @@ export function RoomSection({
 /** When to use: wrap one divider-separated room row as a div or list item. */
 export function RoomRow({
   as: Tag = 'div',
+  id,
+  tabIndex,
+  busy = false,
+  className,
   children
 }: {
   as?: 'div' | 'li'
+  id?: string
+  tabIndex?: number
+  /** Marks the row pending for assistive technology. */
+  busy?: boolean
+  className?: string
   children: ReactNode
 }): React.JSX.Element {
-  return <Tag className={READ_ROW_CLASS}>{children}</Tag>
+  return (
+    <Tag
+      id={id}
+      tabIndex={tabIndex}
+      aria-busy={busy || undefined}
+      className={cn(READ_ROW_CLASS, className)}
+    >
+      {children}
+    </Tag>
+  )
 }
 
 /** When to use: show a room output block as a labelled, focusable, scrollable pre. */

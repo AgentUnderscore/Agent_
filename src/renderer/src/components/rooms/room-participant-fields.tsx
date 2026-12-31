@@ -10,13 +10,17 @@ import {
   adapterSelectionMissing,
   catalogReady,
   fastModeState,
+  modeFieldVisible,
+  modeLabel,
   modelSelectable,
   reasoningEffortsFor,
   resolvedAdapterId,
   roomAdapterLabel,
   rowFastModeStale,
+  rowModeUnavailable,
   rowModelUnavailable,
   rowReasoningUnavailable,
+  selectableModes,
   type ParticipantDraft,
   type ParticipantPatch,
   type RoomAdapterCatalog
@@ -141,6 +145,41 @@ function RuntimeSelectField({
   )
 }
 
+function ModeField({
+  row,
+  number,
+  pending,
+  adapter,
+  onChange
+}: RuntimeFieldProps): React.JSX.Element | null {
+  if (!adapter || !modeFieldVisible(row, adapter)) return null
+  const modeFieldLabel = label('rooms.create.mode', { number })
+  const errorId = `room-create-participant-${row.key}-mode-error`
+  const unavailable = rowModeUnavailable(row, adapter)
+  const modes = selectableModes(adapter)
+  const staleMode =
+    row.mode !== '' && row.mode !== 'default' && !modes.includes(row.mode)
+      ? [{ value: row.mode, label: modeLabel(row.mode) }]
+      : []
+  const options = [
+    { value: DEFAULT_OPTION, label: label('rooms.mode.default') },
+    ...modes.map((mode) => ({ value: mode, label: modeLabel(mode) })),
+    ...staleMode
+  ]
+  const value = row.mode === '' || row.mode === 'default' ? DEFAULT_OPTION : row.mode
+  return (
+    <RuntimeSelectField
+      labelText={modeFieldLabel}
+      value={value}
+      options={options}
+      disabled={pending}
+      invalid={unavailable}
+      describedBy={unavailable ? errorId : undefined}
+      onChange={(next) => onChange(row.key, { mode: next === DEFAULT_OPTION ? '' : next })}
+    />
+  )
+}
+
 function ModelField({ row, number, pending, adapter, onChange }: RuntimeFieldProps): React.JSX.Element | null {
   if (!adapter || !modelSelectable(adapter)) return null
   const modelLabel = label('rooms.create.model', { number })
@@ -247,12 +286,22 @@ function StaleRuntimeSettings({
   adapter: RoomAdapterInfo | undefined
   onChange: (key: number, patch: ParticipantPatch) => void
 }): React.JSX.Element | null {
+  const modeUnavailable = rowModeUnavailable(row, adapter)
   const modelUnavailable = rowModelUnavailable(row, adapter)
   const reasoningUnavailable = !modelUnavailable && rowReasoningUnavailable(row, adapter)
   const fastStale = rowFastModeStale(row, adapter)
-  if (!adapter || (!modelUnavailable && !reasoningUnavailable && !fastStale)) return null
+  if (!adapter || (!modeUnavailable && !modelUnavailable && !reasoningUnavailable && !fastStale)) {
+    return null
+  }
   const reset: ParticipantPatch = {}
   const errors: Array<{ id: string; message: string }> = []
+  if (modeUnavailable) {
+    reset.mode = ''
+    errors.push({
+      id: `room-create-participant-${row.key}-mode-error`,
+      message: label('rooms.create.modeUnavailable')
+    })
+  }
   if (modelUnavailable) {
     reset.model = ''
     errors.push({
@@ -396,6 +445,13 @@ export function ParticipantRow({
           number={number}
           pending={pending}
           catalog={catalog}
+          onChange={onChange}
+        />
+        <ModeField
+          row={row}
+          number={number}
+          pending={pending}
+          adapter={adapter}
           onChange={onChange}
         />
         <ModelField

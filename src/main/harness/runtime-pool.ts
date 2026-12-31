@@ -10,6 +10,7 @@ import type {
   RuntimeSession
 } from '../../shared/harness/runtime'
 import type { Room, RoomParticipant } from '../../shared/harness/room'
+import { sessionTuningOptions } from './records'
 import type { RuntimeAdapterRegistry } from './registry'
 import type { RoomRegistry } from './room-registry'
 import type { HarnessStore } from './store'
@@ -53,8 +54,34 @@ interface RuntimeEntry {
   pump: Promise<void> | null
 }
 
+const RESERVED_PARTICIPANT_METADATA = new Set([
+  'nativeRef',
+  'fork',
+  'claudeSessionId',
+  'sessionRef',
+  'codexThreadId',
+  'threadId',
+  'opencodeSessionID',
+  'roomId',
+  'handle',
+  'title'
+])
+
 function participantKey(roomId: string, handle: string): string {
   return `${roomId}:${handle}`
+}
+
+function participantMetadata(metadata: Record<string, unknown> | undefined): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(metadata ?? {})) {
+    if (!RESERVED_PARTICIPANT_METADATA.has(key)) cleaned[key] = value
+  }
+  return cleaned
+}
+
+function runtimeEnded(runtime: RuntimeSession): boolean {
+  const probe = runtime as RuntimeSession & { isClosed?: () => boolean }
+  return typeof probe.isClosed === 'function' ? probe.isClosed() : false
 }
 
 function asError(error: unknown): Error {
@@ -106,7 +133,13 @@ export class RuntimePool {
     if (this.closed) throw new Error('Runtime pool is closed')
     const key = participantKey(room.id, participant.handle)
     const existing = this.entries.get(key)
-    if (existing && !existing.closed) return existing.context
+    if (existing && !existing.closed && !runtimeEnded(existing.runtime)) return existing.context
+    if (existing) {
+      existing.closed = true
+      this.entries.delete(key)
+      this.sessionIndex.delete(existing.runtime.id)
+      if (existing.runtime.nativeRef) this.sessionIndex.delete(existing.runtime.nativeRef)
+    }
     const inFlight = this.opening.get(key)
     if (inFlight) return inFlight
     const task = this.openFresh(room, participant, key).finally(() => this.opening.delete(key))
@@ -131,7 +164,7 @@ export class RuntimePool {
     this.options.rooms.attachSession(room.id, current.handle, sessionId)
     const previous = this.options.sessions.getSession(sessionId)
     const metadata: Record<string, unknown> = {
-      ...(current.metadata ?? {}),
+      ...participantMetadata(current.metadata),
       roomId: room.id,
       handle: current.handle,
       title: `${room.name} · ${current.name}`,
@@ -149,9 +182,7 @@ export class RuntimePool {
       adapter.openSession({
         sessionId,
         ...(workspace ? { workspace } : {}),
-        ...(current.model ? { model: current.model } : {}),
-        ...(reasoningEffort ? { reasoningEffort } : {}),
-        ...(fastMode !== undefined ? { fastMode } : {}),
+        ...sessionTuningOptions({ model: current.model, reasoningEffort, fastMode }),
         ...(mode ? { mode } : {}),
         metadata
       })

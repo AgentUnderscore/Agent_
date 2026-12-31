@@ -61,6 +61,8 @@ export interface RuntimeModel {
   reasoningEfforts?: string[]
   defaultReasoningEffort?: string
   serviceTiers?: Array<{ id: string; name: string }>
+  /** True when the model supports a boolean fast-mode setting. */
+  supportsFastMode?: boolean
 }
 
 /** What an adapter needs to open or reattach a runtime session. */
@@ -95,6 +97,8 @@ export interface RuntimeSession {
   events(): AsyncIterable<RuntimeEvent>
   close(): Promise<void>
   resume?(ref: string): Promise<RuntimeSession>
+  /** Open a new session continuing this session's native history. */
+  fork?(): Promise<RuntimeSession>
 }
 
 /** One harness implementation the orchestrator can probe and open sessions on. */

@@ -29,6 +29,9 @@ export interface CliProbeOptions extends Omit<CliCommandOptions, 'args'> {
   label: string
 }
 
+/** Inputs for running a harness CLI's explicit self-update command. */
+export interface CliUpdateOptions extends Omit<CliCommandOptions, 'args'> {}
+
 /** Inputs for reading the latest npm release of one harness package. */
 export interface NpmLatestOptions {
   /** Human label used in registry error messages. */
@@ -118,6 +121,13 @@ export function runCliCommand(options: CliCommandOptions): Promise<{ stdout: str
       })
     })
   })
+}
+
+/** Run a harness CLI's explicit `update` command with timeout and tree cleanup. */
+export function runCliUpdate(
+  options: CliUpdateOptions
+): Promise<{ stdout: string; stderr: string }> {
+  return runCliCommand({ ...options, args: ['update'] })
 }
 
 /** Probe a CLI's version, distinguishing missing binaries from probe failures. */

@@ -9,6 +9,7 @@ export interface ParticipantDraft {
   handle: string
   nameBlurred: boolean
   adapterId: string
+  mode: string
   model: string
   reasoningEffort: string
   fastMode: boolean
@@ -16,7 +17,10 @@ export interface ParticipantDraft {
 
 /** A partial edit to one participant row's fields. */
 export type ParticipantPatch = Partial<
-  Pick<ParticipantDraft, 'name' | 'handle' | 'adapterId' | 'model' | 'reasoningEffort' | 'fastMode'>
+  Pick<
+    ParticipantDraft,
+    'name' | 'handle' | 'adapterId' | 'mode' | 'model' | 'reasoningEffort' | 'fastMode'
+  >
 >
 
 /** Catalog state available to the room create form and its participant rows. */
@@ -32,8 +36,16 @@ const FAST_TIER_ID = 'priority'
 const ADAPTER_LABELS = new Map<string, LabelKey>([
   ['opencode', 'rooms.adapter.opencode'],
   ['codex', 'rooms.adapter.codex'],
+  ['claude', 'rooms.adapter.claude'],
   ['fake', 'rooms.adapter.fake']
 ])
+
+const MODE_LABELS = new Map<string, LabelKey>([
+  ['acceptEdits', 'rooms.mode.acceptEdits'],
+  ['plan', 'rooms.mode.plan']
+])
+
+const DEFAULT_MODE_ID = 'default'
 
 /** Localized adapter label; unknown adapter ids render as supplied. */
 export function roomAdapterLabel(adapterId: string): string {
@@ -120,8 +132,51 @@ export function fastModeState(
   const models = adapter.models ?? []
   if (models.length === 0) return { included: true, enabled: true }
   const model = selectedRowModel(row, adapter)
-  const enabled = model?.serviceTiers?.some((tier) => tier.id === FAST_TIER_ID) ?? false
+  const enabled =
+    model?.supportsFastMode === true ||
+    (model?.serviceTiers?.some((tier) => tier.id === FAST_TIER_ID) ?? false)
   return { included: true, enabled }
+}
+
+/** Distinct advertised permission modes in catalog order, excluding blank entries. */
+export function advertisedModes(adapter: RoomAdapterInfo | undefined): string[] {
+  if (!adapter) return []
+  const modes: string[] = []
+  for (const mode of adapter.capabilities.modes ?? []) {
+    if (mode === '' || modes.includes(mode)) continue
+    modes.push(mode)
+  }
+  return modes
+}
+
+/** Advertised modes offered in the picker, omitting the synthetic default entry. */
+export function selectableModes(adapter: RoomAdapterInfo | undefined): string[] {
+  return advertisedModes(adapter).filter((mode) => mode !== DEFAULT_MODE_ID)
+}
+
+/** Localized mode label; unknown advertised modes render as supplied. */
+export function modeLabel(mode: string): string {
+  const key = MODE_LABELS.get(mode)
+  return key ? label(key) : mode
+}
+
+/** Whether the permission mode picker should render for the row. */
+export function modeFieldVisible(
+  row: ParticipantDraft,
+  adapter: RoomAdapterInfo | undefined
+): boolean {
+  if (!adapter) return false
+  if (advertisedModes(adapter).length > 1) return true
+  return rowModeUnavailable(row, adapter)
+}
+
+/** True when an explicitly selected mode is no longer advertised by the adapter. */
+export function rowModeUnavailable(
+  row: ParticipantDraft,
+  adapter: RoomAdapterInfo | undefined
+): boolean {
+  if (!adapter || row.mode === '') return false
+  return !advertisedModes(adapter).includes(row.mode)
 }
 
 /** True when an explicitly selected model is no longer offered by the adapter catalog. */

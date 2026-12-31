@@ -4,6 +4,7 @@ import type {
   RoomAdapterInfo,
   RoomSnapshot
 } from '../../../shared/harness/room'
+import type { RuntimeResponse } from '../../../shared/harness/runtime'
 
 /** The renderer store contract for experimental peer rooms. */
 export interface RoomsState {
@@ -49,8 +50,14 @@ export interface RoomsState {
   cancelPending: Record<string, boolean>
   /** Per-task cancellation failure message. */
   cancelErrors: Record<string, string | null>
+  /** Per-prompt pending state while a response is in flight. */
+  responsePending: Record<string, boolean>
+  /** Per-prompt response failure message. */
+  responseErrors: Record<string, string | null>
   /** Last outcome for the page's polite live region. */
   liveMessage: string | null
+  /** Bumps on each announcement so repeated identical text re-announces. */
+  liveRevision: number
   /** Subscribe to room changes and load the room list. */
   start(): void
   /** Unsubscribe when the last mounted room view leaves. */
@@ -71,6 +78,8 @@ export interface RoomsState {
   postMessage(roomId: string, text: string): Promise<boolean>
   /** Request one task's cancellation, then refresh the snapshot. */
   cancelTask(roomId: string, taskId: string): Promise<boolean>
+  /** Answer one pending approval or question, then refresh the snapshot. */
+  respond(roomId: string, handle: string, response: RuntimeResponse): Promise<boolean>
   /** Update one room's composer draft. */
   setDraft(roomId: string, text: string): void
 }

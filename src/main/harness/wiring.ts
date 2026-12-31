@@ -2,6 +2,13 @@ import { app } from 'electron'
 import { join } from 'node:path'
 import type { OpenCodePort } from '../opencode/port'
 import type { OpenCodeSupervisor } from '../opencode/supervisor'
+import type { SettingsService } from '../settings'
+import { resolveClaudeLaunch } from './claude-locate'
+import {
+  fetchLatestClaudeVersion,
+  probeClaude,
+  upgradeClaude
+} from './claude-probe'
 import {
   fetchLatestCodexVersion,
   probeCodexVersion,
@@ -10,6 +17,7 @@ import {
 import type { DelegateSessionPort } from './delegate-tools'
 import { harnessOrchestratorEnabled } from './feature'
 import { createHarnessFoundation, type HarnessFoundation } from './foundation'
+import type { HostToolRegistry } from './host-tools'
 import {
   fetchLatestOpenCodeVersion,
   probeOpenCodeVersion,
@@ -18,11 +26,16 @@ import {
 import type { PeerRoomOrchestrator } from './room-orchestrator'
 import { HarnessService } from './service'
 
-/** Create the harness status/updater service backed by the OpenCode and Codex CLI probes. */
+/** Settings reads needed to resolve a manual Claude executable path. */
+type ClaudePathSettings = Pick<SettingsService, 'read'>
+
+/** Create the harness status/updater service backed by the OpenCode, Codex and Claude probes. */
 export function createHarnesses(
   supervisor: OpenCodeSupervisor,
-  port: OpenCodePort
+  port: OpenCodePort,
+  settings: ClaudePathSettings
 ): HarnessService {
+  const claudePath = async (): Promise<string | undefined> => (await settings.read()).claudePath
   return new HarnessService({
     probeVersion: probeOpenCodeVersion,
     serverVersion: () => supervisor.status().version,
@@ -33,6 +46,11 @@ export function createHarnesses(
       probeVersion: () => probeCodexVersion(),
       fetchLatest: fetchLatestCodexVersion,
       upgrade: () => upgradeCodex()
+    },
+    claude: {
+      probeVersion: async () => probeClaude({ manualPath: await claudePath() }),
+      fetchLatest: fetchLatestClaudeVersion,
+      upgrade: async () => upgradeClaude({ manualPath: await claudePath() })
     }
   })
 }
@@ -55,12 +73,20 @@ export function createDelegatePort(
 /** Build the experimental harness foundation only when the opt-in flag is set. */
 export function createHarnessOrchestrator(
   port: OpenCodePort,
-  delegate: DelegateSessionPort
+  delegate: DelegateSessionPort,
+  hostTools: HostToolRegistry,
+  settings: ClaudePathSettings
 ): HarnessFoundation | null {
   if (!harnessOrchestratorEnabled()) return null
   return createHarnessFoundation(join(app.getPath('userData'), 'harness-orchestrator.db'), {
     port,
     delegate,
-    workspaceRoot: join(app.getPath('userData'), 'harness-workspaces')
+    hostTools,
+    workspaceRoot: join(app.getPath('userData'), 'harness-workspaces'),
+    claude: {
+      hostTools,
+      locate: async () =>
+        resolveClaudeLaunch({ manualPath: (await settings.read()).claudePath })
+    }
   })
 }

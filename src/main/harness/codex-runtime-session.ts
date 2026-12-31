@@ -16,6 +16,13 @@ import {
 import { CodexEventMapper } from './codex-event-map'
 import { CodexRequestBroker } from './codex-request-broker'
 import { buildDelegateDynamicTool, type DelegateSessionPort } from './delegate-tools'
+import { messageOf } from './records'
+import {
+  acceptedReceipt,
+  beginCommand,
+  rejected,
+  respondToSession
+} from './runtime-commands'
 import { RuntimeEventQueue } from './runtime-event-queue'
 
 const FAST_SERVICE_TIER = 'priority'
@@ -62,19 +69,6 @@ interface SessionState {
   busy: boolean
   closed: boolean
   queued: RuntimeInput[]
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function rejected(
-  commandId: string,
-  mode: Receipt['mode'],
-  attemptId: string,
-  reason: string
-): Receipt {
-  return { commandId, status: 'rejected', mode, attemptId, reason }
 }
 
 function localPathOf(uri: string): string | null {
@@ -255,8 +249,8 @@ async function sendInput(
   input: RuntimeInput,
   mode: RuntimeInputMode
 ): Promise<Receipt> {
-  const commandId = state.idFactory()
-  if (state.closed) return rejected(commandId, mode, state.nativeRef, 'Session is closed')
+  const { commandId, rejection } = beginCommand(state, mode)
+  if (rejection) return rejection
   if (state.busy) {
     if (mode === 'steer' && state.activeTurnId) {
       try {
@@ -265,12 +259,7 @@ async function sendInput(
           expectedTurnId: state.activeTurnId,
           input: toUserInput(input)
         })
-        return {
-          commandId,
-          status: 'accepted',
-          mode: 'steer',
-          attemptId: state.activeTurnId
-        }
+        return acceptedReceipt(commandId, 'steer', state.activeTurnId)
       } catch (error) {
         return rejected(commandId, 'steer', state.activeTurnId, messageOf(error))
       }
@@ -292,12 +281,7 @@ async function sendInput(
     const turnId = result.turn?.id
     if (turnId) state.activeTurnId = turnId
     if (!turnId) state.busy = false
-    return {
-      commandId,
-      status: 'accepted',
-      mode,
-      attemptId: turnId ?? commandId
-    }
+    return acceptedReceipt(commandId, mode, turnId ?? commandId)
   } catch (error) {
     state.busy = false
     return rejected(commandId, mode, state.activeTurnId ?? state.nativeRef, messageOf(error))
@@ -305,31 +289,18 @@ async function sendInput(
 }
 
 async function interruptTurn(state: SessionState, mode: 'interrupt' | 'cancel'): Promise<Receipt> {
-  const commandId = state.idFactory()
-  if (state.closed) return rejected(commandId, mode, state.nativeRef, 'Session is closed')
+  const { commandId, rejection } = beginCommand(state, mode)
+  if (rejection) return rejection
   const turnId = state.activeTurnId
   if (!turnId) return rejected(commandId, mode, state.nativeRef, 'No active turn')
   try {
     await state.server.request('turn/interrupt', { threadId: state.nativeRef, turnId })
     state.broker.cancelPending()
     if (mode === 'cancel') state.queued = []
-    return { commandId, status: 'accepted', mode, attemptId: turnId }
+    return acceptedReceipt(commandId, mode, turnId)
   } catch (error) {
     return rejected(commandId, mode, turnId, messageOf(error))
   }
-}
-
-async function respondToRequest(state: SessionState, response: RuntimeResponse): Promise<Receipt> {
-  const commandId = state.idFactory()
-  if (state.closed) {
-    return rejected(commandId, 'respond', state.nativeRef, 'Session is closed')
-  }
-  const result = state.broker.respond(response)
-  const attemptId = result.turnId ?? state.activeTurnId ?? state.nativeRef
-  if (!result.accepted) {
-    return rejected(commandId, 'respond', attemptId, result.reason ?? 'Response was rejected')
-  }
-  return { commandId, status: 'accepted', mode: 'respond', attemptId }
 }
 
 async function closeSession(state: SessionState): Promise<void> {
@@ -407,24 +378,18 @@ export class CodexRuntimeSession implements RuntimeSession {
   }
 
   /** Start a turn, steer the active turn, or queue input locally while busy. */
-  send(input: RuntimeInput, mode: RuntimeInputMode): Promise<Receipt> {
-    return sendInput(this.state, input, mode)
-  }
+  send = (input: RuntimeInput, mode: RuntimeInputMode): Promise<Receipt> =>
+    sendInput(this.state, input, mode)
 
   /** Interrupt the active Codex turn while keeping queued input. */
-  interrupt(): Promise<Receipt> {
-    return interruptTurn(this.state, 'interrupt')
-  }
+  interrupt = (): Promise<Receipt> => interruptTurn(this.state, 'interrupt')
 
   /** Interrupt the active Codex turn and drop queued input. */
-  cancel(): Promise<Receipt> {
-    return interruptTurn(this.state, 'cancel')
-  }
+  cancel = (): Promise<Receipt> => interruptTurn(this.state, 'cancel')
 
   /** Answer a pending approval or clarifying question. */
-  respond(response: RuntimeResponse): Promise<Receipt> {
-    return respondToRequest(this.state, response)
-  }
+  respond = (response: RuntimeResponse): Promise<Receipt> =>
+    respondToSession(this.state, this.state.activeTurnId, response)
 
   /** Stream normalized runtime events until the session closes or exits. */
   events(): AsyncIterable<RuntimeEvent> {

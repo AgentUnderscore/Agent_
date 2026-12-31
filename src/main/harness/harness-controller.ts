@@ -118,6 +118,8 @@ export class HarnessController {
     const serverVersion = this.options.serverVersion?.()
     const version = probe.status === 'found' ? probe.version : serverVersion
     const probeError = probe.status === 'error' && !version ? probe.message : undefined
+    const path = 'path' in probe ? probe.path : undefined
+    const auth = 'auth' in probe ? probe.auth : undefined
     let latestVersion = this.status.latestVersion
     let latestError: string | undefined
     const stale =
@@ -148,6 +150,8 @@ export class HarnessController {
       latestVersion,
       latestError,
       probeError,
+      ...(path ? { path } : {}),
+      ...(auth ? { auth } : {}),
       updating: this.updating,
       checkedAt: now
     }

@@ -6,7 +6,7 @@
  */
 
 import { A2uiBridge } from './a2ui/bridge'
-import type { A2uiSurfaceSink } from './a2ui/bridge-tools'
+import { buildA2uiTools, type A2uiSurfaceSink } from './a2ui/bridge-tools'
 import { createA2uiChooser } from './a2ui/choose'
 import { A2uiService } from './a2ui/service'
 import type { BrowserBridge } from './browser/bridge'
@@ -14,15 +14,18 @@ import type { BrowserService } from './browser/service'
 import { createBrowserWiring, withBrowserSessionTeardown } from './browser/wiring'
 import type { DecisionService } from './decisions/service'
 import { DelegateBridge } from './harness/delegate-bridge'
-import type { DelegateSessionPort } from './harness/delegate-tools'
-import { McpBridge } from './mcp/bridge'
+import { buildDelegateTools, type DelegateSessionPort } from './harness/delegate-tools'
+import { HostToolRegistry } from './harness/host-tools'
+import { buildMcpTools, McpBridge } from './mcp/bridge'
 import { withMcpBridges } from './opencode/adapter/directory-bridge'
 import type { OpenCodePort } from './opencode/port'
 import type { ScreenService } from './screen/service'
 import { ScheduleBridge } from './schedules/bridge'
+import { buildScheduleTools } from './schedules/bridge-tools'
 import type { ScheduleProposalService } from './schedules/proposals'
 import type { SettingsService } from './settings'
 import { ToolboxBridge } from './tools/bridge'
+import { buildBridgeTools } from './tools/bridge-tools'
 import type { ToolboxService } from './tools/service'
 
 /** Optional experimental bridges wired only when the harness orchestrator is enabled. */
@@ -43,6 +46,8 @@ export interface McpBridgeSet {
   port: OpenCodePort
   /** Present only when the experimental peer-room delegate tool is opted in. */
   delegateBridge?: DelegateBridge
+  /** Bridge tool handlers shared with non-OpenCode harness transports. */
+  hostTools: HostToolRegistry
 }
 
 /**
@@ -64,11 +69,23 @@ export function createMcpBridges(
   const sink: A2uiSurfaceSink = async (sessionID, input) => {
     await a2ui.recordSurface(sessionID, input)
   }
-  const a2uiBridge = new A2uiBridge(adapterPort, sink, createA2uiChooser(decisions, settings))
-  const { browser, browserBridge, screen } = createBrowserWiring(adapterPort, decisions, settings)
+  const a2uiChooser = createA2uiChooser(decisions, settings)
+  const a2uiBridge = new A2uiBridge(adapterPort, sink, a2uiChooser)
+  const { browser, browserBridge, screen, browserTools } = createBrowserWiring(
+    adapterPort,
+    decisions,
+    settings
+  )
   const delegateBridge = options.delegate
     ? new DelegateBridge(adapterPort, options.delegate)
     : undefined
+  const hostTools = new HostToolRegistry()
+  if (options.delegate) hostTools.register('room', () => buildDelegateTools(options.delegate!))
+  hostTools.register('toolbox', () => buildBridgeTools(toolbox))
+  hostTools.register('schedules', () => buildScheduleTools(scheduleProposals))
+  hostTools.register('mcp', () => buildMcpTools(settings))
+  hostTools.register('a2ui', () => buildA2uiTools(sink, a2uiChooser))
+  hostTools.register('app_browser', browserTools)
   const bridges = [
     toolboxBridge,
     scheduleBridge,
@@ -94,6 +111,7 @@ export function createMcpBridges(
     browserBridge,
     screen,
     port,
+    hostTools,
     ...(delegateBridge ? { delegateBridge } : {})
   }
 }

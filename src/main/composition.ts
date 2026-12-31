@@ -58,6 +58,7 @@ import { createElectronUpdateBackend } from './updates/backend'
 import { UpdateService } from './updates/service'
 import type { HarnessService } from './harness/service'
 import type { HarnessFoundation } from './harness/foundation'
+import type { HostToolRegistry } from './harness/host-tools'
 import type { DelegateBridge } from './harness/delegate-bridge'
 import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
 import {
@@ -354,6 +355,23 @@ function createUpdates(settings: SettingsService, channel: AppChannel): UpdateSe
   return updates
 }
 
+/** Create the opt-in harness orchestrator and expose its reference to the chat stack. */
+function createHarnessFoundationFor(
+  port: OpenCodePort,
+  hostTools: HostToolRegistry,
+  settings: SettingsService,
+  orchestrator: { current: PeerRoomOrchestrator | null }
+): HarnessFoundation | null {
+  const foundation = createHarnessOrchestrator(
+    port,
+    createDelegatePort(() => orchestrator.current),
+    hostTools,
+    settings
+  )
+  orchestrator.current = foundation?.orchestrator ?? null
+  return foundation
+}
+
 /** Tool storage beside the app's other data. */
 function createToolbox(): ToolboxService {
   return new ToolboxService(
@@ -414,11 +432,12 @@ export function createServices(channel: AppChannel): Services {
   })
   review.bind(scheduling.scheduler)
   wireBroker(broker, core.mcpConfig)
-  const foundation = createHarnessOrchestrator(
+  const foundation = createHarnessFoundationFor(
     port,
-    createDelegatePort(() => orchestratorRef.current)
+    bridges.hostTools,
+    settings,
+    orchestratorRef
   )
-  orchestratorRef.current = foundation?.orchestrator ?? null
   return {
     channel,
     ...core,
@@ -427,7 +446,7 @@ export function createServices(channel: AppChannel): Services {
     broker,
     decisions,
     updates,
-    harnesses: createHarnesses(supervisor, port),
+    harnesses: createHarnesses(supervisor, port, settings),
     chatRunner,
     ...bridges,
     supervisor,

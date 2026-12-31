@@ -120,6 +120,7 @@ interface FakeApi {
     postRoomMessage: ReturnType<typeof vi.fn>
     cancelRoomTask: ReturnType<typeof vi.fn>
     listRoomAdapters: ReturnType<typeof vi.fn>
+    respondRoom: ReturnType<typeof vi.fn>
   }
 }
 
@@ -134,7 +135,8 @@ function installApi(): FakeApi {
       taskIds: []
     })),
     cancelRoomTask: vi.fn(async () => [] as Task[]),
-    listRoomAdapters: vi.fn(async () => [OPENCODE_ADAPTER] as RoomAdapterInfo[])
+    listRoomAdapters: vi.fn(async () => [OPENCODE_ADAPTER] as RoomAdapterInfo[]),
+    respondRoom: vi.fn(async () => null)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return { api }

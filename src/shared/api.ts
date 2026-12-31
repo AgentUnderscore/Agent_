@@ -159,6 +159,8 @@ export interface DesktopApi {
   refreshHarness(harness?: HarnessId): Promise<HarnessSnapshot>
   /** Run the explicit harness upgrade action and return the new status. */
   upgradeHarness(harness?: HarnessId): Promise<HarnessSnapshot>
+  /** Save or clear the manual Claude Code executable path and re-probe Claude. */
+  setClaudePath(input: { path: string | null }): Promise<HarnessSnapshot>
   /** Pushes whenever harness status changes; returns an unsubscribe callback. */
   onHarnessState(listener: (snapshot: HarnessSnapshot) => void): () => void
   /** Experimental peer rooms; all refuse when the orchestrator flag is off. */

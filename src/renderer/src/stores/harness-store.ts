@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import { HARNESS_IDS, type HarnessId, type HarnessSnapshot } from '../../../shared/harness'
 import { messageOf } from './store-utils'
 
-/** One renderer-initiated harness probe or upgrade action. */
-export type HarnessAction = 'refresh' | 'upgrade'
+/** One renderer-initiated harness probe, upgrade or path action. */
+export type HarnessAction = 'refresh' | 'upgrade' | 'setPath'
 
 /** Which harness operation produced a per-harness store error. */
 export type HarnessErrorSource = HarnessAction
@@ -28,19 +28,24 @@ interface HarnessStore {
   retryLoad(): Promise<void>
   refresh(harness?: HarnessId): Promise<void>
   upgrade(harness?: HarnessId): Promise<void>
+  setClaudePath(path: string | null): Promise<void>
 }
 
 let unsubscribe: (() => void) | null = null
 let pushClock = 0
 let stateClock = 0
-let lastPushAt: Record<HarnessId, number> = { opencode: 0, codex: 0 }
+let lastPushAt: Record<HarnessId, number> = harnessMap(0)
+
+function harnessMap<T>(value: T): Record<HarnessId, T> {
+  return Object.fromEntries(HARNESS_IDS.map((id) => [id, value])) as Record<HarnessId, T>
+}
 
 function emptyActions(): HarnessActionMap {
-  return { opencode: null, codex: null }
+  return harnessMap(null)
 }
 
 function emptyErrors(): HarnessErrorMap {
-  return { opencode: null, codex: null }
+  return harnessMap(null)
 }
 
 function harnessFree(state: HarnessStore, id: HarnessId): boolean {
@@ -124,7 +129,7 @@ export const useHarnessStore = create<HarnessStore>()((set, get) => ({
     if (!unsubscribe) {
       unsubscribe = window.api.onHarnessState((snapshot) => {
         pushClock += 1
-        lastPushAt = { opencode: pushClock, codex: pushClock }
+        lastPushAt = harnessMap(pushClock)
         stateClock += 1
         set({ snapshot, loadError: null })
       })
@@ -152,6 +157,12 @@ export const useHarnessStore = create<HarnessStore>()((set, get) => ({
     const target = harness ?? 'opencode'
     await runHarnessAction(set, get, 'upgrade', [target], () =>
       harness === undefined ? window.api.upgradeHarness() : window.api.upgradeHarness(harness)
+    )
+  },
+
+  async setClaudePath(path) {
+    await runHarnessAction(set, get, 'setPath', ['claude'], () =>
+      window.api.setClaudePath({ path })
     )
   }
 }))

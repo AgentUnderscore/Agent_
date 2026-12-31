@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { classifyHarnessHealth, compareHarnessVersions } from './harness'
+import {
+  CLAUDE_INSTALL_COMMAND,
+  CLAUDE_INSTALL_COMMAND_UNIX,
+  CLAUDE_INSTALL_URL,
+  CLAUDE_LOGIN_COMMAND,
+  CLAUDE_MIN_VERSION,
+  HARNESS_IDS,
+  classifyHarnessHealth,
+  compareHarnessVersions,
+  harnessActionInputSchema,
+  isHarnessId,
+  setClaudePathInputSchema
+} from './harness'
 
 describe('compareHarnessVersions', () => {
   it('treats equal versions and different leading v prefixes as equal', () => {
@@ -155,5 +167,81 @@ describe('classifyHarnessHealth', () => {
         error: 'probe failed'
       })
     ).toBe('ok')
+  })
+
+  it('classifies Claude Code against the 2.1.327 minimum version', () => {
+    expect(CLAUDE_MIN_VERSION).toBe('2.1.327')
+    expect(
+      classifyHarnessHealth({
+        installed: true,
+        version: '2.1.326',
+        minimumVersion: CLAUDE_MIN_VERSION
+      })
+    ).toBe('update-required')
+    expect(
+      classifyHarnessHealth({
+        installed: true,
+        version: '2.1.327',
+        minimumVersion: CLAUDE_MIN_VERSION
+      })
+    ).toBe('ok')
+    expect(
+      classifyHarnessHealth({
+        installed: true,
+        version: '2.1.327',
+        minimumVersion: CLAUDE_MIN_VERSION,
+        latestVersion: '2.1.340'
+      })
+    ).toBe('update-available')
+  })
+})
+
+describe('Claude harness constants', () => {
+  it('exposes install, unix install, documentation and login hints', () => {
+    expect(CLAUDE_INSTALL_COMMAND).toBe('irm https://claude.ai/install.ps1 | iex')
+    expect(CLAUDE_INSTALL_COMMAND_UNIX).toBe('curl -fsSL https://claude.ai/install.sh | bash')
+    expect(CLAUDE_INSTALL_URL).toBe('https://docs.claude.com/en/docs/claude-code/setup')
+    expect(CLAUDE_LOGIN_COMMAND).toBe('claude auth login')
+  })
+})
+
+describe('harness ids and action input', () => {
+  it('includes claude in HARNESS_IDS and accepts only known harness ids', () => {
+    expect(HARNESS_IDS).toEqual(['opencode', 'codex', 'claude'])
+    expect(isHarnessId('claude')).toBe(true)
+    expect(isHarnessId('opencode')).toBe(true)
+    expect(isHarnessId('codex')).toBe(true)
+    expect(isHarnessId('cursor')).toBe(false)
+    expect(isHarnessId(undefined)).toBe(false)
+  })
+
+  it('normalizes harness action inputs and rejects unknown ids', () => {
+    expect(harnessActionInputSchema.parse('claude')).toBe('claude')
+    expect(harnessActionInputSchema.parse({ harness: 'claude' })).toBe('claude')
+    expect(harnessActionInputSchema.parse({})).toBeUndefined()
+    expect(harnessActionInputSchema.parse({ harness: undefined })).toBeUndefined()
+    expect(harnessActionInputSchema.parse(null)).toBeUndefined()
+    expect(harnessActionInputSchema.parse(undefined)).toBeUndefined()
+    expect(() => harnessActionInputSchema.parse('cursor')).toThrow()
+    expect(() => harnessActionInputSchema.parse({ harness: 'cursor' })).toThrow()
+  })
+})
+
+describe('setClaudePathInputSchema', () => {
+  it('trims a provided path and treats null or empty input as clearing', () => {
+    expect(setClaudePathInputSchema.parse({ path: '  /usr/local/bin/claude  ' })).toEqual({
+      path: '/usr/local/bin/claude'
+    })
+    expect(setClaudePathInputSchema.parse({ path: null })).toEqual({ path: null })
+    expect(setClaudePathInputSchema.parse({ path: '' })).toEqual({ path: null })
+    expect(setClaudePathInputSchema.parse({ path: '   ' })).toEqual({ path: null })
+  })
+
+  it('rejects a missing, non-string or overlong path', () => {
+    expect(() => setClaudePathInputSchema.parse({})).toThrow()
+    expect(() => setClaudePathInputSchema.parse({ path: 42 })).toThrow()
+    expect(() =>
+      setClaudePathInputSchema.parse({ path: 'x'.repeat(1025) })
+    ).toThrow()
   })
 })

@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HarnessSnapshot, HarnessStatus } from '../../../../shared/harness'
+import {
+  CLAUDE_MIN_VERSION,
+  type HarnessSnapshot,
+  type HarnessStatus
+} from '../../../../shared/harness'
 import { label } from '../../../../shared/labels'
 import { NotificationStack } from '@/components/notifications/notification-stack'
 import { SettingsPane } from '@/components/settings/settings-pane'
@@ -38,6 +42,14 @@ function snapshot(
       updating: false,
       checkedAt: 100,
       ...codexPatch
+    },
+    claude: {
+      id: 'claude',
+      health: 'missing',
+      installed: false,
+      minimumVersion: CLAUDE_MIN_VERSION,
+      updating: false,
+      checkedAt: 100
     }
   }
 }
@@ -52,7 +64,8 @@ function installApi(): {
     onHarnessState: vi.fn(() => () => {}),
     getHarnessState: vi.fn(async () => snapshot()),
     refreshHarness: vi.fn(async () => snapshot()),
-    upgradeHarness: vi.fn(async () => snapshot({ health: 'ok', version: '2.6.0', checkedAt: 300 }))
+    upgradeHarness: vi.fn(async () => snapshot({ health: 'ok', version: '2.6.0', checkedAt: 300 })),
+    setClaudePath: vi.fn(async () => snapshot())
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return api
@@ -65,8 +78,8 @@ function resetHarnessStore(): void {
   useHarnessStore.setState({
     snapshot: null,
     loadError: null,
-    actions: { opencode: null, codex: null },
-    errors: { opencode: null, codex: null },
+    actions: { opencode: null, codex: null, claude: null },
+    errors: { opencode: null, codex: null, claude: null },
     started: false,
     loading: false
   })
@@ -450,7 +463,8 @@ describe('HarnessNotice', () => {
       snapshot: base,
       errors: {
         opencode: { message: 'upgrade crashed', source: 'upgrade' },
-        codex: null
+        codex: null,
+        claude: null
       }
     })
     const first = render(<HarnessNotice />)
@@ -464,7 +478,8 @@ describe('HarnessNotice', () => {
       snapshot: base,
       errors: {
         opencode: { message: 'refresh failed', source: 'refresh' },
-        codex: null
+        codex: null,
+        claude: null
       }
     })
     render(<HarnessNotice />)
@@ -538,7 +553,8 @@ describe('HarnessNotice', () => {
         snapshot: snapshot({ health: 'ok', version: '2.6.0', checkedAt: 400 }),
         errors: {
           opencode: { message: 'network down', source: 'refresh' },
-          codex: null
+          codex: null,
+          claude: null
         }
       })
     })
@@ -804,10 +820,11 @@ describe('HarnessNotice', () => {
           latestVersion: '0.150.0'
         }
       ),
-      actions: { opencode: null, codex: 'upgrade' },
+      actions: { opencode: null, codex: 'upgrade', claude: null },
       errors: {
         opencode: null,
-        codex: { message: 'codex failed', source: 'upgrade' }
+        codex: { message: 'codex failed', source: 'upgrade' },
+        claude: null
       }
     })
     render(<HarnessNotice />)
@@ -827,10 +844,11 @@ describe('HarnessNotice', () => {
         },
         {}
       ),
-      actions: { opencode: null, codex: 'refresh' },
+      actions: { opencode: null, codex: 'refresh', claude: null },
       errors: {
         opencode: null,
-        codex: { message: 'codex failed', source: 'upgrade' }
+        codex: { message: 'codex failed', source: 'upgrade' },
+        claude: null
       }
     })
     let finish!: (value: HarnessSnapshot) => void

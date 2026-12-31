@@ -68,6 +68,7 @@ export class SettingsService {
       autoPaidFallback: parsed.data.autoPaidFallback ?? false,
       workspaceRoot: parsed.data.workspaceRoot,
       imagesRoot: parsed.data.imagesRoot,
+      claudePath: parsed.data.claudePath,
       terminalPalette: parsed.data.terminalPalette ?? 'pastel',
       thinkingTextSize: parsed.data.thinkingTextSize ?? 'small',
       toolTextSize: parsed.data.toolTextSize ?? 'small',
@@ -167,6 +168,7 @@ export class SettingsService {
       Pick<
         Settings,
         | 'showOpenCodeAgents'
+        | 'claudePath'
         | 'autoPaidFallback'
         | 'terminalPalette'
         | 'thinkingTextSize'
@@ -195,4 +197,16 @@ export class SettingsService {
     }
     return next
   }
+}
+
+/** Set or clear the manual Claude Code executable path, requiring an absolute path. */
+export async function setClaudePath(
+  settings: SettingsService,
+  path: string | null
+): Promise<Settings> {
+  const trimmed = path?.trim()
+  if (trimmed && !isAbsolute(trimmed)) {
+    throw new Error('Claude executable path must be absolute')
+  }
+  return settings.setPreference({ claudePath: trimmed || undefined })
 }

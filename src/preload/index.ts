@@ -52,6 +52,7 @@ const api: DesktopApi = {
   getHarnessState: () => ipcRenderer.invoke('harness:getState'),
   refreshHarness: (harness) => ipcRenderer.invoke('harness:refresh', harness),
   upgradeHarness: (harness) => ipcRenderer.invoke('harness:upgrade', harness),
+  setClaudePath: (input) => ipcRenderer.invoke('harness:setClaudePath', input),
   onHarnessState: (listener) => {
     const handler = (_event: unknown, snapshot: HarnessSnapshot): void => listener(snapshot)
     ipcRenderer.on('harness:stateChanged', handler)

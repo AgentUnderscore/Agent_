@@ -4,7 +4,7 @@ import {
   fetchLatestNpmVersion,
   parseSemver,
   probeCliVersion,
-  runCliCommand,
+  runCliUpdate,
   type CliLaunchSpec
 } from './harness-cli'
 import { terminateProcessTree } from './process-tree'
@@ -54,10 +54,9 @@ export async function fetchLatestCodexVersion(): Promise<string> {
 
 /** Run the explicit `codex update` action on the user's machine. */
 export async function upgradeCodex(options: CodexProbeOptions = {}): Promise<void> {
-  await runCliCommand({
+  await runCliUpdate({
     name: 'codex',
     launch: launchOf(options),
-    args: ['update'],
     timeoutMs: options.timeoutMs ?? UPGRADE_TIMEOUT_MS,
     ...(options.spawn ? { spawn: options.spawn } : {}),
     terminate: (child) => terminateProcessTree(child)

@@ -72,7 +72,11 @@ function installApi(): void {
     onHarnessState: vi.fn(() => () => {}),
     getHarnessState: vi.fn(async () => {
       throw new Error('unavailable in test')
-    })
+    }),
+    setClaudePath: vi.fn(async () => {
+      throw new Error('unavailable in test')
+    }),
+    respondRoom: vi.fn(async () => null)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
 }
@@ -90,8 +94,8 @@ beforeEach(() => {
   useHarnessStore.setState({
     snapshot: null,
     loadError: null,
-    actions: { opencode: null, codex: null },
-    errors: { opencode: null, codex: null },
+    actions: { opencode: null, codex: null, claude: null },
+    errors: { opencode: null, codex: null, claude: null },
     started: false,
     loading: false
   })

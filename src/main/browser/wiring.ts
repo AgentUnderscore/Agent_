@@ -3,11 +3,13 @@
  * and the client-MCP browser bridge that attaches screen reports to content tools.
  */
 
+import type { ClientMcpTool } from '@opencode/client/mcp'
 import type { DecisionService } from '../decisions/service'
 import type { OpenCodePort } from '../opencode/port'
 import { ScreenService } from '../screen/service'
 import type { SettingsService } from '../settings'
 import { BrowserBridge } from './bridge'
+import { buildBrowserTools, type BrowserToolkit } from './bridge-tools'
 import { createBrowserToolkit } from './drive'
 import { createBrowserService } from './electron-browser'
 import type { BrowserService } from './service'
@@ -17,6 +19,8 @@ export interface BrowserWiring {
   browser: BrowserService
   browserBridge: BrowserBridge
   screen: ScreenService
+  /** The same browser tool definitions, reusable by non-OpenCode host tool transports. */
+  browserTools: () => ClientMcpTool[]
 }
 
 /**
@@ -30,12 +34,15 @@ export function createBrowserWiring(
 ): BrowserWiring {
   const browser = createBrowserService()
   const screen = new ScreenService(decisions, { settings })
-  const browserBridge = new BrowserBridge(
-    (sessionID) =>
-      createBrowserToolkit(browser, sessionID, decisions, (request) => screen.screen(request)),
-    adapterPort
-  )
-  return { browser, browserBridge, screen }
+  const resolveToolkit = (sessionID?: string): BrowserToolkit =>
+    createBrowserToolkit(browser, sessionID, decisions, (request) => screen.screen(request))
+  const browserBridge = new BrowserBridge(resolveToolkit, adapterPort)
+  return {
+    browser,
+    browserBridge,
+    screen,
+    browserTools: () => buildBrowserTools(resolveToolkit)
+  }
 }
 
 /**

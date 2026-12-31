@@ -7,6 +7,7 @@ function Box({
   tabIndex,
   className,
   role,
+  labelledBy,
   children
 }: {
   as: React.ElementType
@@ -16,10 +17,18 @@ function Box({
   tabIndex?: number
   className: string
   role?: React.AriaRole
+  /** Id of the heading that names a list or group. */
+  labelledBy?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <Tag id={id} tabIndex={tabIndex} className={className} role={role}>
+    <Tag
+      id={id}
+      tabIndex={tabIndex}
+      className={className}
+      role={role}
+      aria-labelledby={labelledBy}
+    >
       {children}
     </Tag>
   )
@@ -32,16 +41,28 @@ function Box({
 export function Title({
   as: Tag = 'span',
   truncate = false,
+  id,
+  tabIndex,
   className,
   children
 }: {
   as?: 'span' | 'p' | 'div' | 'h1' | 'h2' | 'h3'
   truncate?: boolean
+  /** Lets another element point at this title. */
+  id?: string
+  /** -1 makes a heading a programmatic focus target. */
+  tabIndex?: number
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <Tag className={cn('text-sm font-medium', truncate && 'truncate', className)}>{children}</Tag>
+    <Tag
+      id={id}
+      tabIndex={tabIndex}
+      className={cn('text-sm font-medium', truncate && 'truncate', className)}
+    >
+      {children}
+    </Tag>
   )
 }
 
@@ -128,6 +149,7 @@ export function Stack({
   gap = 3,
   id,
   tabIndex,
+  labelledBy,
   className,
   children
 }: {
@@ -138,6 +160,8 @@ export function Stack({
   id?: string
   /** -1 for a focus fallback container; it stays out of the tab order. */
   tabIndex?: number
+  /** Id of the heading that names a list or group. */
+  labelledBy?: string
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
@@ -146,6 +170,7 @@ export function Stack({
       as={Tag}
       id={id}
       tabIndex={tabIndex}
+      labelledBy={labelledBy}
       className={cn('flex flex-col', STACK_GAP[gap], className)}
     >
       {children}
