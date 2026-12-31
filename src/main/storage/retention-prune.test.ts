@@ -152,7 +152,8 @@ describe('retention defaults', () => {
       eventMinPerOwner: 5_000,
       eventMaxPerOwner: 20_000,
       a2aTaskKeepDays: 90,
-      a2aTaskMaxPerExposure: 10_000
+      a2aTaskMaxPerExposure: 10_000,
+      memoryTombstoneDays: 180
     })
   })
 })

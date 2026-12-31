@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { probeFts5 } from './sqlite-features'
 
 /** One ordered, idempotent change to the app SQLite schema or data. */
 export interface Migration {
@@ -239,6 +240,80 @@ CREATE TABLE IF NOT EXISTS a2ui_actions (
 CREATE INDEX IF NOT EXISTS a2ui_actions_by_session ON a2ui_actions(session_id, seq);
 `
 
+const MEMORY_SCHEMA = `
+CREATE TABLE IF NOT EXISTS memory_records (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  scope TEXT NOT NULL CHECK (scope IN ('session','room','agent','project','global')),
+  scope_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('fact','decision','preference','summary','procedure','lesson','artifact','note')),
+  text TEXT NOT NULL,
+  author_kind TEXT NOT NULL CHECK (author_kind IN ('user','agent','system')),
+  author_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('active','proposed','archived')),
+  confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+  source_json BLOB,
+  content_hash TEXT NOT NULL,
+  supersedes TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  expires_at INTEGER,
+  metadata_json BLOB
+);
+CREATE INDEX IF NOT EXISTS memory_records_scope
+  ON memory_records(scope, scope_id, status, updated_at);
+CREATE INDEX IF NOT EXISTS memory_records_hash
+  ON memory_records(scope, scope_id, content_hash);
+CREATE INDEX IF NOT EXISTS memory_records_supersedes
+  ON memory_records(supersedes);
+CREATE TABLE IF NOT EXISTS memory_tombstones (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL,
+  scope_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memory_tombstones_scope
+  ON memory_tombstones(scope, scope_id, deleted_at);
+CREATE TABLE IF NOT EXISTS memory_embeddings (
+  record_seq INTEGER NOT NULL REFERENCES memory_records(seq) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  model TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  vector BLOB NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (record_seq, fingerprint)
+);
+CREATE INDEX IF NOT EXISTS memory_embeddings_by_fingerprint
+  ON memory_embeddings(fingerprint);
+CREATE TABLE IF NOT EXISTS memory_embedding_jobs (
+  record_seq INTEGER NOT NULL REFERENCES memory_records(seq) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL,
+  last_error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (record_seq, fingerprint)
+);
+CREATE INDEX IF NOT EXISTS memory_embedding_jobs_due
+  ON memory_embedding_jobs(next_attempt_at, record_seq);
+CREATE TABLE IF NOT EXISTS memory_embedding_meta (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  active_fingerprint TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  model TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`
+
+function createMemoryFts(db: DatabaseSync): void {
+  if (!probeFts5(db)) return
+  db.exec(
+    'CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(seq UNINDEXED, text)'
+  )
+}
+
 function existingColumns(db: DatabaseSync, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>
   return new Set(rows.map((row) => row.name))
@@ -305,6 +380,14 @@ export const APP_MIGRATIONS: Migration[] = [
     name: 'domain-repositories',
     up(db) {
       db.exec(DOMAIN_SCHEMA)
+    }
+  },
+  {
+    version: 4,
+    name: 'memory',
+    up(db) {
+      db.exec(MEMORY_SCHEMA)
+      createMemoryFts(db)
     }
   }
 ]
