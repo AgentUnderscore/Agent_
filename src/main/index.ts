@@ -426,7 +426,7 @@ function shutdownServices(): Promise<void> {
         })
       }
     } finally {
-      services.memoryWorker.stop()
+      await services.memoryWorker.stop()
       try {
         services.database.close()
       } catch (error) {
@@ -460,6 +460,7 @@ app.on('before-quit', (event) => {
   void services.mcpBridge.close()
   void services.a2uiBridge.close()
   void services.browserBridge.close()
+  void services.memoryBridge?.close()
   void services.delegateBridge?.close()
   void services.supervisor.stop()
 })

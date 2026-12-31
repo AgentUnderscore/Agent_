@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { BotRegistry } from '../bots/registry'
 import type { ChatRegistry } from '../chats/registry'
+import type { MemorySessionLinks } from '../memory/session-links'
 import type { OpenCodePort } from '../opencode/port'
 import type { ProjectRegistry } from '../projects/registry'
 import type { RoleRegistry } from '../roles/registry'
@@ -36,6 +37,8 @@ interface SchedulingDeps {
   teams: TeamRegistry
   toolbox: ToolboxService
   images: ImagesFolderResolver
+  /** Session links shared with the memory context resolver. */
+  links?: MemorySessionLinks
 }
 
 /**
@@ -64,7 +67,8 @@ function createScheduling(deps: SchedulingDeps): {
       deps.roles,
       deps.teams,
       new RunWatcher(),
-      deps.images
+      deps.images,
+      deps.links
     ),
     () => Date.now(),
     scheduleLog,

@@ -50,6 +50,7 @@ import { defaultA2aServerSettings } from '../shared/a2a-server'
 import type { HostToolRegistry } from './harness/host-tools'
 import type { DelegateBridge } from './harness/delegate-bridge'
 import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
+import type { MemoryBridge } from './memory/bridge'
 import { AcpProfileAdapters } from './harness/acp-adapters'
 import { effectiveAcpProfiles } from './harness/acp-profiles'
 import { createDelegatePort, createHarnesses, createHarnessOrchestrator } from './harness/wiring'
@@ -144,6 +145,8 @@ export interface Services {
   acpAdapters?: AcpProfileAdapters
   /** A2A v1.0 JSON-RPC server; present only with the harness orchestrator. */
   a2a?: A2aServerService
+  /** Registers memory_remember and memory_recall with OpenCode; closed on quit. */
+  memoryBridge?: MemoryBridge
   /** Registers the peer-room delegate tool with OpenCode; present only when opted in. */
   delegateBridge?: DelegateBridge
   /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
@@ -251,6 +254,32 @@ function createToolbox(storageRoot: string): ToolboxService {
   )
 }
 
+/** Terminal runtime wired to bots, chats and activity broadcasts. */
+function createTerminalRuntime(registry: BotRegistry, chats: ChatRegistry): TerminalRuntime {
+  return createTerminal({ registry, chats, notifyActivity: broadcastTerminalActivity })
+}
+
+/** Memory stack wired to the app database, registries and late-bound rooms. */
+function createMemoryStackForApp(
+  settings: SettingsService,
+  secrets: SecretStore,
+  database: AppDatabase,
+  core: Core,
+  port: OpenCodePort,
+  getOrchestrator: () => PeerRoomOrchestrator | null
+): MemoryStack {
+  return createMemoryStack({
+    settings,
+    secrets,
+    database,
+    chats: core.chats,
+    projects: core.projects,
+    registry: core.registry,
+    port,
+    getOrchestrator
+  })
+}
+
 interface ServiceParts {
   channel: AppChannel
   database: AppDatabase
@@ -339,6 +368,7 @@ function buildServices(
   const toolbox = createToolbox(storageRoot)
   const review = createReviewStack(storageRoot, registry, projects, chats, adapterPort, toolbox)
   const orchestratorRef: { current: PeerRoomOrchestrator | null } = { current: null }
+  const memory = createMemoryStackForApp(settings, secrets, database, core, adapterPort, () => orchestratorRef.current)
   const { bridges, port, chatRunner, supervisor } = createChatStack({
     adapterPort,
     toolbox,
@@ -354,13 +384,10 @@ function buildServices(
     images,
     storageRoot,
     ...(domains.a2ui ? { a2uiRepository: domains.a2ui } : {}),
+    memory: memory.tools,
     getOrchestrator: () => orchestratorRef.current
   })
-  const terminal = createTerminal({
-    registry,
-    chats,
-    notifyActivity: broadcastTerminalActivity
-  })
+  const terminal = createTerminalRuntime(registry, chats)
   const scheduling = createSchedulingStack(storageRoot, review, {
     registry,
     settings,
@@ -370,7 +397,8 @@ function buildServices(
     roles,
     teams,
     toolbox,
-    images
+    images,
+    links: memory.links
   })
   wireBroker(broker, core.mcpConfig, ready)
   const harness = wireHarness(
@@ -388,7 +416,7 @@ function buildServices(
     channel,
     database,
     storage: new StorageService({ storageRoot, userData }),
-    memory: createMemoryStack({ settings, secrets, database }),
+    memory,
     secrets,
     ready,
     core,

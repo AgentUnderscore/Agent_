@@ -982,6 +982,65 @@ hybrid FTS + sqlite-vec recall from day one and a forget/tombstone path.
   ui-critic) and runs the backfill/rebuild; tests cover confirm, cancel,
   fingerprint unchanged on key rotation, and failed rebuild rollback.
 
+#### Phase 5 implementation notes (2026-12-31)
+
+- **Storage (Slice A):** migration 4 creates `memory_records`, contentful
+  `memory_fts` keyed by explicit `rowid = seq` (`seq UNINDEXED, text`),
+  content-free `memory_tombstones`, `memory_embeddings` keyed by
+  `(record_seq, fingerprint)` (instead of `(record_seq, model)` so old and new
+  models can coexist during a rebuild), `memory_embedding_jobs` outbox and
+  `memory_embedding_meta(id=1)`. `SqliteMemoryStore` implements scoped lexical
+  recall with FTS5/`LIKE` fallback, like/forget/expiry deletion deletes FTS,
+  embeddings and vec rows and writes a content-free tombstone (180-day prune);
+  `MemoryService` validates scopes, resolves scope ids from context, makes
+  global writes user-only, and supports explicit `supersedes` within a scope,
+  user-only `promote`/`archive`/`forget` and startup `pruneExpired`.
+- **Embeddings and hybrid recall (Slice B):** `sqlite-vec@0.1.9` is unpacked
+  from asar (`electron-builder.yml`); `SqliteMemoryVectorIndex` uses `vec0`
+  KNN with iterative k-expansion for filtered scopes and falls back to JS cosine
+  over stored vectors if the extension cannot load. Embedding identity is
+  `hash(endpoint, model, dim)`; keys resolve `SecretStore` `embedding.apiKey`,
+  then `OPENCODE_API_KEY`, then `opencode auth export` (cached TTL/negative
+  backoff, never logged/returned). `OpenAiEmbeddingProvider` talks the
+  OpenAI-compatible `/embeddings` protocol (batch 64 default). Writes queue
+  outbox jobs in the record transaction; `MemoryEmbeddingWorker` drains them
+  with exponential retry/backoff, leaves jobs untouched while the provider is
+  missing or `embeddingsEnabled` is false, discards an in-flight batch if the
+  provider fingerprint changes, and awaits in-flight work on `stop()`.
+  `fuseRecall` uses reciprocal-rank fusion. Settings > Memory saves provider
+  config and a write-only API key; changing endpoint/model/dimensions with
+  existing embeddings opens a consent modal and rebuilds in the background while
+  the old index keeps serving recall; a failed rebuild keeps the old rows and
+  reverting to the active fingerprint clears stale jobs without re-embedding.
+  Key rotation never changes the fingerprint. Startup prunes expired memory,
+  reconciles `memory_vec` from active embeddings, then starts the worker.
+  `pnpm run check:sqlite-runtime` probes FTS5/JSONB strictly and sqlite-vec
+  optionally in Node and Electron (`--packaged` after `build:unpack`); it is a
+  gate in `anti-slop.config.json`. Cost and off-switch notes live in
+  `docs/COST.md`.
+- **Host tools, context and forget (Slice C):** `MemoryContextResolver` resolves
+  each invoking session in main: live room participant (`PeerRoomOrchestrator.
+  participants`, a `RoomParticipantIndex` over the runtime pool and rooms),
+  then scheduler session links (bounded `MemorySessionLinks`, set by
+  `ScheduleRunner` before `prompt`, deleted on rotation and failure, pruned
+  with retired sessions), then durable chat links, then a plain-session agent
+  fallback (`SessionAgentResolver`). Room project scope matches the room's
+  `projectFolder` to a project id; principals are agents keyed by bot id or
+  room participant handle. `memory_remember` and `memory_recall` are exposed
+  through the `memory` OpenCode directory bridge and the `HostToolRegistry`
+  (Claude/ACP room sessions). Scope ids always come from context; omitted scope
+  defaults to room inside a room else session; global writes are refused for
+  agents. `memory_forget` is deliberately not an agent tool: the only entry is
+  the user-principal IPC channel `memory:forget` (`DesktopApi.memoryForget`).
+  Codex room participants do not receive memory tools in Phase 5 (Codex dynamic
+  tools are still delegate-only; revisit with Phase 5b/Codex tool parity).
+- **Known follow-ups from review:** records written before Slice B (for example
+  from Slice A) with no outbox job or embedding are not automatically backfilled
+  at startup until a record is rewritten or provider settings change; a failed
+  `enqueueAll` after a settings save can leave a rebuild pending with no jobs
+  (saving again recovers); a missing key with a configured OpenCode CLI can
+  spawn `opencode auth export` once per negative-cache window (30s) on recall.
+
 ### Phase 5b - Self-learning candidates (after Phase 5)
 
 Outcome: a reviewable self-learning path on top of the same memory store.

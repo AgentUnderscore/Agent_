@@ -10,6 +10,7 @@ import type { Bot, ChatTurn, TextPart } from '../../shared/types'
 import type { BotRegistry } from '../bots/registry'
 import type { ChatRegistry } from '../chats/registry'
 import { resolveProjectPool } from '../chats/project-session'
+import type { MemorySessionLinks } from '../memory/session-links'
 import type { OpenCodePort } from '../opencode/port'
 import { rosterInstruction, writeProjectConfig } from '../projects/config'
 import type { ProjectRegistry } from '../projects/registry'
@@ -99,7 +100,8 @@ export class ScheduleRunner implements ScheduleRunnerPort {
     private readonly roles: RoleRegistry,
     private readonly teams: TeamRegistry,
     private readonly runs: RunWatcher,
-    private readonly images?: ImagesFolderResolver
+    private readonly images?: ImagesFolderResolver,
+    private readonly links?: MemorySessionLinks
   ) {}
 
   observe(event: AppEvent): void {
@@ -134,6 +136,7 @@ export class ScheduleRunner implements ScheduleRunnerPort {
         .setInstruction(session.sessionID, 'schedule', UNATTENDED)
         .catch(() => undefined)
       this.runs.begin(session.sessionID)
+      this.links?.set(session.sessionID, { botID: bot.id })
       await this.port.prompt(session.sessionID, schedule.prompt)
       return session
     }
@@ -169,10 +172,14 @@ export class ScheduleRunner implements ScheduleRunnerPort {
         participants
       })
       this.runs.begin(session.sessionID)
+      this.links?.set(session.sessionID, { botID: bot.id, projectID: project.id })
       await this.port.prompt(session.sessionID, schedule.prompt)
       return session
     } catch (error) {
-      if (session.fresh) await this.port.removeSession(session.sessionID).catch(() => undefined)
+      if (session.fresh) {
+        this.links?.delete(session.sessionID)
+        await this.port.removeSession(session.sessionID).catch(() => undefined)
+      }
       throw error
     }
   }
@@ -190,6 +197,7 @@ export class ScheduleRunner implements ScheduleRunnerPort {
 
   /** Remove pruned transcripts and their chat links; never throw at the caller. */
   async prune(sessionIDs: string[]): Promise<void> {
+    this.links?.prune(sessionIDs)
     for (const sessionID of sessionIDs) {
       await this.port.removeSession(sessionID).catch((error) => {
         console.warn('[schedules] could not prune session:', messageOf(error))
@@ -294,6 +302,7 @@ export class ScheduleRunner implements ScheduleRunnerPort {
       title,
       model
     })
+    if (existing) this.links?.delete(existing)
     return { sessionID: session.id, fresh: true, sessionStartedAt: now, startedAt }
   }
 

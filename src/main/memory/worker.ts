@@ -1,4 +1,3 @@
-import type { MemorySettings } from '../../shared/memory-settings'
 import type { MemoryEmbeddingStore } from '../storage/memory-embedding-store'
 import type { SqliteMemoryVectorIndex } from '../storage/sqlite/memory-vector'
 import type { MemoryEmbeddingCoordinator } from './embedding-runtime'
@@ -39,7 +38,7 @@ function messageOf(error: unknown): string {
  */
 export class MemoryEmbeddingWorker {
   private timer: ReturnType<typeof setInterval> | null = null
-  private running = false
+  private inFlight: Promise<void> | null = null
   private readonly now: () => number
   private readonly log: (message: string) => void
 
@@ -60,7 +59,7 @@ export class MemoryEmbeddingWorker {
       Math.max(1, Math.min(256, settings.batchSize))
     )
     if (due.length === 0) {
-      await this.swapIfComplete(settings, fingerprint, now)
+      await this.swapIfComplete(fingerprint, now)
       return { processed: 0, failed: 0 }
     }
     let vectors: number[][]
@@ -89,6 +88,10 @@ export class MemoryEmbeddingWorker {
       }
       return { processed: 0, failed: due.length }
     }
+    const fresh = await this.deps.runtime.current()
+    if (fresh.fingerprint !== fingerprint || !fresh.settings.embeddingsEnabled) {
+      return { processed: 0, failed: 0 }
+    }
     const { meta } = await this.deps.store.snapshot()
     const activeMatches = meta?.fingerprint === fingerprint
     for (let index = 0; index < due.length; index += 1) {
@@ -96,14 +99,14 @@ export class MemoryEmbeddingWorker {
       await this.deps.store.saveEmbedding({
         seq: due[index].seq,
         fingerprint,
-        model: settings.model,
-        dim: settings.dimensions,
+        model: fresh.settings.model,
+        dim: fresh.settings.dimensions,
         vector,
         updatedAt: now
       })
       if (activeMatches) this.deps.vector.upsert(due[index].seq, vector)
     }
-    await this.swapIfComplete(settings, fingerprint, now)
+    await this.swapIfComplete(fingerprint, now)
     return { processed: due.length, failed: 0 }
   }
 
@@ -111,35 +114,38 @@ export class MemoryEmbeddingWorker {
   start(): void {
     if (this.timer) return
     const interval = this.deps.intervalMs ?? 5_000
-    this.timer = setInterval(() => void this.tick(), interval)
+    this.timer = setInterval(() => this.schedule(), interval)
     this.timer.unref?.()
-    void this.tick()
+    this.schedule()
   }
 
-  /** Stop polling; in-flight passes finish against the still-open database. */
-  stop(): void {
-    if (!this.timer) return
-    clearInterval(this.timer)
-    this.timer = null
+  /** Stop polling and wait for an in-flight pass so the database can close safely. */
+  async stop(): Promise<void> {
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+    await this.inFlight
+  }
+
+  private schedule(): void {
+    if (this.inFlight) return
+    this.inFlight = this.tick().finally(() => {
+      this.inFlight = null
+    })
   }
 
   private async tick(): Promise<void> {
-    if (this.running) return
-    this.running = true
     try {
       await this.runOnce()
     } catch (error) {
       this.log(`[memory] embedding worker failed: ${messageOf(error)}`)
-    } finally {
-      this.running = false
     }
   }
 
-  private async swapIfComplete(
-    settings: MemorySettings,
-    fingerprint: string,
-    now: number
-  ): Promise<void> {
+  private async swapIfComplete(fingerprint: string, now: number): Promise<void> {
+    const current = await this.deps.runtime.current()
+    if (current.fingerprint !== fingerprint || !current.settings.embeddingsEnabled) return
     const pending = await this.deps.store.jobsSummary(fingerprint)
     if (pending.pending > 0) return
     const snapshot = await this.deps.store.snapshot()
@@ -149,9 +155,9 @@ export class MemoryEmbeddingWorker {
     if (embeddings.length === 0) return
     const nextMeta = {
       fingerprint,
-      endpoint: settings.endpoint,
-      model: settings.model,
-      dim: settings.dimensions,
+      endpoint: current.settings.endpoint,
+      model: current.settings.model,
+      dim: current.settings.dimensions,
       updatedAt: now
     }
     this.deps.vector.rebuild(nextMeta, embeddings)

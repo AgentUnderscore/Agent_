@@ -13,6 +13,7 @@ import type {
 import type { Receipt, RuntimeResponse } from '../../shared/harness/runtime'
 import type { DelegationGraph } from './delegation'
 import type { RuntimeAdapterRegistry } from './registry'
+import { RoomParticipantIndex } from './room-participants'
 import type { RoomRegistry } from './room-registry'
 import type { RoomStore } from './room-store'
 import type { DelegateOrigin, RoomTaskService } from './room-tasks'
@@ -37,6 +38,8 @@ export interface RoomOrchestratorDeps {
  * the host tool, cancelling cascades, and reading the room snapshot.
  */
 export class PeerRoomOrchestrator {
+  /** Native runtime session id -> room participant lookup for host tools. */
+  readonly participants: RoomParticipantIndex
   private readonly pool: RuntimePool
   private readonly tasks: RoomTaskService
   private readonly now: () => number
@@ -69,6 +72,7 @@ export class PeerRoomOrchestrator {
     })
     this.pool = pool
     this.tasks = taskService
+    this.participants = new RoomParticipantIndex(pool, deps.rooms)
   }
 
   /** Create a peer room with a snapshotted profile/policy and minimal workspace binding. */

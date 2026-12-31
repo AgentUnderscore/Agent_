@@ -137,6 +137,8 @@ export interface DesktopApi {
   cancelStorageMove(): Promise<StorageInfo>
   /** Relaunch the app so a pending storage move is applied. */
   restartApp(): Promise<void>
+  /** Forget one curated memory record (user-only); agents cannot forget records. */
+  memoryForget(input: { id: string }): Promise<boolean>
   setWorkspaceRoot(input: { root: string | null }): Promise<Settings>
   /** The folder generated images belong in; null restores the default. */
   setImagesRoot(input: { root: string | null }): Promise<Settings>

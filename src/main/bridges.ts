@@ -17,6 +17,8 @@ import { DelegateBridge } from './harness/delegate-bridge'
 import { buildDelegateTools, type DelegateSessionPort } from './harness/delegate-tools'
 import { HostToolRegistry } from './harness/host-tools'
 import { buildMcpTools, McpBridge } from './mcp/bridge'
+import { MemoryBridge, registerMemoryHostTools } from './memory/bridge'
+import type { MemoryToolDeps } from './memory/bridge-tools'
 import { withMcpBridges } from './opencode/adapter/directory-bridge'
 import type { OpenCodePort } from './opencode/port'
 import type { ScreenService } from './screen/service'
@@ -32,6 +34,8 @@ import type { ToolboxService } from './tools/service'
 /** Optional experimental bridges and repository overrides wired by composition. */
 export interface McpBridgeOptions {
   delegate?: DelegateSessionPort
+  /** Curated memory service and main-resolved session context resolver. */
+  memory?: MemoryToolDeps
   /** SQLite A2UI feed repository when the domain marker exists; JSON otherwise. */
   a2uiRepository?: A2uiFeedRepository
 }
@@ -49,6 +53,8 @@ export interface McpBridgeSet {
   port: OpenCodePort
   /** Present only when the experimental peer-room delegate tool is opted in. */
   delegateBridge?: DelegateBridge
+  /** Registers memory_remember and memory_recall with OpenCode when wired. */
+  memoryBridge?: MemoryBridge
   /** Bridge tool handlers shared with non-OpenCode harness transports. */
   hostTools: HostToolRegistry
 }
@@ -82,8 +88,10 @@ export function createMcpBridges(
   const delegateBridge = options.delegate
     ? new DelegateBridge(adapterPort, options.delegate)
     : undefined
+  const memoryBridge = options.memory ? new MemoryBridge(adapterPort, options.memory) : undefined
   const hostTools = new HostToolRegistry()
   if (options.delegate) hostTools.register('room', () => buildDelegateTools(options.delegate!))
+  if (options.memory) registerMemoryHostTools(hostTools, options.memory)
   hostTools.register('toolbox', () => buildBridgeTools(toolbox))
   hostTools.register('schedules', () => buildScheduleTools(scheduleProposals))
   hostTools.register('mcp', () => buildMcpTools(settings))
@@ -95,6 +103,7 @@ export function createMcpBridges(
     mcpBridge,
     a2uiBridge,
     browserBridge,
+    ...(memoryBridge ? [memoryBridge] : []),
     ...(delegateBridge ? [delegateBridge] : [])
   ]
   // The action sender talks through the wrapped port so the a2ui bridge is
@@ -119,6 +128,7 @@ export function createMcpBridges(
     screen,
     port,
     hostTools,
+    ...(memoryBridge ? { memoryBridge } : {}),
     ...(delegateBridge ? { delegateBridge } : {})
   }
 }

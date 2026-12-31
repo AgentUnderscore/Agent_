@@ -23,6 +23,7 @@ const api: DesktopApi = {
   requestStorageMove: (input) => ipcRenderer.invoke('storage:requestMove', input),
   cancelStorageMove: () => ipcRenderer.invoke('storage:cancelMove'),
   restartApp: () => ipcRenderer.invoke('storage:restart'),
+  memoryForget: (input) => ipcRenderer.invoke('memory:forget', input),
   setWorkspaceRoot: (input) => ipcRenderer.invoke('settings:setWorkspaceRoot', input),
   setImagesRoot: (input) => ipcRenderer.invoke('settings:setImagesRoot', input),
   setModule: (input) => ipcRenderer.invoke('settings:setModule', input),

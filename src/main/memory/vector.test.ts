@@ -40,7 +40,11 @@ type VectorValue = number[] | ((dimensions: number) => number[])
 interface FakeFetch {
   fetchImpl: typeof fetch
   calls: FetchCall[]
-  behavior: { fail: boolean | ((body: { model: string; dimensions: number }) => boolean); vectors: Record<string, VectorValue> }
+  behavior: {
+    fail: boolean | ((body: { model: string; dimensions: number }) => boolean)
+    vectors: Record<string, VectorValue>
+    gate?: (body: { model: string; dimensions: number; input: string[] }) => Promise<void> | void
+  }
 }
 
 function hashVector(text: string, dimensions: number): number[] {
@@ -72,6 +76,7 @@ function createFakeFetch(initial: Partial<FakeFetch['behavior']> = {}): FakeFetc
     })
     const fail = typeof behavior.fail === 'function' ? behavior.fail(body) : behavior.fail
     if (fail) return new Response('provider failure', { status: 500 })
+    await behavior.gate?.(body)
     const data = body.input.map((text, index) => {
       const mapped = behavior.vectors[text]
       const embedding =
@@ -758,6 +763,94 @@ describe('embedding settings, consent and rebuild', () => {
       .prepare('SELECT fingerprint FROM memory_embedding_jobs')
       .get() as { fingerprint: string }
     expect(job.fingerprint).toBe(saved.state.fingerprint)
+  })
+
+  it('discards an in-flight embedding batch when the provider fingerprint changes', async () => {
+    const harness = setup()
+    await seedEmbedded(harness)
+    const before = await harness.settingsService.getSettings()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    harness.fetch.behavior.gate = async (body) => {
+      if (body.model === 'qwen3-embedding-8b' && body.input.includes('race fact')) {
+        entered()
+        await gate
+      }
+    }
+    harness.fetch.behavior.vectors['race fact'] = [0, 0, 0, 1]
+    await harness.memory.remember(
+      { scope: 'session', kind: 'fact', text: 'race fact' },
+      agentContext()
+    )
+    const pending = harness.worker.runOnce(NOW)
+    await started
+    const proposed: MemorySettings = {
+      ...before.settings,
+      model: 'other-embed-model',
+      dimensions: 8
+    }
+    const saved = await harness.settingsService.saveSettings({
+      settings: proposed,
+      confirmRebuild: true
+    })
+    expect(saved.saved).toBe(true)
+    release()
+    expect(await pending).toEqual({ processed: 0, failed: 0 })
+    const state = await harness.settingsService.getSettings()
+    expect(state.activeIndex?.fingerprint).toBe(before.fingerprint)
+    expect(state.embeddingCount).toBe(3)
+    expect(state.jobs.pending).toBe(4)
+    harness.fetch.behavior.gate = undefined
+    for (const [index, text] of ['one fact', 'two fact', 'three fact', 'race fact'].entries()) {
+      harness.fetch.behavior.vectors[text] = (dimensions) =>
+        Array.from({ length: dimensions }, (_value, at) => (at === index ? 1 : 0))
+    }
+    expect(await harness.worker.runOnce(NOW)).toEqual({ processed: 4, failed: 0 })
+    const after = await harness.settingsService.getSettings()
+    expect(after.activeIndex).toMatchObject({
+      model: 'other-embed-model',
+      dim: 8
+    })
+    expect(after.embeddingCount).toBe(4)
+    expect(after.jobs).toEqual({ pending: 0, failing: 0 })
+  })
+
+  it('reconciles the active vector index after restart and clears stale vectors', async () => {
+    const harness = setup()
+    await expect(harness.settingsService.reconcile()).resolves.toBeUndefined()
+    await seedEmbedded(harness)
+    if (harness.vector.backend === 'sqlite-vec') {
+      const count = (): number =>
+        (
+          harness.db.db.prepare('SELECT COUNT(*) AS count FROM memory_vec').get() as {
+            count: number
+          }
+        ).count
+      harness.db.db.exec('DELETE FROM memory_vec')
+      expect(count()).toBe(0)
+      await harness.settingsService.reconcile()
+      expect(count()).toBe(3)
+      harness.fetch.behavior.vectors['reconcile query'] = [1, 0, 0, 0]
+      const hits = await harness.memory.recall({
+        query: 'reconcile query',
+        context: agentContext()
+      })
+      expect(hits.length).toBeGreaterThan(0)
+      harness.db.db.exec('DELETE FROM memory_embeddings')
+      expect(count()).toBe(3)
+      await harness.settingsService.reconcile()
+      expect(
+        harness.db.db
+          .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'memory_vec'")
+          .get()
+      ).toBeUndefined()
+    }
   })
 
   it('reports disabled/degraded/ready status and validates saving input', async () => {

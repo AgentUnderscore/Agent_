@@ -8,6 +8,7 @@ import type { DecisionService } from './decisions/service'
 import type { DelegateSessionPort } from './harness/delegate-tools'
 import { harnessOrchestratorEnabled } from './harness/feature'
 import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
+import type { MemoryToolDeps } from './memory/bridge-tools'
 import type { OpenCodePort } from './opencode/port'
 import { OpenCodeSupervisor } from './opencode/supervisor'
 import type { ProjectRegistry } from './projects/registry'
@@ -38,6 +39,8 @@ export interface ChatStackDeps {
   storageRoot: string
   /** SQLite A2UI feed repository when the domain marker exists; JSON otherwise. */
   a2uiRepository?: A2uiFeedRepository
+  /** Curated memory service/context exposed as memory_* host tools. */
+  memory?: MemoryToolDeps
   getOrchestrator: () => PeerRoomOrchestrator | null
 }
 
@@ -81,6 +84,7 @@ export function createChatStack(deps: ChatStackDeps): ChatStack {
     join(deps.storageRoot, 'a2ui.json'),
     {
       ...(delegatePort ? { delegate: delegatePort } : {}),
+      ...(deps.memory ? { memory: deps.memory } : {}),
       ...(deps.a2uiRepository ? { a2uiRepository: deps.a2uiRepository } : {})
     }
   )

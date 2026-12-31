@@ -8,6 +8,7 @@ import { registerCredentialHandlers } from './handlers/credentials'
 import { registerGitHandlers } from './handlers/git'
 import { registerHarnessHandlers } from './handlers/harness'
 import { registerMcpHandlers } from './handlers/mcp'
+import { registerMemoryHandlers } from './handlers/memory'
 import { registerPermissionHandlers } from './handlers/permissions'
 import { registerProjectHandlers } from './handlers/projects'
 import { registerRoleHandlers } from './handlers/roles'
@@ -39,6 +40,7 @@ export function registerIpc(services: Services): void {
   registerPermissionHandlers(services)
   registerWorkspaceHandlers(services)
   registerMcpHandlers(services)
+  registerMemoryHandlers(services)
   registerGitHandlers(services)
   registerTerminalHandlers(services)
   registerToolHandlers(services)
