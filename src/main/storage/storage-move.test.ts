@@ -22,6 +22,7 @@ import {
   requestStorageMove,
   StorageMoveError
 } from './storage-move'
+import { copyStorageTree } from './storage-move-fs'
 import { readStorageBootstrap, resolveStorageRoot, writeStorageBootstrap } from './storage-root'
 
 const dirs: string[] = []
@@ -304,23 +305,51 @@ describe('completePendingStorageMove', () => {
     expect(existsSync(join(target, 'keep-notes.txt'))).toBe(false)
   })
 
-  it('leaves the pointer/auth source intact when the copy fails midway', () => {
+  it('leaves the pointer/auth source intact when a target gains app data before the copy', () => {
     const userData = tempDir()
     writeFile(join(userData, 'bots', 'bots.json'), '[]')
-    writeFile(join(userData, 'data.txt'), 'source')
     const target = tempDir('conflict-target-')
-    writeFile(join(target, 'data.txt'), 'target-owned')
     requestStorageMove({ userData, target, env: ENV })
+    writeFile(join(target, 'settings.json'), 'target-owned')
     const outcome = completePendingStorageMove({ userData, env: ENV })
 
     expect(outcome.status).toBe('failed')
-    if (outcome.status === 'failed') expect(outcome.error).toContain('already contains data.txt')
-    expect(readFileSync(join(target, 'data.txt'), 'utf8')).toBe('target-owned')
+    if (outcome.status === 'failed') expect(outcome.error).toContain('refusing to overwrite')
+    expect(readFileSync(join(target, 'settings.json'), 'utf8')).toBe('target-owned')
     expect(existsSync(join(target, 'bots', 'bots.json'))).toBe(false)
-    expect(readFileSync(join(userData, 'data.txt'), 'utf8')).toBe('source')
+    expect(readFileSync(join(userData, 'bots', 'bots.json'), 'utf8')).toBe('[]')
     expect(readStorageBootstrap(userData)?.storageRoot).toBeUndefined()
     expect(readStorageBootstrap(userData)?.pendingMove).toBeDefined()
     expect(resolveStorageRoot({ userData, env: ENV }).root).toBe(userData)
+  })
+
+  it('copies only app-managed entries and leaves Electron profile files behind', () => {
+    const userData = makeSource()
+    writeFile(join(userData, 'Cache', 'data_0'), 'cache')
+    writeFile(join(userData, 'Local Storage', 'leveldb', 'x'), 'x')
+    writeFile(join(userData, 'storage.json'), '{"version":1}')
+    const target = join(tempDir('profile-target-'), 'data')
+    requestStorageMove({ userData, target, env: ENV })
+    const outcome = completePendingStorageMove({ userData, env: ENV })
+
+    expect(outcome.status).toBe('moved')
+    expect(readFileSync(join(target, 'settings.json'), 'utf8')).toBe('{"version":1}')
+    expect(existsSync(join(target, 'Cache'))).toBe(false)
+    expect(existsSync(join(target, 'Local Storage'))).toBe(false)
+    expect(existsSync(join(target, 'storage.json'))).toBe(false)
+  })
+
+  it('cleans partial copies when a managed entry conflicts with the target', () => {
+    const source = tempDir('copy-source-')
+    writeFile(join(source, 'bots', 'bots.json'), '[]')
+    writeFile(join(source, 'settings.json'), '{"version":1}')
+    writeFile(join(source, 'Cache', 'data_0'), 'cache')
+    writeFile(join(source, 'storage.json'), '{"version":1}')
+    const target = tempDir('copy-target-')
+    writeFile(join(target, 'settings.json'), 'existing')
+
+    expect(() => copyStorageTree(source, target)).toThrow(/already contains settings\.json/)
+    expect(readdirSync(target)).toEqual(['settings.json'])
   })
 
   it('leaves the pointer intact when a source database is corrupt', () => {
@@ -427,6 +456,23 @@ describe('completePendingStorageMove', () => {
       if (outcome.status === 'failed') expect(outcome.error).toMatch(/already in use/)
       expect(readStorageBootstrap(userData)?.storageRoot).toBeUndefined()
       expect(readStorageBootstrap(userData)?.pendingMove).toBeDefined()
+    } finally {
+      release()
+    }
+  })
+
+  it('refuses to adopt or move onto a target owned by another live process', () => {
+    const userData = makeSource()
+    const target = tempDir('busy-target-')
+    const release = acquireStorageLock(target)
+    try {
+      requestStorageMove({ userData, target, env: ENV })
+      const outcome = completePendingStorageMove({ userData, env: ENV })
+      expect(outcome.status).toBe('failed')
+      if (outcome.status === 'failed') expect(outcome.error).toMatch(/already in use/)
+      expect(readStorageBootstrap(userData)?.storageRoot).toBeUndefined()
+      expect(readStorageBootstrap(userData)?.pendingMove).toBeDefined()
+      expect(existsSync(join(target, '.agent-storage.lock'))).toBe(true)
     } finally {
       release()
     }

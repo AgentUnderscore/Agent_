@@ -15,6 +15,7 @@ import { registerRoomHandlers } from './handlers/rooms'
 import { registerScheduleHandlers } from './handlers/schedules'
 import { registerSessionHandlers } from './handlers/sessions'
 import { registerSettingsHandlers } from './handlers/settings'
+import { registerStorageHandlers } from './handlers/storage'
 import { registerTeamHandlers } from './handlers/teams'
 import { registerTerminalHandlers } from './handlers/terminal'
 import { registerToolHandlers } from './handlers/tools'
@@ -42,6 +43,7 @@ export function registerIpc(services: Services): void {
   registerTerminalHandlers(services)
   registerToolHandlers(services)
   registerSettingsHandlers(services)
+  registerStorageHandlers(services)
   registerHarnessHandlers(services)
   registerUpdateHandlers(services)
 }

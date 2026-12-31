@@ -9,7 +9,9 @@ const FOCUS_STACK_CLASS =
 const INFO_ROW_CLASS = {
   harness:
     'grid gap-1 @[480px]/harness:grid-cols-[10rem_1fr] @[480px]/harness:items-baseline @[480px]/harness:gap-3',
-  a2a: 'grid gap-1 @[480px]/a2a:grid-cols-[10rem_1fr] @[480px]/a2a:items-baseline @[480px]/a2a:gap-3'
+  a2a: 'grid gap-1 @[480px]/a2a:grid-cols-[10rem_1fr] @[480px]/a2a:items-baseline @[480px]/a2a:gap-3',
+  storage:
+    'grid gap-1 @[480px]/storage:grid-cols-[10rem_1fr] @[480px]/storage:items-baseline @[480px]/storage:gap-3'
 } as const
 
 /**

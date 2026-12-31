@@ -60,6 +60,7 @@ import { openAppDatabase, type AppDatabase } from './storage/database'
 import type { SessionForkRepository } from './storage/domain-ports'
 import { migrateLegacyDomains } from './storage/domain-storage'
 import { runStartupStorageMaintenance } from './storage/maintenance'
+import { StorageService } from './storage/storage-service'
 import { A2aTaskStore, listTaskExposureIds } from './a2a/task-store'
 import { A2A_TOKEN_SECRET_KEY, SecretStore } from './storage/secrets'
 import { SafeStorageCipher } from './credentials/safe-storage'
@@ -71,6 +72,8 @@ export interface Services {
   channel: AppChannel
   /** The one migrated app SQLite connection; closed centrally during quit. */
   database: AppDatabase
+  /** Effective storage location and the pending move workflow. */
+  storage: StorageService
   /** Encrypted named secrets (A2A token, future MCP env/headers). */
   secrets: SecretStore
   /** Settles after the one-time startup migrations that need Electron ready. */
@@ -244,6 +247,7 @@ function createToolbox(storageRoot: string): ToolboxService {
 interface ServiceParts {
   channel: AppChannel
   database: AppDatabase
+  storage: StorageService
   secrets: SecretStore
   ready: Promise<void>
   core: Core
@@ -265,6 +269,7 @@ function assembleServices(parts: ServiceParts): Services {
   return {
     channel: parts.channel,
     database: parts.database,
+    storage: parts.storage,
     secrets: parts.secrets,
     ready: parts.ready,
     ...parts.core,
@@ -307,6 +312,7 @@ function createSecrets(
 function buildServices(
   channel: AppChannel,
   storageRoot: string,
+  userData: string,
   database: AppDatabase
 ): Services {
   const { secrets, ready } = createSecrets(database, storageRoot)
@@ -370,6 +376,7 @@ function buildServices(
   return assembleServices({
     channel,
     database,
+    storage: new StorageService({ storageRoot, userData }),
     secrets,
     ready,
     core,
@@ -387,11 +394,15 @@ function buildServices(
 }
 
 /** Construct the main-process services once at app startup. */
-export function createServices(channel: AppChannel, storageRoot: string): Services {
+export function createServices(
+  channel: AppChannel,
+  storageRoot: string,
+  userData: string
+): Services {
   const database = openAppDatabase(join(storageRoot, 'harness-orchestrator.db'))
   try {
     runStartupStorageMaintenance(database.db)
-    return buildServices(channel, storageRoot, database)
+    return buildServices(channel, storageRoot, userData, database)
   } catch (error) {
     database.close()
     throw error

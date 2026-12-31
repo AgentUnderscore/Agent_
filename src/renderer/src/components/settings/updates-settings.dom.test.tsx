@@ -756,7 +756,7 @@ describe('UpdatesSettings', () => {
     expect(channelDescription().textContent).not.toContain(label('settings.updates.channelBusy'))
   })
 
-  it('places Updates right after General and selects it', () => {
+  it('places Storage after General and Updates after Storage', () => {
     const select = vi.fn()
     render(<SettingsNav tab="updates" onSelect={select} />)
     const buttons = screen.getAllByRole('button')
@@ -764,7 +764,8 @@ describe('UpdatesSettings', () => {
       (button) => button.textContent === label('settings.tabs.updates')
     )
     expect(index).toBeGreaterThan(-1)
-    expect(buttons[index - 1].textContent).toBe(label('settings.tabs.general'))
+    expect(buttons[index - 1].textContent).toBe(label('settings.tabs.storage'))
+    expect(buttons[index - 2].textContent).toBe(label('settings.tabs.general'))
     expect(buttons[index + 1].textContent).toBe(label('settings.tabs.appearance'))
     expect(buttons[index].getAttribute('aria-current')).toBe('page')
     fireEvent.click(buttons[index])

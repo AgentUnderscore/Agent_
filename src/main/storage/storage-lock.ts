@@ -77,6 +77,17 @@ function writeLock(path: string, record: LockRecord): boolean {
 }
 
 /**
+ * When to use: a storage move/adopt/fresh must refuse a target root that
+ * another live process currently owns, before switching the pointer to it.
+ */
+export function storageLockOwner(root: string): number | null {
+  const path = join(root, STORAGE_LOCK_FILE)
+  if (!existsSync(path)) return null
+  const existing = readLock(path)
+  return existing && defaultIsAlive(existing.pid) ? existing.pid : null
+}
+
+/**
  * When to use: main startup after resolving the storage root, before opening
  * any database or JSON store, so two channels/processes cannot share one root.
  * Returns an idempotent release function; stale locks from dead processes are

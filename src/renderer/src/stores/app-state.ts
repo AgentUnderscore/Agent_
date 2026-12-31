@@ -30,7 +30,14 @@ import type {
   ScreenSettingsPatch
 } from '../../../shared/screen-settings'
 import type { McpServerConfig, McpTransport } from '../../../shared/mcp'
+import type { StorageExistingChoice, StorageInfo } from '../../../shared/storage-settings'
 import type { RunState } from './event-reducer'
+
+/** The single storage settings mutation in flight, if any. */
+export type StorageOperation = 'request' | 'cancel' | 'restart'
+
+/** Outcome of one storage settings store action. */
+export type StorageActionResult = { ok: true } | { ok: false; error: string | null }
 
 /** The reply the composer is quoting: which session, who said it, and the text. */
 export interface QuotedReply {
@@ -66,6 +73,7 @@ export interface BotUpdate {
 /** Every page reachable from the settings rail. */
 export type SettingsTab =
   | 'general'
+  | 'storage'
   | 'updates'
   | 'appearance'
   | 'toolbox'
@@ -183,6 +191,14 @@ export interface AppState {
   /** How each shipped team preset installs; absent from the map means first use. */
   presetTeamMode: Record<string, PresetInstallMode>
   workspaceInfo: WorkspaceInfo | null
+  /** Effective storage location and any pending move for the next launch. */
+  storageInfo: StorageInfo | null
+  /** True while storage info is being read. */
+  storageLoading: boolean
+  /** Last storage info load failure; shown with Retry in Storage settings. */
+  storageLoadError: string | null
+  /** In-flight storage mutation lock, owned by the store across remounts. */
+  storageOperation: StorageOperation | null
   sessionQuery: string
   sessionFacets: SessionFacets
   sessionSort: SessionSort
@@ -286,6 +302,17 @@ export interface AppState {
   setMcpClientId(id: string, clientId: string): Promise<void>
   setWorkspaceRoot(root: string | null): Promise<void>
   setImagesRoot(root: string | null): Promise<void>
+  /** Read the effective storage location and pending move, deduped while in flight. */
+  loadStorage(): Promise<void>
+  /** Record a pending storage move using the returned authoritative info. */
+  requestStorageMove(input: {
+    target: string
+    existingChoice?: StorageExistingChoice
+  }): Promise<StorageActionResult>
+  /** Clear a pending storage move using the returned authoritative info. */
+  cancelStorageMove(): Promise<StorageActionResult>
+  /** Relaunch the app once so a pending storage move applies. */
+  restartApp(): Promise<StorageActionResult>
   setSessionQuery(query: string): void
   setSessionFacets(facets: SessionFacets): void
   setSessionSort(sort: SessionSort): void

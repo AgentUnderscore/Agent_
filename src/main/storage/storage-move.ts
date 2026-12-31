@@ -1,14 +1,20 @@
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
+import type {
+  StorageExistingChoice,
+  StorageMoveKind,
+  StorageTargetInspection
+} from '../../shared/storage-settings'
 import { expandHomePath } from '../home-path'
-import { acquireStorageLock } from './storage-lock'
+import { acquireStorageLock, storageLockOwner } from './storage-lock'
 import {
   archiveStorageTarget,
   checkpointStorageDatabases,
   cleanupStorageCopy,
   copyStorageTree,
   restoreArchivedTarget,
+  STORAGE_APP_ENTRIES,
   verifyStorageAppDatabase,
   verifyStorageCopy,
   type StorageCopyResult
@@ -20,20 +26,8 @@ import {
   STORAGE_ROOT_ENV,
   writeStorageBootstrap,
   type StorageBootstrap,
-  type StorageMoveKind,
   type StoragePendingMove
 } from './storage-root'
-
-/** Explicit choice when the picked target folder already contains Agent_ data. */
-export type StorageExistingChoice = 'use' | 'start-fresh' | 'move'
-
-/** What a folder contains before a storage move is requested. */
-export interface StorageTargetInspection {
-  target: string
-  exists: boolean
-  hasAppData: boolean
-  entries: string[]
-}
 
 /** Result of applying a pending move at the next launch. */
 export type StorageMoveOutcome =
@@ -50,12 +44,6 @@ export class StorageMoveError extends Error {
     this.name = 'StorageMoveError'
   }
 }
-
-const APP_DATA_NAMES = new Set(
-  'harness-orchestrator.db harness-orchestrator.db-wal harness-orchestrator.db-shm tools.db tools.db-wal tools.db-shm schedules.db schedules.db-wal schedules.db-shm settings.json credentials.json mcp-refresh.json mcp-proxy-key schedules.json roles.json teams.json projects.json session-forks.json a2ui.json bots chats tools backups harness-workspaces harness-acp'.split(
-    ' '
-  )
-)
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -123,7 +111,7 @@ export function inspectStorageTarget(
     throw new StorageMoveError(`Storage target is not a directory: ${resolved}`)
   }
   const entries = readdirSync(resolved)
-    .filter((name) => APP_DATA_NAMES.has(name))
+    .filter((name) => STORAGE_APP_ENTRIES.has(name))
     .sort()
   return { target: resolved, exists: true, hasAppData: entries.length > 0, entries }
 }
@@ -334,6 +322,12 @@ export function completePendingStorageMove(input: {
     const moving = pending.kind === 'move'
     if (moving && (!existsSync(from) || !statSync(from).isDirectory())) {
       throw new StorageMoveError(`Storage source location does not exist: ${from}`)
+    }
+    const owner = storageLockOwner(to)
+    if (owner !== null) {
+      throw new StorageMoveError(
+        `Storage target is already in use by another Agent_ process (pid ${owner}): ${to}`
+      )
     }
     const resolved: StoragePendingMove = { ...pending, from, to }
     const stamp = new Date((input.now ?? Date.now)()).toISOString().replace(/[:.]/g, '-')

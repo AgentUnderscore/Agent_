@@ -17,6 +17,7 @@ import { useProjectStore } from './project-store'
 import { useReadStore } from './read-store'
 import { useTeamStore } from './team-store'
 import { createSettingsActions } from './settings-actions'
+import { createStorageActions } from './storage-actions'
 import { createViewActions } from './view-actions'
 
 let started = false
@@ -83,6 +84,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
   mcpServers: [],
   presetTeamMode: {},
   workspaceInfo: null,
+  storageInfo: null,
+  storageLoading: false,
+  storageLoadError: null,
+  storageOperation: null,
   sessionQuery: '',
   sessionFacets: EMPTY_SESSION_FACETS,
   sessionSort: 'recent',
@@ -461,6 +466,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   ...createViewActions(set),
   ...createSettingsActions(set, get),
+  ...createStorageActions(set, get),
   ...createChatActions(set, get),
   ...createAgentActions(set, get),
   ...createA2uiFeedActions(set),

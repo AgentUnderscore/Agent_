@@ -19,8 +19,23 @@ export interface StorageCopyResult {
   createdTarget: boolean
 }
 
-function isExcludedEntry(name: string): boolean {
+/**
+ * Top-level names under the storage root that Agent_ owns. Storage moves copy
+ * only these app-managed entries and leave Electron profile files (Cache,
+ * GPUCache, Local Storage, storage.json, ...) in OS userData.
+ */
+export const STORAGE_APP_ENTRIES = new Set(
+  'harness-orchestrator.db harness-orchestrator.db-wal harness-orchestrator.db-shm tools.db tools.db-wal tools.db-shm schedules.db schedules.db-wal schedules.db-shm settings.json credentials.json mcp-refresh.json mcp-proxy-key schedules.json roles.json teams.json projects.json session-forks.json a2ui.json bots chats tools backups harness-workspaces harness-acp'.split(
+    ' '
+  )
+)
+
+function isExcludedSidecar(name: string): boolean {
   return name === STORAGE_LOCK_FILE || name.endsWith('.db-wal') || name.endsWith('.db-shm')
+}
+
+function isManagedEntry(name: string): boolean {
+  return STORAGE_APP_ENTRIES.has(name) && !isExcludedSidecar(name)
 }
 
 function copyPath(source: string, target: string): number {
@@ -45,7 +60,7 @@ function verifyPath(source: string, target: string): void {
       throw new Error(`Storage move verification failed: not a directory ${target}`)
     }
     for (const name of readdirSync(source)) {
-      if (isExcludedEntry(name)) continue
+      if (isExcludedSidecar(name)) continue
       verifyPath(join(source, name), join(target, name))
     }
     return
@@ -93,6 +108,7 @@ export function verifyStorageAppDatabase(root: string): void {
 export function checkpointStorageDatabases(root: string): void {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.db')) continue
+    if (!STORAGE_APP_ENTRIES.has(entry.name)) continue
     const database = new DatabaseSync(join(root, entry.name))
     try {
       const row = database.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as
@@ -108,9 +124,10 @@ export function checkpointStorageDatabases(root: string): void {
 }
 
 /**
- * When to use: a pending move copies the source storage root; copies top-level
- * app-managed entries (skipping the live lock and SQLite WAL/SHM sidecars),
- * never overwrites an existing target entry, and cleans partial copies on error.
+ * When to use: a pending move copies the source storage root; copies only
+ * top-level app-managed entries (skipping Electron profile files, the live
+ * lock and SQLite WAL/SHM sidecars), never overwrites an existing target
+ * entry, and cleans partial copies on error.
  */
 export function copyStorageTree(sourceRoot: string, targetRoot: string): StorageCopyResult {
   const createdTarget = !existsSync(targetRoot)
@@ -122,7 +139,7 @@ export function copyStorageTree(sourceRoot: string, targetRoot: string): Storage
   let files = 0
   try {
     for (const name of readdirSync(sourceRoot).sort()) {
-      if (isExcludedEntry(name)) continue
+      if (!isManagedEntry(name)) continue
       const source = join(sourceRoot, name)
       const target = join(targetRoot, name)
       if (existsSync(target)) throw new Error(`Storage target already contains ${name}`)
@@ -145,7 +162,7 @@ export function copyStorageTree(sourceRoot: string, targetRoot: string): Storage
  */
 export function verifyStorageCopy(sourceRoot: string, targetRoot: string): void {
   for (const name of readdirSync(sourceRoot)) {
-    if (isExcludedEntry(name)) continue
+    if (!isManagedEntry(name)) continue
     verifyPath(join(sourceRoot, name), join(targetRoot, name))
   }
   verifyStorageAppDatabase(targetRoot)

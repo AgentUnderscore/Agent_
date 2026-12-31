@@ -47,6 +47,7 @@ function NavItem({
 
 const TOP_LEVEL: ReadonlyArray<{ tab: SettingsTab; labelKey: LabelKey }> = [
   { tab: 'general', labelKey: 'settings.tabs.general' },
+  { tab: 'storage', labelKey: 'settings.tabs.storage' },
   { tab: 'updates', labelKey: 'settings.tabs.updates' },
   { tab: 'appearance', labelKey: 'settings.tabs.appearance' },
   { tab: 'toolbox', labelKey: 'settings.tabs.toolbox' },

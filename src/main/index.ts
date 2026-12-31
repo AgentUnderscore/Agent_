@@ -18,13 +18,10 @@ import type { Project } from '../shared/project-types'
 import type { Bot } from '../shared/types'
 import { upsertA2uiGuidance } from './a2ui/guidance'
 import { BackgroundService } from './background'
+import type { StorageRootSource } from '../shared/storage-settings'
 import { acquireStorageLock } from './storage/storage-lock'
 import { completePendingStorageMove } from './storage/storage-move'
-import {
-  resolveStorageRoot,
-  writeStorageBootstrap,
-  type StorageRootSource
-} from './storage/storage-root'
+import { resolveStorageRoot, writeStorageBootstrap } from './storage/storage-root'
 import { upsertBrowserGuidance } from './browser/guidance'
 import { LEGACY_DATA_FOLDER, migrateLegacyDataFolder } from './channel-data'
 import { PaidFallback } from './chats/paid-fallback'
@@ -84,13 +81,9 @@ function restoreStoragePointer(root: string): void {
 }
 
 function openStartupStorage(): { root: string; source: StorageRootSource; release: () => void } {
-  try {
-    const resolved = resolveStorageRoot({ userData })
-    const release = acquireStorageLock(resolved.root)
-    return { root: resolved.root, source: resolved.source, release }
-  } catch (error) {
-    failStartup('Storage location unavailable', error)
-  }
+  const resolved = resolveStorageRoot({ userData })
+  const release = acquireStorageLock(resolved.root)
+  return { root: resolved.root, source: resolved.source, release }
 }
 
 registerWorkspaceScheme()
@@ -103,10 +96,18 @@ if (storageMove.status === 'failed') {
   console.info(`[storage] storage move ${storageMove.status}: ${storageMove.to}`)
 }
 
-const startupStorage = openStartupStorage()
+let startupStorage: ReturnType<typeof openStartupStorage>
+try {
+  startupStorage = openStartupStorage()
+} catch (error) {
+  if (storageMove.status !== 'none' && storageMove.status !== 'failed') {
+    restoreStoragePointer(storageMove.from)
+  }
+  failStartup('Storage location unavailable', error)
+}
 let services: Services
 try {
-  services = createServices(channel, startupStorage.root)
+  services = createServices(channel, startupStorage.root, userData)
 } catch (error) {
   startupStorage.release()
   if (storageMove.status !== 'none' && storageMove.status !== 'failed') {

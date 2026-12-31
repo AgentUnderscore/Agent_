@@ -12,6 +12,10 @@ import {
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
+import type {
+  StoragePendingMoveInfo,
+  StorageRootSource
+} from '../../shared/storage-settings'
 import { expandHomePath } from '../home-path'
 
 /** Bootstrap file kept in OS userData that points at the configurable storage root. */
@@ -20,17 +24,8 @@ export const STORAGE_BOOTSTRAP_FILE = 'storage.json'
 /** Environment override used by dev, tests and the future headless runner. */
 export const STORAGE_ROOT_ENV = 'AGENT_STORAGE_ROOT'
 
-/** How a pending storage move treats the chosen target and current data. */
-export type StorageMoveKind = 'move' | 'adopt' | 'fresh'
-
 /** One pending move recorded in `storage.json` for the next launch to apply. */
-export interface StoragePendingMove {
-  from: string
-  to: string
-  kind: StorageMoveKind
-  archiveTarget: boolean
-  requestedAt: number
-}
+export type StoragePendingMove = StoragePendingMoveInfo
 
 const pendingMoveSchema = z.object({
   from: z.string().trim().min(1),
@@ -52,9 +47,6 @@ export interface StorageBootstrap {
   storageRoot?: string
   pendingMove?: StoragePendingMove
 }
-
-/** Where the storage root came from, for diagnostics and Settings later. */
-export type StorageRootSource = 'env' | 'bootstrap' | 'default'
 
 /** The resolved, validated app-managed storage directory. */
 export interface ResolvedStorageRoot {

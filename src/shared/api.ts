@@ -69,6 +69,11 @@ import type {
 import type { Project } from './project-types'
 import type { FileInfo, FileReadResult, WorkspaceFileRef, WorkspaceInfo } from './workspace'
 import type {
+  StorageExistingChoice,
+  StorageInfo,
+  StorageTargetInspection
+} from './storage-settings'
+import type {
   CreateScheduleInput,
   EstimateScheduleInput,
   Schedule,
@@ -119,6 +124,19 @@ export interface DesktopApi {
   getSettings(): Promise<Settings>
   workspaceInfo(): Promise<WorkspaceInfo>
   chooseWorkspaceFolder(): Promise<string | null>
+  /** Effective app storage location and any pending move waiting for a restart. */
+  storageInfo(): Promise<StorageInfo>
+  /** Inspect a candidate storage folder for existing Agent_ data before moving. */
+  inspectStorageTarget(input: { target: string }): Promise<StorageTargetInspection>
+  /** Record a pending storage move for the next launch; data is untouched until restart. */
+  requestStorageMove(input: {
+    target: string
+    existingChoice?: StorageExistingChoice
+  }): Promise<StorageInfo>
+  /** Clear a pending storage move without touching the current location. */
+  cancelStorageMove(): Promise<StorageInfo>
+  /** Relaunch the app so a pending storage move is applied. */
+  restartApp(): Promise<void>
   setWorkspaceRoot(input: { root: string | null }): Promise<Settings>
   /** The folder generated images belong in; null restores the default. */
   setImagesRoot(input: { root: string | null }): Promise<Settings>

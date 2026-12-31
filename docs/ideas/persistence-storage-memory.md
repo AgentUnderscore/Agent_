@@ -1,6 +1,6 @@
 # Persistence, storage and memory architecture
 
-Status: Phases 1-3 and Phase 4a implemented (2026-12-31); remaining phases proposed.
+Status: Phases 1-4 implemented (2026-12-31); remaining phases proposed.
 
 Goal: make the local desktop app the canonical, durable store for its domain
 data and agent memory, while keeping the storage seam portable to Postgres for
@@ -126,9 +126,8 @@ OS `userData`; project folders and the separately configured `workspaceRoot` /
   app data folder requires explicit confirmation (use it vs start fresh vs
   move current data into it); never silently overwrite data. Keep the old copy
   until the user removes it.
-- The Settings UI for choosing/moving storage is a later UI-pipeline change
-  (ui-designer -> ui-builder -> ui-critic); the resolver, bootstrap, move
-  orchestrator and tests land in the storage migration phases.
+- The Settings UI for choosing/moving storage is Settings > Storage (Phase 4b,
+  built through the ui-designer -> ui-builder -> ui-critic pipeline).
 
 `tools.db` and `schedules.db` remain feature-local SQLite files under
 `storageRoot` in this architecture; folding them into the app database is an
@@ -910,9 +909,12 @@ moved and backed up safely.
   - `completePendingStorageMove` runs in `index.ts` before resolving/opening
     services and holds the source storage lock across the apply: `move`
     checkpoints top-level `.db` WALs (failing if a checkpoint is busy), copies
-    app-managed entries (excluding the live lock and SQLite WAL/SHM sidecars)
-    without overwriting unknown target entries, verifies file sizes and copied
-    app DB integrity, and atomically writes `storageRoot`; `adopt` probes the
+    only app-managed entries (`STORAGE_APP_ENTRIES`; Electron profile files
+    like `Cache`/`Local Storage`/`storage.json`, the live lock and SQLite
+    WAL/SHM sidecars stay behind) without overwriting unknown target entries,
+    verifies file sizes and copied app DB integrity, and atomically writes
+    `storageRoot`; a target currently locked by another live process is refused;
+    `adopt` probes the
     target writable and verifies its app DB before switching to existing target
     data; `fresh` probes/creates an empty target. Existing target data is
     archived to a sibling `.before-move-<stamp>` directory when overwriting;
@@ -922,11 +924,34 @@ moved and backed up safely.
     complete). Any failure
     cleans partial copies/restores archived target data, leaves the source and
     pointer intact, retains the pending move for retry, and is shown via
-    `dialog.showErrorBox`; if opening/opening services fails right after a
-    switch, the pointer is restored to the previous root. The old storage copy
-    is always kept.
+    `dialog.showErrorBox`; if resolving the new root, acquiring its lock or
+    opening services fails right after a switch, the pointer is restored to the
+    previous root. The old storage copy is always kept.
 - Tests: `storage/retention-prune.test.ts`, `storage/backup.test.ts`,
-  `storage/storage-move.test.ts`. Storage Settings UI remains Phase 4b.
+  `storage/storage-move.test.ts`.
+
+#### Phase 4b implementation notes (2026-12-31)
+
+- Main: `storage/storage-service.ts` (`StorageService`) backs the Settings
+  surface: reports the effective root, default userData root, precedence source
+  (`env`/`bootstrap`/`default`) and pending move; inspects candidate folders;
+  records and cancels pending moves through the Phase 4a orchestrator. IPC
+  channels: `storage:info`, `storage:inspectTarget`, `storage:requestMove`,
+  `storage:cancelMove`, `storage:restart` (relaunch then quit). Shared contract
+  lives in `shared/storage-settings.ts` and is exposed on `window.api`.
+- Renderer: new top-level Settings > Storage tab
+  (`renderer/src/components/settings/storage-settings.tsx` plus
+  choice/pending/path/flow submodules and `stores/storage-actions.ts`). Shows
+  the current folder and source, reuses `chooseWorkspaceFolder` for picking,
+  records a direct move for empty/new folders, requires an explicit
+  use/start-fresh/move choice for folders that already hold Agent_ data (inline
+  radio group, no preselection; whole-folder archival disclosed), shows pending
+  move details with Restart now / Cancel move, keeps the restart lock while the
+  app shuts down, disables move actions under `AGENT_STORAGE_ROOT`, and
+  refreshes authoritative `storageInfo()` after rejected or stale requests.
+- Tests: `storage/storage-service.test.ts`,
+  `ipc/handlers/storage.test.ts`,
+  `components/settings/storage-settings.dom.test.tsx`.
 
 ### Phase 5 - Memory store and vector retrieval
 
