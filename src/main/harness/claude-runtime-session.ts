@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { spawn } from 'node:child_process'
-import type { RuntimeEvent } from '../../shared/harness/events'
 import type {
   Receipt,
   RuntimeInput,
   RuntimeInputMode,
-  RuntimeResponse,
   RuntimeSession
 } from '../../shared/harness/runtime'
 import { ClaudeEventMapper } from './claude-event-map'
@@ -30,11 +28,14 @@ import { messageOf, safeCliArg } from './records'
 import {
   acceptedReceipt,
   beginCommand,
+  beginTurnRecord,
   delay,
-  rejected,
-  respondToSession
+  endTurnRecord,
+  interruptSession,
+  rejected
 } from './runtime-commands'
 import { RuntimeEventQueue } from './runtime-event-queue'
+import { RuntimeSessionCommands } from './runtime-session-base'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EFFORT_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
@@ -138,16 +139,7 @@ function handleMessage(state: SessionState, message: ClaudeSdkMessage): void {
           : info.success
             ? 'completed'
             : 'failed'
-    state.queue.push({
-      sessionId: state.id,
-      turnId,
-      at: state.now(),
-      type: 'turn.ended',
-      outcome
-    })
-    state.turnId = null
-    state.interruptMode = null
-    state.mapper.endTurn()
+    endTurnRecord(state, turnId, outcome)
     drainQueued(state)
   }
 }
@@ -156,9 +148,7 @@ function handleStreamEnd(state: SessionState, error?: unknown): void {
   if (state.closed) return
   state.closed = true
   const at = state.now()
-  const message = error
-    ? messageOf(error)
-    : 'Claude Code session ended unexpectedly.'
+  const message = error ? messageOf(error) : 'Claude Code session ended unexpectedly.'
   const code = error ? 'claude.stream' : 'process.exit'
   state.queue.push({ sessionId: state.id, at, type: 'error', message, code })
   if (state.turnId) {
@@ -193,16 +183,7 @@ function startTurn(state: SessionState, input: RuntimeInput, turnId: string): bo
   if (state.closed) return false
   const message = createClaudeUserMessage(input, state.nativeRef)
   if (!state.input.push(message)) return false
-  state.turnId = turnId
-  state.interruptMode = null
-  state.mapper.beginTurn(turnId)
-  state.queue.push({
-    sessionId: state.id,
-    turnId,
-    at: state.now(),
-    type: 'turn.started',
-    input: input.text
-  })
+  beginTurnRecord(state, turnId, input)
   return true
 }
 
@@ -212,11 +193,7 @@ function drainQueued(state: SessionState): void {
   if (!startTurn(state, input, state.idFactory())) state.queued = []
 }
 
-function sendInput(
-  state: SessionState,
-  input: RuntimeInput,
-  mode: RuntimeInputMode
-): Receipt {
+function sendInput(state: SessionState, input: RuntimeInput, mode: RuntimeInputMode): Receipt {
   const { commandId, rejection } = beginCommand(state, mode)
   if (rejection) return rejection
   if (state.turnId) {
@@ -237,30 +214,10 @@ function sendInput(
   return acceptedReceipt(commandId, mode, turnId)
 }
 
-async function interruptTurn(
-  state: SessionState,
-  mode: 'interrupt' | 'cancel'
-): Promise<Receipt> {
-  const { commandId, rejection } = beginCommand(state, mode)
-  if (rejection) return rejection
-  const turnId = state.turnId
-  if (!turnId) {
-    if (mode === 'cancel') state.queued = []
-    return rejected(commandId, mode, state.nativeRef, 'No active turn')
-  }
-  const previous = state.interruptMode
-  state.interruptMode = mode
-  try {
+function interruptTurn(state: SessionState, mode: 'interrupt' | 'cancel'): Promise<Receipt> {
+  return interruptSession(state, mode, async () => {
     await state.query.interrupt()
-    if (state.turnId === turnId) {
-      state.broker.cancelPending()
-      if (mode === 'cancel') state.queued = []
-    }
-    return acceptedReceipt(commandId, mode, turnId)
-  } catch (error) {
-    if (state.turnId === turnId && state.interruptMode === mode) state.interruptMode = previous
-    return rejected(commandId, mode, turnId, messageOf(error))
-  }
+  })
 }
 
 function closeSession(state: SessionState): Promise<void> {
@@ -318,8 +275,7 @@ function buildQueryOptions(
       settingsDelivery: 'initialize',
       abortController,
       spawnClaudeCodeProcess: createClaudeProcessSpawner(options.spawn),
-      canUseTool: (toolName, toolInput, context) =>
-        broker.canUseTool(toolName, toolInput, context),
+      canUseTool: (toolName, toolInput, context) => broker.canUseTool(toolName, toolInput, context),
       ...(resume ? { resume } : {}),
       ...(fork ? { forkSession: true } : {}),
       ...(sessionId ? { sessionId } : {}),
@@ -339,17 +295,19 @@ function buildQueryOptions(
  * approvals, AskUserQuestion prompts, host MCP tools, steer/queue,
  * interrupt/cancel, resume by native session id and fork.
  */
-export class ClaudeRuntimeSession implements RuntimeSession {
+export class ClaudeRuntimeSession
+  extends RuntimeSessionCommands<SessionState>
+  implements RuntimeSession
+{
   readonly id: string
-  private readonly state: SessionState
 
   get nativeRef(): string {
     return this.state.nativeRef
   }
 
   private constructor(state: SessionState) {
+    super(state, { sendInput, interrupt: interruptTurn })
     this.id = state.id
-    this.state = state
   }
 
   /** Start the CLI query and consumer loop without waiting for a first prompt. */
@@ -429,34 +387,6 @@ export class ClaudeRuntimeSession implements RuntimeSession {
     }
     startConsumer(state)
     return new ClaudeRuntimeSession(state)
-  }
-
-  /** Whether the underlying query has ended or been closed. */
-  isClosed = (): boolean => this.state.closed
-
-  /** Start a turn, fold a steer message into it, or queue input locally. */
-  send(input: RuntimeInput, mode: RuntimeInputMode): Promise<Receipt> {
-    return Promise.resolve(sendInput(this.state, input, mode))
-  }
-
-  /** Interrupt the active turn while keeping queued input. */
-  interrupt(): Promise<Receipt> {
-    return interruptTurn(this.state, 'interrupt')
-  }
-
-  /** Interrupt the active turn and drop queued input. */
-  cancel(): Promise<Receipt> {
-    return interruptTurn(this.state, 'cancel')
-  }
-
-  /** Answer a pending approval or clarifying question. */
-  respond(response: RuntimeResponse): Promise<Receipt> {
-    return respondToSession(this.state, this.state.turnId, response)
-  }
-
-  /** Stream normalized runtime events until the session closes or exits. */
-  events(): AsyncIterable<RuntimeEvent> {
-    return this.state.queue.iterate()
   }
 
   /** Continue this session's native history in a fresh forked session. */

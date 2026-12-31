@@ -1,6 +1,11 @@
 import { dirname, join } from 'node:path'
+import type { AcpProfile } from '../../shared/harness/acp'
 import type { RuntimeAdapter } from '../../shared/harness/runtime'
 import type { OpenCodePort } from '../opencode/port'
+import {
+  AcpRuntimeAdapter,
+  type AcpRuntimeAdapterOptions
+} from './acp-adapter'
 import { ClaudeRuntimeAdapter, type ClaudeRuntimeAdapterOptions } from './claude-adapter'
 import { CodexRuntimeAdapter } from './codex-adapter'
 import { openHarnessDatabase } from './database'
@@ -29,6 +34,10 @@ export interface HarnessFoundationOptions {
   hostTools?: HostToolRegistry
   /** Claude adapter overrides used by composition and tests. */
   claude?: ClaudeRuntimeAdapterOptions
+  /** ACP launch profiles to register as `acp:<profileId>` adapters. */
+  acpProfiles?: AcpProfile[]
+  /** Shared ACP adapter overrides used by composition and tests. */
+  acp?: Omit<AcpRuntimeAdapterOptions, 'profile'>
   now?: () => number
   idFactory?: () => string
 }
@@ -97,6 +106,19 @@ export function createHarnessFoundation(
         ...clock
       })
   )
+  for (const profile of options.acpProfiles ?? []) {
+    const id = `acp:${profile.id}`
+    registerDefault(
+      id,
+      () =>
+        new AcpRuntimeAdapter({
+          ...(options.hostTools ? { hostTools: options.hostTools } : {}),
+          ...options.acp,
+          profile,
+          ...clock
+        })
+    )
+  }
   for (const adapter of options.adapters ?? []) {
     if (!registry.has(adapter.id)) registry.register(adapter)
   }

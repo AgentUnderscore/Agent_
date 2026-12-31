@@ -14,6 +14,7 @@ import { presetInstallModeSchema, type PresetInstallMode } from './preset-settin
 import { a2uiChooserThresholdSchema, type A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenSettings } from './screen-settings'
 import type { UpdateSettings } from './update'
+import { acpProfilesSchema, type AcpProfile } from './harness/acp'
 
 /** The terminal ANSI palette: the muted default or the vivid alternative. */
 export type TerminalPalette = 'pastel' | 'vivid'
@@ -37,6 +38,8 @@ export interface Settings {
   imagesRoot?: string
   /** Manual Claude Code executable path; absent means PATH and platform discovery. */
   claudePath?: string
+  /** External ACP agent launch profiles; absent means discover local agents. */
+  acpProfiles?: AcpProfile[]
   /** Terminal ANSI palette; absent means the pastel default. */
   terminalPalette?: TerminalPalette
   /** Size of the Thinking header and notes in agent replies; absent means small. */
@@ -86,6 +89,7 @@ export const settingsSchema = z.object({
   workspaceRoot: z.string().trim().min(1).max(1024).optional(),
   imagesRoot: z.string().trim().min(1).max(1024).optional(),
   claudePath: z.string().trim().min(1).max(1024).optional(),
+  acpProfiles: acpProfilesSchema.optional(),
   terminalPalette: z.enum(['pastel', 'vivid']).optional(),
   thinkingTextSize: replyTextSizeSchema.optional(),
   toolTextSize: replyTextSizeSchema.optional(),

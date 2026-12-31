@@ -10,6 +10,7 @@ import {
 import { MetaText, Stack } from '@/components/common'
 import { useAppStore } from '@/stores/app-store'
 import { useHarnessStore } from '@/stores/harness-store'
+import { AcpProfilesSettings } from './acp-profiles-settings'
 import { ClaudeHarnessSections } from './claude-harness-settings'
 import { HARNESS_SETTINGS_HEADING_ID } from './harness-focus'
 import { harnessCopy, type HarnessSectionConfig } from './harness-settings-config'
@@ -51,7 +52,7 @@ function ConnectionSection(): React.JSX.Element {
   )
 }
 
-/** OpenCode, Codex and Claude harness settings under Settings. */
+/** OpenCode, Codex, Claude and ACP harness settings under Settings. */
 export function HarnessSettings(): React.JSX.Element {
   const snapshot = useHarnessStore((state) => state.snapshot)
   const loadError = useHarnessStore((state) => state.loadError)
@@ -113,6 +114,7 @@ export function HarnessSettings(): React.JSX.Element {
             loadError={null}
           />
         ) : null}
+        <AcpProfilesSettings />
       </Stack>
     </div>
   )

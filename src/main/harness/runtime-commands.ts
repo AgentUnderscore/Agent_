@@ -1,4 +1,5 @@
-import type { Receipt, RuntimeResponse } from '../../shared/harness/runtime'
+import type { RuntimeEvent, RuntimeTurnOutcome } from '../../shared/harness/events'
+import type { Receipt, RuntimeInput, RuntimeResponse } from '../../shared/harness/runtime'
 
 /** Minimal broker shape needed to answer a pending runtime prompt. */
 export interface PromptBroker {
@@ -42,6 +43,84 @@ export interface PromptSessionState {
   closed: boolean
   nativeRef: string
   broker: PromptBroker
+}
+
+/** Minimal session state used by shared turn and cancellation commands. */
+export interface TurnRecordState {
+  id: string
+  nativeRef: string
+  closed: boolean
+  idFactory: () => string
+  now: () => number
+  queue: { push(event: RuntimeEvent): void }
+  mapper: { beginTurn(turnId: string): void; endTurn(): void }
+  broker: PromptBroker & { cancelPending(): void }
+  turnId: string | null
+  interruptMode: 'interrupt' | 'cancel' | null
+  queued: RuntimeInput[]
+}
+
+/** Mark a turn active and emit the normalized turn.started event. */
+export function beginTurnRecord(state: TurnRecordState, turnId: string, input: RuntimeInput): void {
+  state.turnId = turnId
+  state.interruptMode = null
+  state.mapper.beginTurn(turnId)
+  state.queue.push({
+    sessionId: state.id,
+    turnId,
+    at: state.now(),
+    type: 'turn.started',
+    input: input.text
+  })
+}
+
+/** Emit the normalized turn.ended event and clear active turn tracking. */
+export function endTurnRecord(
+  state: TurnRecordState,
+  turnId: string,
+  outcome: RuntimeTurnOutcome
+): void {
+  state.queue.push({
+    sessionId: state.id,
+    turnId,
+    at: state.now(),
+    type: 'turn.ended',
+    outcome
+  })
+  state.turnId = null
+  state.interruptMode = null
+  state.mapper.endTurn()
+}
+
+/**
+ * Apply the shared interrupt/cancel command flow around a harness-specific
+ * cancellation call, cancelling pending approvals and restoring the mode on error.
+ */
+export async function interruptSession(
+  state: TurnRecordState,
+  mode: 'interrupt' | 'cancel',
+  cancel: () => Promise<void>
+): Promise<Receipt> {
+  const { commandId, rejection } = beginCommand(state, mode)
+  if (rejection) return rejection
+  const turnId = state.turnId
+  if (!turnId) {
+    if (mode === 'cancel') state.queued = []
+    return rejected(commandId, mode, state.nativeRef, 'No active turn')
+  }
+  const previous = state.interruptMode
+  state.interruptMode = mode
+  try {
+    await cancel()
+    if (state.turnId === turnId) {
+      state.broker.cancelPending()
+      if (mode === 'cancel') state.queued = []
+    }
+    return acceptedReceipt(commandId, mode, turnId)
+  } catch (error) {
+    if (state.turnId === turnId && state.interruptMode === mode) state.interruptMode = previous
+    return rejected(commandId, mode, turnId, error instanceof Error ? error.message : String(error))
+  }
 }
 
 /** Resolve after a delay; used by session cleanup timeout races. */

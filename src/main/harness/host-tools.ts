@@ -1,4 +1,25 @@
-import type { ClientMcpTool } from '@opencode/client/mcp'
+import type { ClientMcpTool, ClientMcpToolResult } from '@opencode/client/mcp'
+
+/**
+ * When to use: a host tool handler returned an OpenCode client-MCP result and
+ * an MCP transport (Claude SDK server or ACP stdio bridge) needs the standard
+ * MCP `content`/`isError` shape.
+ */
+export function toMcpToolResult(result: ClientMcpToolResult): {
+  content: Array<
+    { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+  >
+  isError?: boolean
+} {
+  return {
+    content: result.content.map((item) =>
+      item.type === 'text'
+        ? { type: 'text' as const, text: item.text }
+        : { type: 'image' as const, data: item.data, mimeType: item.mimeType }
+    ),
+    ...(result.isError ? { isError: true } : {})
+  }
+}
 
 /** One named group of host tools, in the same shape OpenCode's bridges use. */
 export interface HostToolSource {

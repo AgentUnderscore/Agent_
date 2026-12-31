@@ -180,6 +180,8 @@ export interface DelegateResult {
 /** One registered runtime adapter exposed to the flag-gated rooms UI. */
 export interface RoomAdapterInfo {
   id: string
+  /** Adapter-provided display name, such as an ACP profile name. */
+  name?: string
   capabilities: RuntimeCapabilities
   models?: RuntimeModel[]
 }

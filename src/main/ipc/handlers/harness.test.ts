@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AcpProfile } from '../../../shared/harness/acp'
 import type { Services } from '../../composition'
 
 const electron = vi.hoisted(() => ({
@@ -15,12 +16,19 @@ vi.mock('electron', () => ({
 
 const { registerHarnessHandlers } = await import('./harness')
 
-function setup(): {
-  settings: { setPreference: ReturnType<typeof vi.fn> }
+function setup(options: { savedProfiles?: AcpProfile[] } = {}): {
+  settings: {
+    read: ReturnType<typeof vi.fn>
+    setPreference: ReturnType<typeof vi.fn>
+  }
   harnesses: {
     snapshot: ReturnType<typeof vi.fn>
     refresh: ReturnType<typeof vi.fn>
     upgrade: ReturnType<typeof vi.fn>
+  }
+  acpAdapters: {
+    refresh: ReturnType<typeof vi.fn>
+    apply: ReturnType<typeof vi.fn>
   }
   snapshot: Record<string, unknown>
   invoke: (channel: string, ...args: unknown[]) => unknown
@@ -31,22 +39,29 @@ function setup(): {
     claude: { id: 'claude' }
   }
   const settings = {
-    setPreference: vi.fn(async (patch: { claudePath?: string }) => ({
-      claudePath: patch.claudePath
-    }))
+    read: vi.fn(async () => ({ acpProfiles: options.savedProfiles })),
+    setPreference: vi.fn(
+      async (patch: { claudePath?: string; acpProfiles?: AcpProfile[] }) => ({
+        ...patch
+      })
+    )
   }
   const harnesses = {
     snapshot: vi.fn(() => snapshot),
     refresh: vi.fn(async () => snapshot),
     upgrade: vi.fn(async () => snapshot)
   }
-  registerHarnessHandlers({ settings, harnesses } as unknown as Services)
+  const acpAdapters = {
+    refresh: vi.fn(async () => undefined),
+    apply: vi.fn(async () => undefined)
+  }
+  registerHarnessHandlers({ settings, harnesses, acpAdapters } as unknown as Services)
   const invoke = (channel: string, ...args: unknown[]): unknown => {
     const handler = electron.handlers.get(channel)
     if (!handler) throw new Error(`No handler registered for ${channel}`)
     return handler({}, ...args)
   }
-  return { settings, harnesses, snapshot, invoke }
+  return { settings, harnesses, acpAdapters, snapshot, invoke }
 }
 
 beforeEach(() => {
@@ -58,8 +73,10 @@ describe('registerHarnessHandlers', () => {
     const { invoke, snapshot, harnesses } = setup()
 
     expect([...electron.handlers.keys()].sort()).toEqual([
+      'harness:getAcpProfiles',
       'harness:getState',
       'harness:refresh',
+      'harness:setAcpProfiles',
       'harness:setClaudePath',
       'harness:upgrade'
     ])
@@ -150,5 +167,74 @@ describe('registerHarnessHandlers', () => {
     ).rejects.toThrow()
     expect(settings.setPreference).not.toHaveBeenCalled()
     expect(harnesses.refresh).not.toHaveBeenCalled()
+  })
+
+  it('returns saved ACP profiles and refreshes adapters on getAcpProfiles', async () => {
+    const saved: AcpProfile[] = [
+      { id: 'custom', name: 'Custom ACP', command: 'custom-acp', args: ['acp'], env: {} }
+    ]
+    const { invoke, settings, acpAdapters } = setup({ savedProfiles: saved })
+
+    await expect(Promise.resolve(invoke('harness:getAcpProfiles'))).resolves.toEqual(saved)
+    expect(settings.read).toHaveBeenCalledTimes(1)
+    expect(acpAdapters.refresh).toHaveBeenCalledTimes(1)
+    expect(acpAdapters.apply).not.toHaveBeenCalled()
+  })
+
+  it('keeps an explicitly empty saved ACP profile list instead of discovering', async () => {
+    const { invoke, acpAdapters } = setup({ savedProfiles: [] })
+
+    await expect(Promise.resolve(invoke('harness:getAcpProfiles'))).resolves.toEqual([])
+    expect(acpAdapters.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('validates, persists and applies ACP profiles on setAcpProfiles', async () => {
+    const { invoke, settings, acpAdapters } = setup()
+    const expected: AcpProfile[] = [
+      { id: 'custom', name: 'Custom ACP', command: 'custom-acp', args: [], env: {} }
+    ]
+
+    await expect(
+      Promise.resolve(
+        invoke('harness:setAcpProfiles', {
+          profiles: [{ id: ' custom ', name: ' Custom ACP ', command: ' custom-acp ' }]
+        })
+      )
+    ).resolves.toEqual(expected)
+    expect(settings.setPreference).toHaveBeenLastCalledWith({ acpProfiles: expected })
+    expect(acpAdapters.apply).toHaveBeenCalledWith(expected)
+    expect(acpAdapters.refresh).not.toHaveBeenCalled()
+  })
+
+  it('accepts an empty ACP profile list to disable discovery', async () => {
+    const { invoke, settings, acpAdapters } = setup()
+
+    await expect(
+      Promise.resolve(invoke('harness:setAcpProfiles', { profiles: [] }))
+    ).resolves.toEqual([])
+    expect(settings.setPreference).toHaveBeenLastCalledWith({ acpProfiles: [] })
+    expect(acpAdapters.apply).toHaveBeenCalledWith([])
+  })
+
+  it('rejects invalid setAcpProfiles input without persisting or applying', async () => {
+    const { invoke, settings, acpAdapters } = setup()
+    const invalid: unknown[] = [
+      undefined,
+      {},
+      { profiles: 'bad' },
+      { profiles: [{ id: 'Bad ID', name: 'A', command: 'a' }] },
+      {
+        profiles: [
+          { id: 'dup', name: 'A', command: 'a' },
+          { id: 'dup', name: 'B', command: 'b' }
+        ]
+      }
+    ]
+
+    for (const input of invalid) {
+      await expect(Promise.resolve(invoke('harness:setAcpProfiles', input))).rejects.toThrow()
+    }
+    expect(settings.setPreference).not.toHaveBeenCalled()
+    expect(acpAdapters.apply).not.toHaveBeenCalled()
   })
 })

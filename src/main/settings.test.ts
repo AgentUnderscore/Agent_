@@ -2,12 +2,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AcpProfile } from '../shared/harness/acp'
 import type { McpPreset } from '../shared/mcp'
 import { requirePreset } from '../shared/mcp-presets'
 import { screenSettingsPatchSchema } from '../shared/screen-settings'
 import { McpRegistry } from './mcp/registry'
 import { saveScreenSettings } from './screen/preferences'
-import { SettingsService, setClaudePath } from './settings'
+import { SettingsService, setAcpProfiles, setClaudePath } from './settings'
 
 const roots: string[] = []
 
@@ -465,6 +466,43 @@ describe('SettingsService images folder', () => {
 
     await expect(service.setImagesRoot('relative/images')).rejects.toThrow('absolute path')
     expect((await service.read()).imagesRoot).toBeUndefined()
+  })
+})
+
+describe('SettingsService ACP profiles', () => {
+  it('leaves an unset profile list absent so discovery can run', async () => {
+    const service = new SettingsService(await tempFile())
+
+    const read = await service.read()
+    expect(read.acpProfiles).toBeUndefined()
+    expect('acpProfiles' in read).toBe(false)
+  })
+
+  it('persists an explicit empty list instead of treating it as unset', async () => {
+    const service = new SettingsService(await tempFile())
+
+    expect((await setAcpProfiles(service, [])).acpProfiles).toEqual([])
+    const read = await service.read()
+    expect(read.acpProfiles).toEqual([])
+    expect('acpProfiles' in read).toBe(true)
+  })
+
+  it('persists configured profiles across other preference changes', async () => {
+    const service = new SettingsService(await tempFile())
+    const profiles: AcpProfile[] = [
+      {
+        id: 'custom',
+        name: 'Custom ACP',
+        command: 'custom-acp',
+        args: ['acp'],
+        env: { TOKEN: 'abc' }
+      }
+    ]
+
+    expect((await setAcpProfiles(service, profiles)).acpProfiles).toEqual(profiles)
+    const next = await service.setPreference({ showOpenCodeAgents: false })
+    expect(next.acpProfiles).toEqual(profiles)
+    expect((await service.read()).acpProfiles).toEqual(profiles)
   })
 })
 

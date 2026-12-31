@@ -1,4 +1,5 @@
 import { label, type LabelKey } from '../../../../shared/labels'
+import { acpProfileIdFromAdapterId } from '../../../../shared/harness'
 import type { RoomAdapterInfo } from '../../../../shared/harness/room'
 import type { RuntimeModel } from '../../../../shared/harness/runtime'
 
@@ -50,7 +51,10 @@ const DEFAULT_MODE_ID = 'default'
 /** Localized adapter label; unknown adapter ids render as supplied. */
 export function roomAdapterLabel(adapterId: string): string {
   const key = ADAPTER_LABELS.get(adapterId)
-  return key ? label(key) : adapterId
+  if (key) return label(key)
+  const profileId = acpProfileIdFromAdapterId(adapterId)
+  if (profileId !== null) return label('rooms.adapter.acp', { id: profileId })
+  return adapterId
 }
 
 /** True when the catalog is loaded, error-free and available for selection. */

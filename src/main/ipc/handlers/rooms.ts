@@ -32,9 +32,10 @@ export function registerRoomHandlers(services: Services): void {
     const { roomId } = roomIdSchema.parse(input)
     return requireOrchestrator(services).snapshot(roomId)
   })
-  ipcMain.handle('rooms:adapters', () =>
-    listRoomAdapterInfo(requireFoundation(services).registry)
-  )
+  ipcMain.handle('rooms:adapters', async () => {
+    await services.acpAdapters?.refresh().catch(() => undefined)
+    return listRoomAdapterInfo(requireFoundation(services).registry)
+  })
   ipcMain.handle('rooms:create', async (_event, input: unknown) => {
     const parsed = createRoomSchema.parse(input)
     return requireOrchestrator(services).createRoom(parsed)

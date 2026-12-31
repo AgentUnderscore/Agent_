@@ -1,8 +1,11 @@
 import { z } from 'zod'
-import type { ClientMcpTool, ClientMcpToolResult } from '@opencode/client/mcp'
+import type { ClientMcpTool } from '@opencode/client/mcp'
 import type { ClaudeMcpServer, ClaudeMcpTool, ClaudeSdk } from './claude-sdk'
-import type { HostToolRegistry } from './host-tools'
+import { toMcpToolResult, type HostToolRegistry } from './host-tools'
 import { asRecord, messageOf } from './records'
+
+/** Re-exported for callers that import MCP result conversion with Claude tools. */
+export { toMcpToolResult } from './host-tools'
 
 function zodField(raw: unknown): z.ZodType {
   const schema = asRecord(raw) ?? {}
@@ -57,23 +60,6 @@ export function jsonSchemaToZodShape(schema: unknown): Record<string, z.ZodType>
     shape[key] = required.has(key) ? field : field.optional()
   }
   return shape
-}
-
-/** Convert one OpenCode-compatible bridge result into an MCP CallToolResult. */
-export function toMcpToolResult(result: ClientMcpToolResult): {
-  content: Array<
-    { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-  >
-  isError?: boolean
-} {
-  return {
-    content: result.content.map((item) =>
-      item.type === 'text'
-        ? { type: 'text' as const, text: item.text }
-        : { type: 'image' as const, data: item.data, mimeType: item.mimeType }
-    ),
-    ...(result.isError ? { isError: true } : {})
-  }
 }
 
 /** Wrap one bridge tool handler as an in-process SDK MCP tool bound to a session. */

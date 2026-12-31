@@ -45,6 +45,7 @@ import type { A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
 import type { UpdateSettingsPatch, UpdateState } from './update'
 import type { HarnessId, HarnessSnapshot } from './harness'
+import type { AcpProfile, SetAcpProfilesInput } from './harness/acp'
 import type { Task } from './harness/domain'
 import type { Receipt, RuntimeResponse } from './harness/runtime'
 import type {
@@ -161,6 +162,10 @@ export interface DesktopApi {
   upgradeHarness(harness?: HarnessId): Promise<HarnessSnapshot>
   /** Save or clear the manual Claude Code executable path and re-probe Claude. */
   setClaudePath(input: { path: string | null }): Promise<HarnessSnapshot>
+  /** Effective ACP launch profiles, including discovered defaults when unsaved. */
+  getAcpProfiles(): Promise<AcpProfile[]>
+  /** Replace the saved ACP launch profile list and refresh room adapters. */
+  setAcpProfiles(input: SetAcpProfilesInput): Promise<AcpProfile[]>
   /** Pushes whenever harness status changes; returns an unsubscribe callback. */
   onHarnessState(listener: (snapshot: HarnessSnapshot) => void): () => void
   /** Experimental peer rooms; all refuse when the orchestrator flag is off. */

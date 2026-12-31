@@ -27,6 +27,24 @@ export {
   setClaudePathInputSchema
 } from './harness/claude'
 
+/**
+ * When to use: settings and room creation need the ACP profile schema and
+ * adapter-id helpers for user-configured external ACP agents.
+ */
+export {
+  ACP_ADAPTER_PREFIX,
+  ACP_ENV_NAME_RE,
+  ACP_PROFILE_ID_RE,
+  acpAdapterId,
+  acpProfileIdFromAdapterId,
+  acpProfileSchema,
+  acpProfilesSchema,
+  isAcpAdapterId,
+  setAcpProfilesInputSchema,
+  type AcpProfile,
+  type SetAcpProfilesInput
+} from './harness/acp'
+
 /** Harness identifiers known to settings. */
 export type HarnessId = 'opencode' | 'codex' | 'claude'
 

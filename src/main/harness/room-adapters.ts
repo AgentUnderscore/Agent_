@@ -27,6 +27,7 @@ export async function listRoomAdapterInfo(
       }
       return {
         id: adapter.id,
+        ...(adapter.name ? { name: adapter.name } : {}),
         capabilities,
         ...(models && models.length > 0 ? { models } : {})
       }

@@ -75,10 +75,13 @@ function AdapterField({
   const errorId = `room-create-participant-${row.key}-adapter-error`
   const resolved = resolvedAdapterId(row, catalog)
   const value = row.adapterId !== '' ? row.adapterId : (resolved ?? '')
-  const catalogOptions = (catalogReady(catalog) ? (catalog.adapters ?? []) : []).map((adapter) => ({
-    value: adapter.id,
-    label: roomAdapterLabel(adapter.id)
-  }))
+  const catalogOptions = (catalogReady(catalog) ? (catalog.adapters ?? []) : []).map((adapter) => {
+    const name = adapter.name?.trim()
+    return {
+      value: adapter.id,
+      label: name ? name : roomAdapterLabel(adapter.id)
+    }
+  })
   const options = missing
     ? [{ value: row.adapterId, label: label('rooms.create.adapterMissing') }, ...catalogOptions]
     : catalogOptions

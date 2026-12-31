@@ -61,11 +61,9 @@ import type { HarnessFoundation } from './harness/foundation'
 import type { HostToolRegistry } from './harness/host-tools'
 import type { DelegateBridge } from './harness/delegate-bridge'
 import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
-import {
-  createDelegatePort,
-  createHarnesses,
-  createHarnessOrchestrator
-} from './harness/wiring'
+import { AcpProfileAdapters } from './harness/acp-adapters'
+import { effectiveAcpProfiles } from './harness/acp-profiles'
+import { createDelegatePort, createHarnesses, createHarnessOrchestrator } from './harness/wiring'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 import { channelBrokerPort, defaultUpdateChannel, type AppChannel } from '../shared/channel'
 
@@ -127,6 +125,8 @@ export interface Services {
   harnesses: HarnessService
   /** Experimental Slice 1 harness foundation; present only when opted in. */
   harnessOrchestrator?: HarnessFoundation
+  /** Keeps room ACP adapters synchronized with the user's profile settings. */
+  acpAdapters?: AcpProfileAdapters
   /** Registers the peer-room delegate tool with OpenCode; present only when opted in. */
   delegateBridge?: DelegateBridge
   /** Screens untrusted text (browser pages, tool output, repo docs) with deterministic gates and Jev. */
@@ -355,13 +355,13 @@ function createUpdates(settings: SettingsService, channel: AppChannel): UpdateSe
   return updates
 }
 
-/** Create the opt-in harness orchestrator and expose its reference to the chat stack. */
-function createHarnessFoundationFor(
+/** Create the opt-in orchestrator and its ACP profile adapter controller. */
+function wireHarness(
   port: OpenCodePort,
   hostTools: HostToolRegistry,
   settings: SettingsService,
   orchestrator: { current: PeerRoomOrchestrator | null }
-): HarnessFoundation | null {
+): { foundation: HarnessFoundation | null; acpAdapters: AcpProfileAdapters | undefined } {
   const foundation = createHarnessOrchestrator(
     port,
     createDelegatePort(() => orchestrator.current),
@@ -369,7 +369,22 @@ function createHarnessFoundationFor(
     settings
   )
   orchestrator.current = foundation?.orchestrator ?? null
-  return foundation
+  const acpAdapters = foundation
+    ? new AcpProfileAdapters(
+        foundation.registry,
+        async () => effectiveAcpProfiles((await settings.read()).acpProfiles),
+        {
+          hostTools,
+          bridgeDir: join(app.getPath('userData'), 'harness-acp')
+        }
+      )
+    : undefined
+  if (acpAdapters) {
+    void acpAdapters.refresh().catch((error: unknown) => {
+      console.warn('[acp] profile discovery failed', error)
+    })
+  }
+  return { foundation, acpAdapters }
 }
 
 /** Tool storage beside the app's other data. */
@@ -432,12 +447,7 @@ export function createServices(channel: AppChannel): Services {
   })
   review.bind(scheduling.scheduler)
   wireBroker(broker, core.mcpConfig)
-  const foundation = createHarnessFoundationFor(
-    port,
-    bridges.hostTools,
-    settings,
-    orchestratorRef
-  )
+  const harness = wireHarness(port, bridges.hostTools, settings, orchestratorRef)
   return {
     channel,
     ...core,
@@ -458,6 +468,7 @@ export function createServices(channel: AppChannel): Services {
     toolbox,
     workspaceFor: (bot) => new WorkspaceProvider(bot.workspace, osFiles),
     workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
-    ...(foundation ? { harnessOrchestrator: foundation } : {})
+    ...(harness.foundation ? { harnessOrchestrator: harness.foundation } : {}),
+    ...(harness.acpAdapters ? { acpAdapters: harness.acpAdapters } : {})
   }
 }

@@ -76,6 +76,8 @@ function installApi(): void {
     setClaudePath: vi.fn(async () => {
       throw new Error('unavailable in test')
     }),
+    getAcpProfiles: vi.fn(async () => []),
+    setAcpProfiles: vi.fn(async () => []),
     respondRoom: vi.fn(async () => null)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })

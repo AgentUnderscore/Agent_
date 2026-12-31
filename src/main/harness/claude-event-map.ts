@@ -1,6 +1,7 @@
 import type { RuntimeEvent } from '../../shared/harness/events'
 import type { ClaudeSdkMessage } from './claude-sdk'
 import { asRecord, num, str, type Rec } from './records'
+import { usageFields } from './usage-fields'
 
 interface StreamFlags {
   text: boolean
@@ -18,7 +19,10 @@ interface MapperState {
   subagents: Set<string>
 }
 
-function baseOf(state: MapperState, parentCallId?: string): {
+function baseOf(
+  state: MapperState,
+  parentCallId?: string
+): {
   sessionId: string
   at: number
   turnId?: string
@@ -103,9 +107,7 @@ function mapStreamEvent(state: MapperState, msg: Rec, parentCallId?: string): Ru
 function contentBlocks(msg: Rec): Rec[] {
   const message = asRecord(msg.message) ?? {}
   if (!Array.isArray(message.content)) return []
-  return message.content
-    .map((raw) => asRecord(raw))
-    .filter((block): block is Rec => Boolean(block))
+  return message.content.map((raw) => asRecord(raw)).filter((block): block is Rec => Boolean(block))
 }
 
 function mapAssistant(state: MapperState, msg: Rec, parentCallId?: string): RuntimeEvent[] {
@@ -242,10 +244,7 @@ function mapResult(
     events.push({
       ...baseOf(state),
       type: 'usage',
-      ...(inputTokens !== undefined ? { inputTokens } : {}),
-      ...(outputTokens !== undefined ? { outputTokens } : {}),
-      ...(cachedTokens !== undefined ? { cachedTokens } : {}),
-      ...(cost !== undefined ? { cost } : {})
+      ...usageFields({ inputTokens, outputTokens, cachedTokens, cost })
     })
   }
   const subtype = str(msg.subtype)

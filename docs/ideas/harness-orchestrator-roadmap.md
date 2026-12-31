@@ -626,6 +626,89 @@ Acceptance:
   request surfaces in the same approval UI; capabilities hide unsupported controls.
 - Gates green.
 
+#### Slice 4 implementation notes (2026-12-31)
+
+- **Spike and SDK:** verified `@agentclientprotocol/sdk@2.16.1` against the installed
+  Antigravity CLI v1.5.20 (`agy` at `~/.gemini/bin/agy.exe`, launched as
+  `agy acp --disable-telemetry`). `agy acp` negotiates protocol v1, advertises
+  `sessionCapabilities` (`load`, `resume`, `close`, `list`), modes
+  `default`/`plan`, `configOptions` for model and thought level, legacy
+  `models.availableModels`, `usage_update` context usage and permission requests for
+  shell/tool calls. It does not advertise `session/steer`; prompt responses carry a
+  `usage` extension that the SDK schema strips from top-level keys, so usage is read
+  from both top-level and `_meta.usage` and the fixture emits it under `_meta`.
+- **Profiles and registry:** `shared/harness/acp.ts` defines `acpProfileSchema` /
+  `acpProfilesSchema` (trimmed name 1–80, lowercase slug id 1–32, command 1–1024,
+  up to 32 args of 500 chars, up to 64 env vars with shell identifier names and
+  4096-char values, max 20 profiles) plus `acpAdapterId`/`acpProfileIdFromAdapterId`.
+  Settings store `acpProfiles?: AcpProfile[]`; absent means discovery,
+  `[]` means no profiles. `acp-profiles.ts` detects `agy` on PATH and in platform
+  install dirs, resolves commands (PATH search, Windows `PATHEXT` suffixes, `~`
+  expansion, relative paths against cwd) and merges env. Each profile registers its
+  own room adapter `acp:<profileId>` with `name = profile.name`; `roomAdapterLabel`
+  falls back to `ACP · {id}` for ACP ids. `AcpProfileAdapters` in composition syncs
+  the registry from settings, and `rooms:adapters` refreshes before listing.
+  `harness:getAcpProfiles` / `harness:setAcpProfiles` (preload/API mirrored) expose
+  the effective and saved lists; Settings > Harnesses adds an inline ACP profiles
+  editor (JSON args/env fields, full-list save with validation and pending lock).
+  Like the existing Claude harness settings, the profile editor is available
+  whenever Settings is open, independent of the rooms flag; the flag gates the
+  room runtime itself, and `setAcpProfiles` queues the registry update behind any
+  in-flight refresh so stale reads cannot overwrite a saved list.
+- **Adapter and capabilities:** `acp-adapter.ts` (`AcpRuntimeAdapter`) probes via a
+  cached discovery handshake (`initialize` + `session/new` in a temp cwd, 5 minute
+  TTL) to derive `RuntimeCapabilities` and the model catalog from advertised modes,
+  standard `configOptions` (category `model`/`thought_level`/`mode`) with legacy
+  `models` as model fallback. ACP advertises `steer: false`, `queue: true`,
+  `approvals: true`, `questions: false`, `resume` from `loadSession`/resume caps,
+  capability-gated `modelSelection`/`reasoningEffort`/`modes`, `streaming: 'token'`
+  and `sandbox: 'host'`; discovery failures fall back to conservative capabilities.
+- **Session lifecycle:** `acp-transport.ts` launches the resolved command over stdio
+  (shared `cli-launch.ts` handles Windows `.cmd`/`.bat` shims for ACP and Claude) and
+  wires the SDK NDJSON stream. `acp-session-open.ts` performs `initialize`,
+  tries `session/resume` then `session/load` for a saved `nativeRef` (suppressing
+  replayed updates across both attempts, falling back to `session/new` only when
+  both restore paths fail or are unsupported),
+  captures modes/config options and applies requested mode/model/reasoning through
+  capability-gated `session/set_mode` / `session/set_config_option`.
+  `acp-session-lifecycle.ts` runs `session/prompt`, queues busy input (no portable
+  steer), maps `interrupt()` to `session/cancel` keeping the queue and `cancel()` to
+  `session/cancel` dropping it, rejects stale/unknown approvals, sends optional
+  `session/close` and tears down the transport and host bridge; an unexpected agent
+  exit fails the active turn and ends the event stream.
+- **Events, approvals and files:** `acp-event-map.ts` normalizes message/thought
+  chunks, plan updates, tool call/update (diff/content/terminal/session summaries),
+  `usage_update` (with `contextUsed`/`contextSize` added to the shared usage event),
+  notices/diagnostics and turn state; `acp-request-broker.ts` turns
+  `session/request_permission` into approval events and maps allow/deny answers to
+  advertised option kinds, settling cancelled requests on cancel/exit.
+  `acp-workspace-fs.ts` implements `fs/read_text_file` and `fs/write_text_file`
+  scoped to the session workspace via `realpath` containment checks (rejecting
+  relative/outside paths and symlink escapes, creating missing parent dirs below the
+  root, supporting line/limit windows with a 5 MiB cap).
+- **Host tools and delegate:** `acp-host-bridge.ts` starts a loopback HTTP endpoint
+  with a per-session bearer token and `HostToolRegistry` dispatch; the generated
+  stdio MCP bridge script (`acp-host-bridge-script.ts`) is launched by the agent via
+  `ELECTRON_RUN_AS_NODE=1` and forwards `tools/list`/`tools/call` to the loopback
+  endpoint as the `agent_host` MCP server. Tool handlers receive the runtime session
+  id so `delegate` resolves the room participant. `toMcpToolResult` moved to
+  `host-tools.ts` (re-exported by `claude-host-tools.ts`). Live `agy` auto-asks
+  permission for the delegate MCP tool call, which surfaces through the normal
+  approval flow.
+- **Tests and UI:** `acp-fixture-server.mjs` (plus `acp-fixture-store.mjs`,
+  `acp-fixture-mcp.mjs`, `acp-fixture-scenarios.mjs`) is an offline ACP v1 fixture
+  covering initialize, new/load/resume/list/close, mode/config options,
+  approve/deny permission prompts, workspace fs read/write, host MCP delegate,
+  resume state, cancel, queueing, usage/plan/notice updates and legacy models.
+  Unit tests cover profiles/schema, config/capabilities, event mapping, request
+  broker, workspace fs, host bridge, adapter registry and runtime session; the
+  fixture smoke suite exercises the adapter end to end. `acp-integration.test.ts`
+  is env-gated on `AGENT_ACP_INTEGRATION=1` and covers live `agy` probe/models/turn,
+  permission approval, native-ref resume, and host `delegate` over the stdio MCP
+  bridge. The default suite makes no network or model calls. The renderer adds the
+  ACP profiles editor under Settings > Harnesses and ACP adapter/participant labels
+  in rooms.
+
 ### Slice 5 — Remote participants (OpenCode server + A2A client)
 
 Deliverables:

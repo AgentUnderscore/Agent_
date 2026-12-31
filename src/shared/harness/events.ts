@@ -80,6 +80,10 @@ export type RuntimeEvent =
       outputTokens?: number
       cachedTokens?: number
       cost?: number
+      /** Context tokens currently used, when the runtime reports occupancy. */
+      contextUsed?: number
+      /** Context window size, when the runtime reports occupancy. */
+      contextSize?: number
     })
   | (RuntimeEventBase & { type: 'compaction'; turnId?: string; summary?: string })
   | (RuntimeEventBase & {

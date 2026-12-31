@@ -104,6 +104,8 @@ export interface RuntimeSession {
 /** One harness implementation the orchestrator can probe and open sessions on. */
 export interface RuntimeAdapter {
   readonly id: string
+  /** Human-readable adapter name for catalogs; absent falls back to a built-in label. */
+  readonly name?: string
   probe(): Promise<RuntimeProbeResult>
   capabilities(): Promise<RuntimeCapabilities>
   openSession(request: OpenSessionRequest): Promise<RuntimeSession>

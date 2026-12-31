@@ -90,6 +90,8 @@ function installApi(): {
   refreshHarness: ReturnType<typeof vi.fn>
   upgradeHarness: ReturnType<typeof vi.fn>
   setClaudePath: ReturnType<typeof vi.fn>
+  getAcpProfiles: ReturnType<typeof vi.fn>
+  setAcpProfiles: ReturnType<typeof vi.fn>
   openExternal: ReturnType<typeof vi.fn>
 } {
   const api = {
@@ -98,6 +100,8 @@ function installApi(): {
     refreshHarness: vi.fn(async () => snapshot()),
     upgradeHarness: vi.fn(async () => snapshot()),
     setClaudePath: vi.fn(async () => snapshot()),
+    getAcpProfiles: vi.fn(async () => []),
+    setAcpProfiles: vi.fn(async () => []),
     openExternal: vi.fn(async () => undefined)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })

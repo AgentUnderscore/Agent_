@@ -68,6 +68,14 @@ const CODEX_ADAPTER = adapter(
   ]
 )
 const FAKE_ADAPTER = adapter('fake', { fastMode: true })
+const ACP_NAMED_ADAPTER: RoomAdapterInfo = {
+  ...adapter('acp:agy'),
+  name: ' Antigravity CLI '
+}
+const ACP_BLANK_ADAPTER: RoomAdapterInfo = {
+  ...adapter('acp:blank'),
+  name: '   '
+}
 
 const initialAppState = useAppStore.getState()
 const initialRoomsState = useRoomsStore.getState()
@@ -679,6 +687,26 @@ describe('RoomCreateDialog adapter catalog', () => {
     await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
     expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
       { name: 'Builder', adapterId: 'opencode' }
+    ])
+  })
+
+  it('prefers a nonblank adapter name and falls back to the ACP label while keeping the id', async () => {
+    const user = userEvent.setup()
+    useRoomsStore.setState({ adapters: [ACP_NAMED_ADAPTER, ACP_BLANK_ADAPTER] })
+    renderDialog()
+    fireEvent.change(nameInput(), { target: { value: 'ACP room' } })
+    fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
+
+    adapterSelect().focus()
+    await user.keyboard('{ArrowDown}')
+    expect(await screen.findByRole('option', { name: 'Antigravity CLI' })).toBeTruthy()
+    const blankOption = await screen.findByRole('option', { name: label('rooms.adapter.acp', { id: 'blank' }) })
+    await user.click(blankOption)
+
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
+    expect(api.createRoom.mock.calls[0]?.[0].participants).toEqual([
+      { name: 'Builder', adapterId: 'acp:blank' }
     ])
   })
 })

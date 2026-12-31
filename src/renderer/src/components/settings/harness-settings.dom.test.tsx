@@ -69,6 +69,8 @@ function installApi(): {
   refreshHarness: ReturnType<typeof vi.fn>
   upgradeHarness: ReturnType<typeof vi.fn>
   setClaudePath: ReturnType<typeof vi.fn>
+  getAcpProfiles: ReturnType<typeof vi.fn>
+  setAcpProfiles: ReturnType<typeof vi.fn>
   openExternal: ReturnType<typeof vi.fn>
 } {
   const api = {
@@ -77,6 +79,8 @@ function installApi(): {
     refreshHarness: vi.fn(async () => snapshot({ checkedAt: 200 })),
     upgradeHarness: vi.fn(async () => snapshot({ version: '2.6.0', health: 'ok', checkedAt: 300 })),
     setClaudePath: vi.fn(async () => snapshot({}, {}, { checkedAt: 300 })),
+    getAcpProfiles: vi.fn(async () => []),
+    setAcpProfiles: vi.fn(async () => []),
     openExternal: vi.fn(async () => undefined)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
@@ -143,7 +147,9 @@ describe('HarnessSettings', () => {
 
     expect(screen.getByRole('heading', { name: label('harnesses.opencode.title') })).toBeTruthy()
     expect(screen.getByText(label('harnesses.opencode.hint'))).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toContain(label('harnesses.opencode.checking'))
+    expect(openCodeSection().getByRole('status').textContent).toContain(
+      label('harnesses.opencode.checking')
+    )
     expect(screen.queryByRole('alert')).toBeNull()
     expect(
       screen.getByText(label('harnesses.opencode.versionNote', { minimum: OPENCODE_MIN_VERSION }))
@@ -206,7 +212,7 @@ describe('HarnessSettings', () => {
 
     fireEvent.click(retryButton())
     await waitFor(() => expect(api.getHarnessState).toHaveBeenCalledTimes(2))
-    const status = screen.getByRole('status').parentElement as HTMLElement
+    const status = openCodeSection().getByRole('status').parentElement as HTMLElement
     expect(status.tabIndex).toBe(-1)
     expect(status.getAttribute('aria-label')).toBe(label('harnesses.opencode.versionSection'))
     await waitFor(() => expect(document.activeElement).toBe(status))
@@ -246,7 +252,7 @@ describe('HarnessSettings', () => {
 
     fireEvent.click(retryButton())
     await waitFor(() => expect(api.getHarnessState).toHaveBeenCalledTimes(2))
-    const status = screen.getByRole('status').parentElement as HTMLElement
+    const status = openCodeSection().getByRole('status').parentElement as HTMLElement
     await waitFor(() => expect(document.activeElement).toBe(status))
 
     await act(async () => {
@@ -689,6 +695,29 @@ describe('HarnessSettings', () => {
     expect(root?.querySelector('[class*="harness:grid-cols"]')).toBeTruthy()
   })
 
+  it('keeps the other harness sections visible when ACP profiles fail to load', async () => {
+    useHarnessStore.setState({ snapshot: snapshot() })
+    api.getAcpProfiles.mockRejectedValueOnce(new Error('acp store unavailable'))
+    render(<HarnessSettings />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(label('harnesses.acp.loadError'))
+    expect(alert.textContent).toContain('acp store unavailable')
+    expect(
+      screen.getByRole('region', { name: label('harnesses.opencode.versionSection') })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('region', { name: label('harnesses.codex.versionSection') })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('region', { name: label('harnesses.claude.versionSection') })
+    ).toBeTruthy()
+    expect(screen.getByRole('region', { name: label('harnesses.acp.title') })).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: label('settings.updates.retry') })
+    ).toBeTruthy()
+  })
+
   it('orders OpenCode version and connection before the Codex version section', () => {
     useHarnessStore.setState({ snapshot: snapshot() })
     render(<HarnessSettings />)
@@ -699,7 +728,8 @@ describe('HarnessSettings', () => {
       label('settings.general.connection'),
       label('harnesses.codex.versionSection'),
       label('harnesses.claude.versionSection'),
-      label('harnesses.claude.accessSection')
+      label('harnesses.claude.accessSection'),
+      label('harnesses.acp.title')
     ])
   })
 

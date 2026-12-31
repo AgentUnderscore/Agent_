@@ -351,6 +351,7 @@ describe('RoomsManager detail content', () => {
           metadata: { reasoningEffort: 'high' }
         }),
         participant('custom', { name: 'Custom', adapterId: 'constructor' }),
+        participant('acp', { name: 'Agy', adapterId: 'acp:agy' }),
         participant('owner', {
           name: 'Owner',
           kind: 'human',
@@ -374,6 +375,13 @@ describe('RoomsManager detail content', () => {
     ).toBeTruthy()
     expect(
       within(participants).getByText(label('rooms.participantAdapter', { adapter: 'constructor' }))
+    ).toBeTruthy()
+    expect(
+      within(participants).getByText(
+        label('rooms.participantAdapter', {
+          adapter: label('rooms.adapter.acp', { id: 'agy' })
+        })
+      )
     ).toBeTruthy()
     expect(
       within(participants).getByText(label('rooms.participantModel', { model: 'gpt-5' }))

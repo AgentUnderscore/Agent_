@@ -1,27 +1,13 @@
 import { spawn } from 'node:child_process'
 import type { RuntimeInput } from '../../shared/harness/runtime'
 import type { ClaudeQuery, ClaudeQueryOptions, ClaudeSdkUserMessage } from './claude-sdk'
+import { spawnCliProcess } from './cli-launch'
 import { terminateProcessTree } from './process-tree'
 
 const INITIALIZE_TIMEOUT_MS = 15_000
 
 /** The custom process spawner hook accepted by the SDK's `query()` options. */
 export type ClaudeProcessSpawner = NonNullable<ClaudeQueryOptions['spawnClaudeCodeProcess']>
-
-const WINDOWS_SHELL_SCRIPT_RE = /\.(?:cmd|bat)$/i
-
-function quoteWindowsArg(value: string): string {
-  return `"${value.replace(/"/g, '\\"')}"`
-}
-
-function windowsShellLaunch(
-  command: string,
-  args: string[]
-): { command: string; args: string[] } {
-  const comspec = process.env.ComSpec || process.env.COMSPEC || 'cmd.exe'
-  const line = [command, ...args].map(quoteWindowsArg).join(' ')
-  return { command: comspec, args: ['/d', '/s', '/c', `"${line}"`] }
-}
 
 /** Build the user message text for one runtime input, including parts. */
 export function claudeInputText(input: RuntimeInput): string {
@@ -138,23 +124,12 @@ export function createClaudeProcessSpawner(
   platform: NodeJS.Platform = process.platform
 ): ClaudeProcessSpawner {
   return (options) => {
-    const needsShell = platform === 'win32' && WINDOWS_SHELL_SCRIPT_RE.test(options.command)
-    const launch = needsShell
-      ? windowsShellLaunch(options.command, options.args)
-      : { command: options.command, args: options.args }
-    const child = spawnFn(launch.command, launch.args, {
+    const child = spawnCliProcess(options.command, options.args, {
       cwd: options.cwd,
       env: options.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-      shell: false,
-      ...(needsShell ? { windowsVerbatimArguments: true } : {}),
-      detached: platform !== 'win32'
+      platform,
+      spawnFn
     })
-    child.on('error', () => undefined)
-    child.stdin?.on('error', () => undefined)
-    child.stdout?.on('error', () => undefined)
-    child.stderr?.on('error', () => undefined)
     const killTree = (): void => {
       terminateProcessTree(child, { platform })
     }

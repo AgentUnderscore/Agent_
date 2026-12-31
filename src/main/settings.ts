@@ -3,6 +3,7 @@ import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../shared/a2ui-settings'
 import { resolveScreenSettings, screenSettingsSchema } from '../shared/screen-settings'
 import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
+import type { AcpProfile } from '../shared/harness/acp'
 import {
   DEFAULT_UPDATE_SETTINGS,
   resolveUpdateSettings,
@@ -69,6 +70,7 @@ export class SettingsService {
       workspaceRoot: parsed.data.workspaceRoot,
       imagesRoot: parsed.data.imagesRoot,
       claudePath: parsed.data.claudePath,
+      ...(parsed.data.acpProfiles !== undefined ? { acpProfiles: parsed.data.acpProfiles } : {}),
       terminalPalette: parsed.data.terminalPalette ?? 'pastel',
       thinkingTextSize: parsed.data.thinkingTextSize ?? 'small',
       toolTextSize: parsed.data.toolTextSize ?? 'small',
@@ -169,6 +171,7 @@ export class SettingsService {
         Settings,
         | 'showOpenCodeAgents'
         | 'claudePath'
+        | 'acpProfiles'
         | 'autoPaidFallback'
         | 'terminalPalette'
         | 'thinkingTextSize'
@@ -209,4 +212,12 @@ export async function setClaudePath(
     throw new Error('Claude executable path must be absolute')
   }
   return settings.setPreference({ claudePath: trimmed || undefined })
+}
+
+/** Replace the persisted ACP launch profiles; an empty list disables auto-detected ones. */
+export async function setAcpProfiles(
+  settings: SettingsService,
+  profiles: AcpProfile[]
+): Promise<Settings> {
+  return settings.setPreference({ acpProfiles: profiles })
 }

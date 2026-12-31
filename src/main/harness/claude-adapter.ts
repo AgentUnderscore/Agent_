@@ -14,6 +14,7 @@ import { ClaudeInputQueue, createClaudeProcessSpawner } from './claude-process'
 import { CLAUDE_MODES, ClaudeRuntimeSession } from './claude-runtime-session'
 import { loadClaudeSdk, type ClaudeSdk } from './claude-sdk'
 import type { HostToolRegistry } from './host-tools'
+import { withTimeout } from './with-timeout'
 import {
   asString,
   metadataBoolean,
@@ -99,16 +100,6 @@ function dedupeModels(models: Array<RuntimeModel | null>): RuntimeModel[] {
     result.push(model)
   }
   return result
-}
-
-function timeoutOf<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms)
-  })
-  return Promise.race([promise, timeout]).finally(() => {
-    if (timer) clearTimeout(timer)
-  })
 }
 
 function delay(ms: number): Promise<void> {
@@ -266,7 +257,7 @@ export class ClaudeRuntimeAdapter implements RuntimeAdapter {
       }
     })()
     try {
-      const init = await timeoutOf(
+      const init = await withTimeout(
         query.initializationResult(),
         this.options.modelTimeoutMs ?? MODEL_TIMEOUT_MS,
         'Claude Code did not initialize in time.'

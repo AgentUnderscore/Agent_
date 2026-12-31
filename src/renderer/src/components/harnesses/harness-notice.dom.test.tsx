@@ -59,13 +59,17 @@ function installApi(): {
   getHarnessState: ReturnType<typeof vi.fn>
   refreshHarness: ReturnType<typeof vi.fn>
   upgradeHarness: ReturnType<typeof vi.fn>
+  getAcpProfiles: ReturnType<typeof vi.fn>
+  setAcpProfiles: ReturnType<typeof vi.fn>
 } {
   const api = {
     onHarnessState: vi.fn(() => () => {}),
     getHarnessState: vi.fn(async () => snapshot()),
     refreshHarness: vi.fn(async () => snapshot()),
     upgradeHarness: vi.fn(async () => snapshot({ health: 'ok', version: '2.6.0', checkedAt: 300 })),
-    setClaudePath: vi.fn(async () => snapshot())
+    setClaudePath: vi.fn(async () => snapshot()),
+    getAcpProfiles: vi.fn(async () => []),
+    setAcpProfiles: vi.fn(async () => [])
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
   return api
@@ -743,7 +747,7 @@ describe('HarnessNotice', () => {
     expect(useAppStore.getState().settingsSection).toBe('opencode')
     expect(useAppStore.getState().settingsOpen).toBe(true)
     expect(noticeQuery()).toBeNull()
-    expect(screen.getByRole('status')).toBe(live)
+    expect(screen.getAllByRole('status')).toContain(live)
     expect(live.textContent).toBe(body)
 
     const heading = screen.getByRole('heading', { name: label('harnesses.opencode.title') })

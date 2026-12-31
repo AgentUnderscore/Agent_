@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { label } from '../../../../shared/labels'
 import type { RoomAdapterInfo } from '../../../../shared/harness/room'
 import type { RuntimeCapabilities } from '../../../../shared/harness/runtime'
 import {
@@ -53,8 +54,9 @@ function row(patch: Partial<ParticipantDraft> = {}): ParticipantDraft {
 }
 
 describe('room adapter and mode labels', () => {
-  it('maps Claude, known modes and unknown advertised modes', () => {
+  it('maps Claude, ACP profiles, known modes and unknown advertised modes', () => {
     expect(roomAdapterLabel('claude')).toBe('Claude')
+    expect(roomAdapterLabel('acp:agy')).toBe(label('rooms.adapter.acp', { id: 'agy' }))
     expect(roomAdapterLabel('custom')).toBe('custom')
     expect(modeLabel('acceptEdits')).toBe('Accept edits')
     expect(modeLabel('plan')).toBe('Plan')
