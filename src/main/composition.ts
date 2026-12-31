@@ -66,6 +66,7 @@ import { A2A_TOKEN_SECRET_KEY, SecretStore } from './storage/secrets'
 import { SafeStorageCipher } from './credentials/safe-storage'
 import { migrateLegacyA2aToken } from './storage/a2a-token-migration'
 import { migrateLegacyMcpSecrets } from './storage/mcp-secrets-migration'
+import { createMemoryStack, type MemoryStack } from './memory/composition'
 
 /** The wired services that IPC and the supervisor depend on. */
 export interface Services {
@@ -74,6 +75,12 @@ export interface Services {
   database: AppDatabase
   /** Effective storage location and the pending move workflow. */
   storage: StorageService
+  /** Curated memory store with hybrid recall and host tools. */
+  memory: MemoryStack['memory']
+  /** Memory embedding provider settings/status and rebuild consent flow. */
+  memorySettings: MemoryStack['memorySettings']
+  /** Background embedding outbox worker; started after ready, stopped before DB close. */
+  memoryWorker: MemoryStack['memoryWorker']
   /** Encrypted named secrets (A2A token, future MCP env/headers). */
   secrets: SecretStore
   /** Settles after the one-time startup migrations that need Electron ready. */
@@ -248,6 +255,7 @@ interface ServiceParts {
   channel: AppChannel
   database: AppDatabase
   storage: StorageService
+  memory: MemoryStack
   secrets: SecretStore
   ready: Promise<void>
   core: Core
@@ -270,6 +278,9 @@ function assembleServices(parts: ServiceParts): Services {
     channel: parts.channel,
     database: parts.database,
     storage: parts.storage,
+    memory: parts.memory.memory,
+    memorySettings: parts.memory.memorySettings,
+    memoryWorker: parts.memory.memoryWorker,
     secrets: parts.secrets,
     ready: parts.ready,
     ...parts.core,
@@ -377,6 +388,7 @@ function buildServices(
     channel,
     database,
     storage: new StorageService({ storageRoot, userData }),
+    memory: createMemoryStack({ settings, secrets, database }),
     secrets,
     ready,
     core,

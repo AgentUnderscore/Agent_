@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { loadSqliteVec, type SqliteVecPathOptions } from './sqlite/vector-helpers'
 
 /** SQLite features the app probes at runtime and in packaged smoke checks. */
 export interface SqliteFeatures {
@@ -32,4 +33,12 @@ export function probeJsonb(db: DatabaseSync): boolean {
 /** Probe the optional SQLite features the memory layer depends on. */
 export function probeSqliteFeatures(db: DatabaseSync): SqliteFeatures {
   return { fts5: probeFts5(db), jsonb: probeJsonb(db) }
+}
+
+/**
+ * When to use: startup diagnostics and tests check whether the bundled
+ * sqlite-vec extension loads on this connection; false selects cosine fallback.
+ */
+export function probeSqliteVec(db: DatabaseSync, options?: SqliteVecPathOptions): boolean {
+  return loadSqliteVec(db, options)
 }

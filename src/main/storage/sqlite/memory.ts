@@ -1,83 +1,20 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type {
-  MemoryKind,
-  MemoryPrincipalKind,
-  MemoryRecord,
-  MemoryScope,
-  MemorySource,
-  MemoryStatus
-} from '../../../shared/memory'
+import type { MemoryRecord, MemoryScope, MemoryStatus } from '../../../shared/memory'
 import type {
   MemoryInsertOptions,
   MemoryLexicalBackend,
   MemoryLexicalHit,
   MemoryListOptions,
   MemoryRecallFilter,
-  MemoryStore
+  MemoryStore,
+  MemoryVectorRemover
 } from '../memory-store'
-import { jsonbText, parseJsonText } from './jsonb'
+import { jsonbText } from './jsonb'
+import { MEMORY_RECORD_COLUMNS, memoryRecallWhere, toMemoryRecord, type MemoryRecordRow } from './memory-rows'
 import { inTransaction } from './sql'
 
-interface MemoryRow {
-  seq: number
-  id: string
-  scope: string
-  scope_id: string
-  kind: string
-  text: string
-  author_kind: string
-  author_id: string | null
-  status: string
-  confidence: number | null
-  source_json: string | null
-  content_hash: string
-  supersedes: string | null
-  created_at: number
-  updated_at: number
-  expires_at: number | null
-  metadata_json: string | null
-}
-
-interface MemoryHitRow extends MemoryRow {
+interface MemoryHitRow extends MemoryRecordRow {
   score: number
-}
-
-const COLUMNS = `
-  memory_records.seq AS seq, memory_records.id AS id, memory_records.scope AS scope,
-  memory_records.scope_id AS scope_id, memory_records.kind AS kind,
-  memory_records.text AS text, memory_records.author_kind AS author_kind,
-  memory_records.author_id AS author_id, memory_records.status AS status,
-  memory_records.confidence AS confidence, memory_records.content_hash AS content_hash,
-  memory_records.supersedes AS supersedes, memory_records.created_at AS created_at,
-  memory_records.updated_at AS updated_at, memory_records.expires_at AS expires_at,
-  json(memory_records.source_json) AS source_json,
-  json(memory_records.metadata_json) AS metadata_json
-`
-
-function toRecord(row: MemoryRow): MemoryRecord {
-  const source = parseJsonText<MemorySource>(row.source_json)
-  const metadata = parseJsonText<Record<string, unknown>>(row.metadata_json)
-  return {
-    seq: row.seq,
-    id: row.id,
-    scope: row.scope as MemoryScope,
-    scopeId: row.scope_id,
-    kind: row.kind as MemoryKind,
-    text: row.text,
-    author: {
-      kind: row.author_kind as MemoryPrincipalKind,
-      ...(row.author_id !== null ? { id: row.author_id } : {})
-    },
-    status: row.status as MemoryStatus,
-    ...(row.confidence !== null ? { confidence: row.confidence } : {}),
-    ...(source !== undefined ? { source } : {}),
-    contentHash: row.content_hash,
-    ...(row.supersedes !== null ? { supersedes: row.supersedes } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    ...(row.expires_at !== null ? { expiresAt: row.expires_at } : {}),
-    ...(metadata !== undefined ? { metadata } : {})
-  }
 }
 
 function hasTable(db: DatabaseSync, name: string): boolean {
@@ -85,29 +22,6 @@ function hasTable(db: DatabaseSync, name: string): boolean {
     .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?")
     .get(name)
   return Boolean(row)
-}
-
-function scopeSql(scopes: MemoryRecallFilter['scopes']): {
-  clause: string
-  params: Array<string>
-} {
-  const clause = scopes.length
-    ? scopes.map(() => '(memory_records.scope = ? AND memory_records.scope_id = ?)').join(' OR ')
-    : '0'
-  const params = scopes.flatMap((ref) => [ref.scope, ref.scopeId])
-  return { clause: `(${clause})`, params }
-}
-
-function recallSql(filter: MemoryRecallFilter): {
-  clause: string
-  params: Array<string | number>
-} {
-  const scopes = scopeSql(filter.scopes)
-  const statuses = filter.includeProposed
-    ? "memory_records.status IN ('active','proposed')"
-    : "memory_records.status = 'active'"
-  const clause = `${scopes.clause} AND ${statuses} AND (memory_records.expires_at IS NULL OR memory_records.expires_at > ?)`
-  return { clause, params: [...scopes.params, filter.now] }
 }
 
 /** Split a free-text query into safe FTS5 quoted terms or LIKE tokens. */
@@ -134,10 +48,10 @@ function searchFts(
 ): MemoryLexicalHit[] {
   const match = ftsQuery(query)
   if (!match) return []
-  const { clause, params } = recallSql(filter)
+  const { clause, params } = memoryRecallWhere(filter)
   const rows = db
     .prepare(
-      `SELECT ${COLUMNS}, bm25(memory_fts) AS score
+      `SELECT ${MEMORY_RECORD_COLUMNS}, bm25(memory_fts) AS score
        FROM memory_fts
        JOIN memory_records ON memory_records.seq = memory_fts.rowid
        WHERE memory_fts MATCH ? AND ${clause}
@@ -145,7 +59,7 @@ function searchFts(
        LIMIT ?`
     )
     .all(match, ...params, limit) as unknown as MemoryHitRow[]
-  return rows.map((row) => ({ record: toRecord(row), rank: -row.score }))
+  return rows.map((row) => ({ record: toMemoryRecord(row), rank: -row.score }))
 }
 
 function searchLike(
@@ -156,21 +70,22 @@ function searchLike(
 ): MemoryLexicalHit[] {
   const terms = queryTerms(query)
   if (terms.length === 0) return []
-  const { clause, params } = recallSql(filter)
+  const { clause, params } = memoryRecallWhere(filter)
   const likeClause = terms.map(() => "lower(memory_records.text) LIKE ? ESCAPE '\\'").join(' OR ')
   const rows = db
     .prepare(
-      `SELECT ${COLUMNS} FROM memory_records
+      `SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records
        WHERE ${clause} AND (${likeClause})
        ORDER BY memory_records.updated_at DESC, memory_records.seq DESC
        LIMIT ?`
     )
-    .all(...params, ...terms.map(likePattern), limit) as unknown as MemoryRow[]
-  return rows.map((row) => ({ record: toRecord(row), rank: 0 }))
+    .all(...params, ...terms.map(likePattern), limit) as unknown as MemoryRecordRow[]
+  return rows.map((row) => ({ record: toMemoryRecord(row), rank: 0 }))
 }
 
-function deleteSeq(db: DatabaseSync, hasFts: boolean, seq: number): void {
+function deleteSeq(db: DatabaseSync, hasFts: boolean, seq: number, vector?: MemoryVectorRemover): void {
   if (hasFts) db.prepare('DELETE FROM memory_fts WHERE rowid = ?').run(seq)
+  vector?.remove(seq)
   db.prepare('DELETE FROM memory_records WHERE seq = ?').run(seq)
 }
 
@@ -191,13 +106,17 @@ function insertTombstone(
 /**
  * When to use: app composition and tests need the SQLite memory adapter; FTS5
  * rows stay keyed by `rowid = seq`, with a deterministic LIKE fallback when
- * the FTS table is unavailable. All deletes write a content-free tombstone.
+ * the FTS table is unavailable. All deletes write a content-free tombstone and
+ * remove any matching vector index row inside the same transaction.
  */
 export class SqliteMemoryStore implements MemoryStore {
   readonly lexicalBackend: MemoryLexicalBackend
   private readonly hasFts: boolean
 
-  constructor(private readonly db: DatabaseSync) {
+  constructor(
+    private readonly db: DatabaseSync,
+    private readonly vector?: MemoryVectorRemover
+  ) {
     this.hasFts = hasTable(db, 'memory_fts')
     this.lexicalBackend = this.hasFts ? 'fts5' : 'like'
   }
@@ -265,9 +184,9 @@ export class SqliteMemoryStore implements MemoryStore {
 
   async getById(id: string): Promise<MemoryRecord | null> {
     const row = this.db
-      .prepare(`SELECT ${COLUMNS} FROM memory_records WHERE id = ?`)
-      .get(id) as unknown as MemoryRow | undefined
-    return row ? toRecord(row) : null
+      .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
+      .get(id) as unknown as MemoryRecordRow | undefined
+    return row ? toMemoryRecord(row) : null
   }
 
   async list(
@@ -276,7 +195,7 @@ export class SqliteMemoryStore implements MemoryStore {
     options: MemoryListOptions = {}
   ): Promise<MemoryRecord[]> {
     const params: Array<string | number> = [scope, scopeId]
-    let sql = `SELECT ${COLUMNS} FROM memory_records WHERE scope = ? AND scope_id = ?`
+    let sql = `SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE scope = ? AND scope_id = ?`
     if (options.statuses?.length) {
       sql += ` AND status IN (${options.statuses.map(() => '?').join(',')})`
       params.push(...options.statuses)
@@ -290,8 +209,8 @@ export class SqliteMemoryStore implements MemoryStore {
       sql += ' LIMIT ?'
       params.push(options.limit)
     }
-    const rows = this.db.prepare(sql).all(...params) as unknown as MemoryRow[]
-    return rows.map(toRecord)
+    const rows = this.db.prepare(sql).all(...params) as unknown as MemoryRecordRow[]
+    return rows.map(toMemoryRecord)
   }
 
   async updateStatus(
@@ -309,12 +228,12 @@ export class SqliteMemoryStore implements MemoryStore {
   async deleteById(id: string, deletedAt: number): Promise<MemoryRecord | null> {
     return inTransaction(this.db, () => {
       const row = this.db
-        .prepare(`SELECT ${COLUMNS} FROM memory_records WHERE id = ?`)
-        .get(id) as unknown as MemoryRow | undefined
+        .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
+        .get(id) as unknown as MemoryRecordRow | undefined
       if (!row) return null
-      deleteSeq(this.db, this.hasFts, row.seq)
+      deleteSeq(this.db, this.hasFts, row.seq, this.vector)
       insertTombstone(this.db, row.id, row.scope, row.scope_id, deletedAt)
-      return toRecord(row)
+      return toMemoryRecord(row)
     })
   }
 
@@ -342,7 +261,7 @@ export class SqliteMemoryStore implements MemoryStore {
         scope_id: string
       }>
       for (const row of rows) {
-        deleteSeq(this.db, this.hasFts, row.seq)
+        deleteSeq(this.db, this.hasFts, row.seq, this.vector)
         insertTombstone(this.db, row.id, row.scope, row.scope_id, now)
       }
       return rows.length

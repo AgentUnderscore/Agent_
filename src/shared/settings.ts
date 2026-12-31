@@ -14,6 +14,7 @@ import { presetInstallModeSchema, type PresetInstallMode } from './preset-settin
 import { a2uiChooserThresholdSchema, type A2uiChooserThreshold } from './a2ui-settings'
 import type { ScreenSettings } from './screen-settings'
 import type { UpdateSettings } from './update'
+import type { MemorySettings } from './memory-settings'
 import { acpProfilesSchema, type AcpProfile } from './harness/acp'
 import { a2aServerSettingsSchema, type A2aServerSettings } from './a2a-server'
 
@@ -61,6 +62,8 @@ export interface Settings {
   a2uiChooserThreshold?: A2uiChooserThreshold
   /** Prompt-injection screening switches, checks and thresholds; absent means fully enabled defaults. */
   screen?: ScreenSettings
+  /** Memory embedding provider settings (non-secret); absent means Qwen defaults. */
+  memory?: MemorySettings
   /** Every MCP server the app owns, enabled or not; absent means none. */
   mcpServers: McpServerConfig[]
   /** OpenCode-installed servers the app disables through a workspace override. */
@@ -103,6 +106,8 @@ export const settingsSchema = z.object({
   a2uiChooser: z.boolean().optional(),
   a2uiChooserThreshold: a2uiChooserThresholdSchema.optional(),
   screen: z.unknown().optional(),
+  // Validated separately so a bad memory block falls back alone.
+  memory: z.unknown().optional(),
   mcpServers: z.array(mcpServerConfigSchema).optional(),
   mcpDisabled: z.array(z.string().min(1)).optional(),
   presetTeamMode: z.record(z.string(), presetInstallModeSchema).optional(),

@@ -14,6 +14,9 @@ files:
   - '!**/@anthropic-ai+claude-agent-sdk-*/**'
 asarUnpack:
   - resources/**
+  # sqlite-vec platform binaries load as native SQLite extensions outside asar.
+  - '**/sqlite-vec/**'
+  - '**/sqlite-vec-*/**'
 win:
   executableName: agent-underscore
 nsis:

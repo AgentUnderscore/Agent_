@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { DEFAULT_A2UI_CHOOSER_THRESHOLD } from '../shared/a2ui-settings'
 import { resolveScreenSettings, screenSettingsSchema } from '../shared/screen-settings'
+import { defaultMemorySettings, resolveMemorySettings } from '../shared/memory-settings'
 import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import type { AcpProfile } from '../shared/harness/acp'
@@ -35,6 +36,7 @@ const defaults = (defaultUpdateChannel: UpdateChannel): Settings => ({
   a2uiChooser: true,
   a2uiChooserThreshold: DEFAULT_A2UI_CHOOSER_THRESHOLD,
   screen: resolveScreenSettings(),
+  memory: defaultMemorySettings(),
   mcpServers: [],
   mcpDisabled: [],
   presetTeamMode: {},
@@ -110,6 +112,7 @@ export class SettingsService {
       a2uiChooser: parsed.data.a2uiChooser ?? true,
       a2uiChooserThreshold: parsed.data.a2uiChooserThreshold ?? DEFAULT_A2UI_CHOOSER_THRESHOLD,
       screen: resolveScreenSettings(screen.success ? screen.data : undefined),
+      memory: resolveMemorySettings(parsed.data.memory),
       mcpServers: parsed.data.mcpServers ?? [],
       mcpDisabled: parsed.data.mcpDisabled ?? [],
       presetTeamMode: parsed.data.presetTeamMode ?? {},
@@ -208,6 +211,7 @@ export class SettingsService {
         | 'a2uiChooser'
         | 'a2uiChooserThreshold'
         | 'screen'
+        | 'memory'
         | 'mcpServers'
         | 'mcpDisabled'
         | 'presetTeamMode'

@@ -111,7 +111,8 @@ export function openAppDatabase(
   }
   let db: DatabaseSync
   try {
-    db = new DatabaseSync(file)
+    // Extension loading is needed for the bundled sqlite-vec memory index.
+    db = new DatabaseSync(file, { allowExtension: true })
   } catch (error) {
     throw new AppDatabaseError(
       `Cannot open storage database ${file}: ${error instanceof Error ? error.message : String(error)}`

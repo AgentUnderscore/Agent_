@@ -18,6 +18,8 @@ import {
 } from '../../shared/memory-schemas'
 import { RETENTION_DEFAULTS } from '../storage/retention'
 import type { MemoryListOptions, MemoryStore } from '../storage/memory-store'
+import type { MemoryEmbeddingRuntime } from './embedding-runtime'
+import { fuseRecall } from './hybrid'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -29,9 +31,11 @@ export class MemoryError extends Error {
   }
 }
 
-/** Inputs for the memory service; embedding hooks are added by later slices. */
+/** Inputs for the memory service; embeddings are optional for lexical-only use. */
 export interface MemoryServiceDeps {
   store: MemoryStore
+  /** Hybrid recall/queue hooks; absent keeps the service lexical-only. */
+  embeddings?: MemoryEmbeddingRuntime
   /** Clock for timestamps, expiry and tombstone pruning; injectable for tests. */
   now?: () => number
   /** Startup backend log sink; defaults to console.info. */
@@ -73,11 +77,13 @@ function findScopeRef(
  */
 export class MemoryService {
   private readonly store: MemoryStore
+  private readonly embeddings?: MemoryEmbeddingRuntime
   private readonly now: () => number
   readonly lexicalBackend: 'fts5' | 'like'
 
   constructor(deps: MemoryServiceDeps) {
     this.store = deps.store
+    this.embeddings = deps.embeddings
     this.now = deps.now ?? Date.now
     this.lexicalBackend = deps.store.lexicalBackend
     const log = deps.log ?? ((message: string) => console.info(message))
@@ -125,7 +131,8 @@ export class MemoryService {
       ...(write.expiresAt !== undefined ? { expiresAt: write.expiresAt } : {}),
       ...(write.metadata !== undefined ? { metadata: write.metadata } : {})
     }
-    return this.store.insert(record)
+    const fingerprint = await this.embeddings?.queueFingerprint()
+    return this.store.insert(record, fingerprint ? { queueFingerprint: fingerprint } : undefined)
   }
 
   /**
@@ -153,15 +160,24 @@ export class MemoryService {
       refs = allowed
     }
     const limit = request.limit ?? 10
-    return this.store.searchLexical(
-      request.query,
-      {
-        scopes: refs,
-        includeProposed: request.includeProposed ?? false,
-        now: this.now()
-      },
-      limit
-    )
+    const filter = {
+      scopes: refs,
+      includeProposed: request.includeProposed ?? false,
+      now: this.now()
+    }
+    const lexical = await this.store.searchLexical(request.query, filter, limit)
+    if (!this.embeddings) return lexical
+    let vectorRecords: MemoryRecord[] | null
+    try {
+      vectorRecords = await this.embeddings.vectorRecall({
+        query: request.query,
+        filter,
+        limit
+      })
+    } catch {
+      vectorRecords = null
+    }
+    return vectorRecords === null ? lexical : fuseRecall(lexical, vectorRecords, limit)
   }
 
   /** List non-expired records in one exact scope, newest first. */

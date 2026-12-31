@@ -27,6 +27,11 @@ export interface MemoryInsertOptions {
   queueFingerprint?: string
 }
 
+/** Removes one record from an optional vector index inside a delete transaction. */
+export interface MemoryVectorRemover {
+  remove(seq: number): void
+}
+
 /** Options for listing records in one exact scope. */
 export interface MemoryListOptions {
   statuses?: MemoryStatus[]

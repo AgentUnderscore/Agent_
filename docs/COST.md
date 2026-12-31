@@ -53,6 +53,23 @@ costs about **$0.003**, and a heavy month is **$180**, not $600.
 | Gate runs                              | ~652 gate-family + ~430 reuse-family turns/week; 91% alone in their turn; 58% on an unchanged tree |
 | Compaction ceiling                     | reverted at the user's decision to `buffer` 35% (650k of 1M)                                       |
 
+## Memory embeddings
+
+- Memory writes queue local embedding jobs; the background worker calls the
+  configured OpenAI-compatible `/embeddings` endpoint (default Qwen
+  `qwen3-embedding-8b` via OpenCode Go, 1024 dimensions, batches of 64) and
+  stores vectors in the app database. Embedding calls bill per input token;
+  the default is the cheapest Go embedding model.
+- Each semantic `memory_recall` embeds the query once (one provider call) when
+  embeddings are enabled, have a credential and match the active vector index;
+  failures or a missing key silently fall back to lexical FTS/LIKE recall.
+- **Off switch:** Settings > Memory > _Semantic recall_ (`embeddingsEnabled`)
+  disables both query embeddings and worker provider calls. Writes still queue
+  jobs; turning it on resumes/backfills without a rebuild or extra consent.
+  Turning it off never changes the vector-space fingerprint.
+- Changing endpoint, model or dimensions rebuilds every record's vector and
+  requires the consent modal; key rotation is immediate and free of re-embedding.
+
 ## Delegation threshold
 
 Delegating is cheaper once the job needs two or more mechanical turns in a large

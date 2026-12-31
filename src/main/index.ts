@@ -304,6 +304,26 @@ async function settleStartupSecrets(): Promise<void> {
   }
 }
 
+/** Prune expired memory, reconcile the vector index, then start embedding jobs. */
+async function settleMemory(): Promise<void> {
+  try {
+    const pruned = await services.memory.pruneExpired()
+    if (pruned.expired > 0 || pruned.tombstones > 0) {
+      console.info(
+        `[memory] pruned ${pruned.expired} expired records and ${pruned.tombstones} tombstones`
+      )
+    }
+  } catch (error) {
+    console.error('[memory] startup pruning failed', error)
+  }
+  try {
+    await services.memorySettings.reconcile()
+  } catch (error) {
+    console.error('[memory] vector index reconcile failed', error)
+  }
+  services.memoryWorker.start()
+}
+
 function installRuntimeAlerts(): void {
   services.a2ui.setNotifier(broadcast)
   installUpdateAlerts(services)
@@ -313,6 +333,7 @@ function installRuntimeAlerts(): void {
 
 app.whenReady().then(async () => {
   await settleStartupSecrets()
+  await settleMemory()
   electronApp.setAppUserModelId(channelAppId(channel))
 
   app.on('browser-window-created', (_, window) => {
@@ -405,6 +426,7 @@ function shutdownServices(): Promise<void> {
         })
       }
     } finally {
+      services.memoryWorker.stop()
       try {
         services.database.close()
       } catch (error) {
