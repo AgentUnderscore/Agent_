@@ -30,6 +30,9 @@ export interface A2aTurnState {
   pending: A2aPendingWait | null
   promptRound: number
   directMessageText: string
+  /** Resolves when an in-flight CancelTask attempt has settled. */
+  interruptGate: Promise<void> | null
+  releaseInterrupt: (() => void) | null
 }
 
 /** Everything one remote A2A session owns across turns. */
@@ -63,6 +66,8 @@ export function newA2aTurn(turnId: string): A2aTurnState {
     artifacts: new Map(),
     pending: null,
     promptRound: 0,
-    directMessageText: ''
+    directMessageText: '',
+    interruptGate: null,
+    releaseInterrupt: null
   }
 }

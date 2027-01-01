@@ -12,6 +12,7 @@ import type { RuntimeEvent } from '../../shared/harness/events'
 import type { RuntimeSession } from '../../shared/harness/runtime'
 import {
   assertV1JsonRpcCard,
+  createRemoteA2aClient,
   createRemoteA2aFetch,
   type RemoteA2aClient
 } from './remote-a2a-client'
@@ -642,6 +643,49 @@ describe('RemoteA2aRuntimeAdapter', () => {
     await brokenSession.close()
   })
 
+  it('rejects responding while a cancel is in flight', async () => {
+    let releaseCancel: () => void = () => undefined
+    const cancelTask = vi.fn(
+      () =>
+        new Promise<SdkTask>((resolve) => {
+          releaseCancel = () => resolve(taskSnapshot({ state: TaskState.TASK_STATE_CANCELED }))
+        })
+    )
+    const sendMessageStream = vi
+      .fn()
+      .mockReturnValueOnce(
+        streamOf([statusUpdate(TaskState.TASK_STATE_INPUT_REQUIRED, { text: 'Need colour' })])
+      )
+      .mockReturnValueOnce(
+        streamOf([statusUpdate(TaskState.TASK_STATE_COMPLETED, { text: 'Blue chosen' })])
+      )
+    const client = stubClient({
+      sendMessageStream: sendMessageStream as unknown as RemoteA2aClient['sendMessageStream'],
+      cancelTask: cancelTask as unknown as RemoteA2aClient['cancelTask']
+    })
+    const session = await adapterFor(client).openSession({
+      metadata: { nativeRef: 'ctx-cancel-race' }
+    })
+    const collector = new EventCollector(session)
+    await session.send({ text: 'Pick a colour' }, 'queue')
+    await collector.waitFor((events) => events.some((event) => event.type === 'question.requested'))
+
+    const cancelPromise = session.cancel()
+    const response = await session.respond({
+      kind: 'question',
+      questionId: 'task-1:input:1',
+      answer: 'blue'
+    })
+    expect(response).toMatchObject({ status: 'rejected' })
+
+    releaseCancel()
+    expect(await cancelPromise).toMatchObject({ status: 'accepted', mode: 'cancel' })
+    await collector.waitFor((events) => events.some((event) => event.type === 'turn.ended'))
+    expect(collector.events.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'canceled' })
+    expect(sendMessageStream).toHaveBeenCalledTimes(1)
+    await session.close()
+  })
+
   it('cancels the active remote task and rejects commands after close or with no turn', async () => {
     const stream = vi.fn((_request: unknown, options?: { signal?: AbortSignal }) =>
       (async function* (): AsyncGenerator<StreamResponse, void, undefined> {
@@ -769,6 +813,62 @@ describe('remote A2A client helpers', () => {
     await expect(missing('https://agent.example/card')).rejects.toThrow(
       'Remote A2A bearer token is not configured'
     )
+  })
+
+  it('uses the authenticated JSON-RPC transport when a card lists REST first', async () => {
+    const card = cardWith()
+    const restFirst = {
+      ...card,
+      supportedInterfaces: [
+        {
+          url: 'https://agent.example/rest',
+          protocolBinding: 'HTTP+JSON',
+          protocolVersion: '1.0',
+          tenant: ''
+        },
+        ...card.supportedInterfaces
+      ]
+    }
+    const rpcCalls: Array<{ url: string; auth: string | null }> = []
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/.well-known/agent-card.json')) {
+        return new Response(JSON.stringify(restFirst), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+      rpcCalls.push({ url, auth: new Headers(init?.headers).get('authorization') })
+      return new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          error: { code: -32601, message: 'method not found' }
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    })
+    const globalFetch = vi.fn(async () => new Response('{}', { status: 500 }))
+    vi.stubGlobal('fetch', globalFetch)
+    try {
+      const client = await createRemoteA2aClient({
+        baseUrl: 'https://agent.example',
+        cardPath: '/.well-known/agent-card.json',
+        auth: 'bearer',
+        readToken: async () => 'secret-token',
+        fetchImpl: fetchImpl as unknown as typeof fetch
+      })
+      await expect(
+        client.sendMessage(
+          { tenant: '', message: undefined, configuration: undefined, metadata: undefined },
+          {}
+        )
+      ).rejects.toThrow()
+      expect(globalFetch).not.toHaveBeenCalled()
+      expect(rpcCalls).toEqual([{ url: 'https://agent.example/a2a', auth: 'Bearer secret-token' }])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('accepts only v1 JSON-RPC agent cards', () => {

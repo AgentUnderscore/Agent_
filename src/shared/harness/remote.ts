@@ -58,20 +58,42 @@ export const remoteOpenCodeProfileSchema = z.object({
 })
 
 /** Validate one remote A2A agent profile. */
-export const remoteA2aProfileSchema = z.object({
-  kind: z.literal('a2a'),
-  ...sharedProfileFields,
-  /** Agent card path resolved against the base URL. */
-  cardPath: z
-    .string()
-    .trim()
-    .min(1)
-    .max(512)
-    .regex(/^\/[^\s]*$/, 'Card path must be an absolute path')
-    .default('/.well-known/agent-card.json'),
-  /** Bearer token from SecretStore, or no auth. */
-  auth: z.enum(['none', 'bearer']).default('none')
-})
+export const remoteA2aProfileSchema = z
+  .object({
+    kind: z.literal('a2a'),
+    ...sharedProfileFields,
+    /** Agent card path resolved against the base URL. */
+    cardPath: z
+      .string()
+      .trim()
+      .min(1)
+      .max(512)
+      .regex(/^\/[^\s]*$/, 'Card path must be an absolute path')
+      .default('/.well-known/agent-card.json'),
+    /** Bearer token from SecretStore, or no auth. */
+    auth: z.enum(['none', 'bearer']).default('none')
+  })
+  .superRefine((profile, context) => {
+    const base = new URL(profile.baseUrl)
+    let resolved: URL
+    try {
+      resolved = new URL(profile.cardPath, profile.baseUrl)
+    } catch {
+      context.addIssue({
+        code: 'custom',
+        message: 'Card path must resolve under the base URL origin',
+        path: ['cardPath']
+      })
+      return
+    }
+    if (resolved.origin !== base.origin) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Card path must stay on the base URL origin',
+        path: ['cardPath']
+      })
+    }
+  })
 
 /** Validate one user-configured remote participant profile. */
 export const remoteProfileSchema = z.discriminatedUnion('kind', [

@@ -89,6 +89,26 @@ describe('remote profile schemas', () => {
         cardPath: '/bad path'
       }).success
     ).toBe(false)
+    for (const cardPath of ['//evil.example/card.json', '/\\evil.example/card.json']) {
+      expect(
+        remoteA2aProfileSchema.safeParse({
+          kind: 'a2a',
+          id: 'eve',
+          name: 'Eve',
+          baseUrl: 'https://example.com',
+          cardPath
+        }).success
+      ).toBe(false)
+    }
+    expect(
+      remoteA2aProfileSchema.safeParse({
+        kind: 'a2a',
+        id: 'eve',
+        name: 'Eve',
+        baseUrl: 'https://example.com/api',
+        cardPath: '/agent-card.json'
+      }).success
+    ).toBe(true)
   })
 
   it('rejects duplicate ids across kinds and more than 20 profiles', () => {

@@ -9,7 +9,6 @@ import type {
 } from '@a2a-js/sdk'
 import {
   ClientFactory,
-  ClientFactoryOptions,
   DefaultAgentCardResolver,
   JsonRpcTransportFactory,
   type RequestOptions
@@ -110,12 +109,11 @@ export async function createRemoteA2aClient(
   const resolver = new DefaultAgentCardResolver({ fetchImpl: authFetch })
   const card = await resolver.resolve(options.baseUrl, options.cardPath)
   assertV1JsonRpcCard(card)
-  const factory = new ClientFactory(
-    ClientFactoryOptions.createFrom(ClientFactoryOptions.default, {
-      transports: [new JsonRpcTransportFactory({ fetchImpl: authFetch })],
-      cardResolver: resolver
-    })
-  )
+  const factory = new ClientFactory({
+    transports: [new JsonRpcTransportFactory({ fetchImpl: authFetch })],
+    preferredTransports: ['JSONRPC'],
+    cardResolver: resolver
+  })
   let client
   try {
     client = await factory.createFromAgentCard(card)

@@ -13,6 +13,11 @@ import type { Services } from '../../composition'
 import { effectiveAcpProfiles } from '../../harness/acp-profiles'
 import { setAcpProfiles, setClaudePath, setRemoteProfiles } from '../../settings'
 
+function sameRemoteEndpoint(left: RemoteProfile, right: RemoteProfile): boolean {
+  if (left.kind !== right.kind || left.baseUrl !== right.baseUrl) return false
+  return left.kind === 'a2a' && right.kind === 'a2a' ? left.cardPath === right.cardPath : true
+}
+
 async function remoteProfilesState(
   services: Services,
   profiles: RemoteProfile[]
@@ -74,7 +79,7 @@ export function registerHarnessHandlers(services: Services): void {
     for (const profile of previous) {
       const key = remoteProfileSecretKey(profile)
       const next = nextByKey.get(key)
-      if (!next || next.baseUrl !== profile.baseUrl) await services.secrets.delete(key)
+      if (!next || !sameRemoteEndpoint(profile, next)) await services.secrets.delete(key)
     }
     await services.remoteAdapters?.apply(parsed.profiles)
     return parsed.profiles

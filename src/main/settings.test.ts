@@ -281,6 +281,31 @@ describe('McpRegistry', () => {
     expect(read.mcpServers).toEqual([])
   })
 
+  it('keeps valid A2A and MCP blocks when only remote profiles are invalid', async () => {
+    const file = await tempFile()
+    const a2aServer = { enabled: true, mode: 'lan', exposures: [] }
+    const mcpServers = [
+      { name: 'files', transport: 'local', command: 'files-mcp', environment: [], enabled: true }
+    ]
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        modules: {},
+        a2aServer,
+        mcpServers,
+        remoteProfiles: [
+          { kind: 'a2a', id: 'eve', name: 'Eve', baseUrl: 'http://user:pass@host', auth: 'bearer' }
+        ]
+      }),
+      'utf8'
+    )
+    const read = await new SettingsService(file).read()
+    expect(read.a2aServer).toEqual(a2aServer)
+    expect(read.mcpServers).toEqual(mcpServers)
+    expect(read.remoteProfiles).toEqual([])
+  })
+
   it('refuses an unknown preset id', () => {
     expect(() => requirePreset('nope')).toThrow('Unknown MCP preset "nope"')
   })

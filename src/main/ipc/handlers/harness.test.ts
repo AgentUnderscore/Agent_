@@ -448,6 +448,25 @@ describe('registerHarnessHandlers', () => {
     expect(secretValues.has('remote.opencode.moved.password')).toBe(false)
   })
 
+  it('drops a stored credential when an A2A profile card path changes', async () => {
+    const previous = [remoteProfile('eve')]
+    const { invoke, secrets, secretValues, secretPersisted } = setup({
+      savedRemoteProfiles: previous
+    })
+    secretValues.set('remote.a2a.eve.token', 'old-token')
+    secretPersisted.add('remote.a2a.eve.token')
+
+    await expect(
+      Promise.resolve(
+        invoke('harness:setRemoteProfiles', {
+          profiles: [{ ...remoteProfile('eve'), cardPath: '/moved/.well-known/agent-card.json' }]
+        })
+      )
+    ).resolves.toMatchObject([{ cardPath: '/moved/.well-known/agent-card.json' }])
+    expect(secrets.delete).toHaveBeenCalledWith('remote.a2a.eve.token')
+    expect(secretValues.has('remote.a2a.eve.token')).toBe(false)
+  })
+
   it('rejects invalid setRemoteProfiles input without persisting, applying or deleting secrets', async () => {
     const previous = [remoteProfile('eve')]
     const { invoke, settings, remoteAdapters, secrets } = setup({

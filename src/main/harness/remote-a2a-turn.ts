@@ -177,6 +177,10 @@ async function runTurn(
         emitPrompt(state, turn, prompt)
         const answer = await awaitPrompt(turn, prompt)
         if (state.closed || turn.finished) return
+        if (turn.interruptMode !== null && turn.interruptGate) {
+          await turn.interruptGate
+          if (state.closed || turn.finished) return
+        }
         if (answer === null) {
           finalizeA2aTurn(
             state,
@@ -286,8 +290,22 @@ export async function interruptA2aTurn(
     if (mode === 'cancel') state.queued = []
     return rejected(commandId, mode, state.contextId, 'No active turn')
   }
+  if (turn.interruptMode !== null) {
+    return rejected(commandId, mode, turn.turnId, 'Turn cancellation is already in progress')
+  }
   const previous = turn.interruptMode
   turn.interruptMode = mode
+  let releaseInterrupt = (): void => undefined
+  turn.interruptGate = new Promise<void>((resolve) => {
+    releaseInterrupt = resolve
+  })
+  turn.releaseInterrupt = releaseInterrupt
+  const finishInterrupt = (): void => {
+    turn.interruptMode = previous
+    turn.interruptGate = null
+    turn.releaseInterrupt = null
+    releaseInterrupt()
+  }
   try {
     if (turn.taskId) {
       await withTimeout(
@@ -303,6 +321,7 @@ export async function interruptA2aTurn(
     if (state.turn === turn && !turn.finished && turn.interruptMode === mode) {
       turn.interruptMode = previous
     }
+    finishInterrupt()
     return rejected(commandId, mode, turn.turnId, messageOf(error))
   }
   if (state.turn === turn && !turn.finished) {
@@ -313,6 +332,7 @@ export async function interruptA2aTurn(
     pending?.resolve(null)
     finalizeA2aTurn(state, turn, mode === 'cancel' ? 'canceled' : 'interrupted')
   }
+  finishInterrupt()
   return acceptedReceipt(commandId, mode, turn.turnId)
 }
 
@@ -321,6 +341,9 @@ export function respondA2aTurn(state: A2aSessionState, response: RuntimeResponse
   const commandId = state.idFactory()
   if (state.closed) return rejected(commandId, 'respond', state.contextId, 'Session is closed')
   const turn = state.turn
+  if (turn?.interruptMode !== null && turn?.interruptMode !== undefined) {
+    return rejected(commandId, 'respond', turn.turnId, 'Turn cancellation is in progress')
+  }
   const pending = turn?.pending
   if (!turn || !pending) {
     return rejected(commandId, 'respond', turn?.turnId ?? state.contextId, 'No pending request')

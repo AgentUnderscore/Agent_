@@ -735,11 +735,12 @@ Acceptance:
   `remote-opencode:<profileId>` and `remote-a2a:<profileId>`, and the deterministic
   SecretStore keys `remote.opencode.<id>.password` / `remote.a2a.<id>.token`.
   Settings store `remoteProfiles` without credentials; URLs with embedded userinfo
-  are rejected. IPC `harness:getRemoteProfiles` returns profiles plus credential
-  presence flags (never values), `harness:setRemoteProfiles` replaces the list,
-  syncs adapters and deletes orphaned or endpoint-changed secrets, and
-  `harness:setRemoteProfileCredential` writes/clears one write-only credential then
-  recreates the adapters so cached remote connections read it again.
+  are rejected and A2A card paths must resolve on the base URL origin (protocol-relative
+  or backslash paths are refused). IPC `harness:getRemoteProfiles` returns profiles
+  plus credential presence flags (never values), `harness:setRemoteProfiles` replaces
+  the list, syncs adapters and deletes orphaned or endpoint-changed secrets (base URL or
+  A2A card path), and `harness:setRemoteProfileCredential` writes/clears one write-only
+  credential then recreates the adapters so cached remote connections read it again.
 - **Adapter syncing:** `main/harness/profile-adapters.ts` factors the existing
   ACP profile sync controller into a generic `ProfileAdapterSync`; ACP adapters
   reuse it and `remoteAdapters` syncs the saved remote profiles. `rooms:adapters`
@@ -753,11 +754,12 @@ Acceptance:
   a live loopback `opencode serve`; unit tests mock the generated client.
 - **Remote A2A client:** `RemoteA2aRuntimeAdapter` discovers the card at the
   configured path with `A2A-Version: 1.0`, rejects agents without a v1 `JSONRPC`
-  interface, and builds an SDK `ClientFactory`/JSON-RPC transport with no legacy
-  v0.3 compatibility. A bearer token is read from SecretStore before each request
-  (card fetch, RPC, resubscribe, cancel) and never stored in settings or room
-  metadata. Sessions map `nativeRef` to the A2A `contextId` and each turn to an
-  A2A `taskId`, so input-required follow-ups carry both ids.
+  interface, and builds an SDK `ClientFactory` containing only the authenticated
+  JSON-RPC transport (preferring `JSONRPC`) with no REST fallback or legacy v0.3
+  compatibility. A bearer token is read from SecretStore before each request (card
+  fetch, RPC, resubscribe, cancel) and never stored in settings or room metadata.
+  Sessions map `nativeRef` to the A2A `contextId` and each turn to an A2A `taskId`,
+  so input-required follow-ups carry both ids.
 - **A2A turn mapping:** streaming `SendStreamingMessage` is used when the card
   advertises streaming; otherwise blocking `SendMessage` plus `GetTask` polling.
   Coarse status changes emit diagnostics (`code: 'a2a.status'`, state in `native`),
@@ -768,9 +770,11 @@ Acceptance:
   `metadata.a2aPending` (or a generic question prompt), `respond` sends the answer
   (or `approve`/`deny`) as the follow-up message, and a replayed provisional
   input-required event without a prompt is ignored so the follow-up stream can
-  continue. `CancelTask` stops the remote task and settles the turn; `auth-required`
-  surfaces as a fatal `a2a.auth-required` error. Remote steering is unsupported;
-  busy input queues and starts after the active turn ends.
+  continue. `CancelTask` stops the remote task and settles the turn; responses are
+  rejected while a cancellation is in flight and a follow-up already resolved by a
+  response waits for it to settle; `auth-required` surfaces as a fatal
+  `a2a.auth-required` error. Remote steering is unsupported; busy input queues and
+  starts after the active turn ends.
 - **Verification:** unit tests cover profile schemas/helpers, A2A message/state/
   artifact/prompt mapping, the adapter/session turn state machine (streaming,
   blocking polling, resubscribe, input-required questions/approvals, cancel, queue,
