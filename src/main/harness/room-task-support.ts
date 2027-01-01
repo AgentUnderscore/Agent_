@@ -1,6 +1,7 @@
 import type { Artifact, MessagePart, Task, TaskState } from '../../shared/harness/domain'
 import type { ParticipantStatus, Room, RoomParticipant } from '../../shared/harness/room'
 import type { DelegationGraph } from './delegation'
+import type { RuntimeAdapterRegistry } from './registry'
 import type { RoomRegistry } from './room-registry'
 import type { RoomStore } from './room-store'
 import type { RuntimePool } from './runtime-pool'
@@ -12,6 +13,7 @@ export interface RoomTaskDeps {
   roomStore: RoomStore
   sessions: HarnessStore
   graph: DelegationGraph
+  registry: RuntimeAdapterRegistry
   runtime: RuntimePool
   now: () => number
   idFactory: () => string
@@ -205,6 +207,21 @@ export function restoreParticipantQueue(env: RoomTaskEnv, roomId: string, handle
       key,
       tasks.map((task) => task.id)
     )
+}
+
+/** Return the live head task for one participant, dropping terminal or missing heads. */
+export function activeHeadTask(env: RoomTaskEnv, roomId: string, handle: string): Task | null {
+  const key = keyOf(roomId, handle)
+  while (true) {
+    const headId = env.state.active.get(key)?.[0]
+    if (!headId) return null
+    const head = env.deps.graph.getTask(headId)
+    if (!head || TERMINAL_TASK_STATES.has(head.status.state)) {
+      removeTask(env.state, roomId, handle, headId)
+      continue
+    }
+    return head
+  }
 }
 
 /** Remove one task id from a participant's active/queued task list. */

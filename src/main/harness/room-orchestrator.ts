@@ -66,6 +66,7 @@ export class PeerRoomOrchestrator {
       roomStore: deps.roomStore,
       sessions: deps.sessions,
       graph: deps.graph,
+      registry: deps.registry,
       runtime: pool,
       now: this.now,
       idFactory

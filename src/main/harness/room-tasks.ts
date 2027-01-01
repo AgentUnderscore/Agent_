@@ -85,7 +85,7 @@ export class RoomTaskService {
       }
     }
     restorePendingQueues(this.env)
-    this.startup = reconcileRoomTasks(this.env)
+    this.startup = reconcileRoomTasks(this.env).catch(() => undefined)
   }
 
   /** Resolve once persisted room queues have been reconciled after startup. */

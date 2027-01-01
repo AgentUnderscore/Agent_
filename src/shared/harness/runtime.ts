@@ -33,6 +33,8 @@ export interface RuntimeCapabilities {
   approvals: boolean
   questions: boolean
   resume: boolean
+  /** True when a resumed session can still answer a pending approval or question. */
+  resumePending?: boolean
   modelSelection: boolean
   reasoningEffort: boolean
   fastMode: boolean

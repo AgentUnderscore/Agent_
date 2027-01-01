@@ -424,6 +424,7 @@ describe('room task queue and inbox dispatch', () => {
         roomStore: foundation.roomStore,
         sessions: foundation.store,
         graph: foundation.tasks,
+        registry: foundation.registry,
         runtime: stubRuntime as unknown as RuntimePool,
         now: () => 100,
         idFactory: () => 'env-id'
@@ -1104,23 +1105,25 @@ describe('room task queue and inbox dispatch', () => {
     ).toEqual({ kind: 'text', text: 'queued done' })
   })
 
-  it('restores queued tasks after restart instead of skipping past a pending approval', async () => {
+  it('restores queued tasks after restart instead of skipping past a resumable pending approval', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'harness-task-pending-'))
     tempDirs.push(dir)
     const dbFile = join(dir, 'harness.db')
     const workspaceRoot = join(dir, 'workspaces')
+    const pendingWorker = (scripts: FakeTurnScript[] = []): FakeRuntimeAdapter =>
+      new FakeRuntimeAdapter({
+        id: 'pending-a',
+        scripts,
+        capabilities: { steer: false, resumePending: true }
+      })
     const first = createHarnessFoundation(dbFile, {
       workspaceRoot,
       adapters: [
-        fake(
-          'pending-a',
-          [
-            {
-              steps: [{ kind: 'approval', approvalId: 'hold-restart', title: 'Hold' }]
-            }
-          ],
-          false
-        )
+        pendingWorker([
+          {
+            steps: [{ kind: 'approval', approvalId: 'hold-restart', title: 'Hold' }]
+          }
+        ])
       ]
     })
     const room = await first.orchestrator.createRoom({
@@ -1142,7 +1145,7 @@ describe('room task queue and inbox dispatch', () => {
 
     const second = createHarnessFoundation(dbFile, {
       workspaceRoot,
-      adapters: [fake('pending-a', [], false)]
+      adapters: [pendingWorker()]
     })
     foundations.push(second)
     await waitFor(
@@ -1168,6 +1171,298 @@ describe('room task queue and inbox dispatch', () => {
     expect(snapshot.participants.find((participant) => participant.handle === 'a')?.status).toBe(
       'waiting'
     )
+  })
+
+  it('fails a lost pending approval on restart and advances the queue', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-task-lost-pending-'))
+    tempDirs.push(dir)
+    const dbFile = join(dir, 'harness.db')
+    const workspaceRoot = join(dir, 'workspaces')
+    const first = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [
+        fake(
+          'lost-pending-a',
+          [{ steps: [{ kind: 'approval', approvalId: 'hold-lost', title: 'Hold' }] }],
+          false
+        )
+      ]
+    })
+    const room = await first.orchestrator.createRoom({
+      name: 'Lost pending room',
+      profileId: 'content',
+      participants: [{ name: 'Alpha', handle: 'a', adapterId: 'lost-pending-a' }]
+    })
+    const firstPosted = await first.orchestrator.postMessage({
+      roomId: room.id,
+      text: '@a first'
+    })
+    await waitFor(() => isBusy(first, room.id, 'a'))
+    const queued = await first.orchestrator.postMessage({
+      roomId: room.id,
+      text: '@a queued'
+    })
+    await first.orchestrator.close()
+    first.close()
+
+    const second = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [
+        fake(
+          'lost-pending-a',
+          [{ steps: [{ kind: 'event', event: { type: 'text.delta', delta: 'queued done' } }] }],
+          false
+        )
+      ]
+    })
+    foundations.push(second)
+    await waitFor(() => {
+      const tasks = second.orchestrator.snapshot(room.id)?.tasks ?? []
+      return (
+        tasks.find((task) => task.id === firstPosted.taskIds[0])?.status.state === 'failed' &&
+        tasks.find((task) => task.id === queued.taskIds[0])?.status.state === 'completed'
+      )
+    })
+    const snapshot = second.orchestrator.snapshot(room.id)!
+    expect(snapshot.tasks.find((task) => task.id === firstPosted.taskIds[0])?.status).toMatchObject(
+      {
+        state: 'failed',
+        message: expect.stringContaining('Runtime cannot resume')
+      }
+    )
+    expect(
+      snapshot.tasks.find((task) => task.id === queued.taskIds[0])?.artifacts[0]?.parts[0]
+    ).toEqual({ kind: 'text', text: 'queued done' })
+  })
+
+  it('fails a restored submitted task whose assignment entry was already read', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-task-read-submitted-'))
+    tempDirs.push(dir)
+    const dbFile = join(dir, 'harness.db')
+    const workspaceRoot = join(dir, 'workspaces')
+    const first = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [fake('read-a')]
+    })
+    const room = await first.orchestrator.createRoom({
+      name: 'Read submitted room',
+      profileId: 'content',
+      participants: [{ name: 'Alpha', handle: 'a', adapterId: 'read-a' }]
+    })
+    const dispatched = first.tasks.createTask({
+      id: 'task-dispatched',
+      contextId: room.id,
+      from: 'user',
+      to: 'a',
+      instruction: '@a dispatched'
+    })
+    first.store.inbox.deliver({
+      id: 'inbox-dispatched',
+      recipient: 'a',
+      sender: 'user',
+      taskId: dispatched.id,
+      kind: 'task-assigned',
+      message: {
+        id: 'msg-dispatched',
+        contextId: room.id,
+        taskId: dispatched.id,
+        from: 'user',
+        to: 'a',
+        parts: [{ kind: 'text', text: '@a dispatched' }],
+        createdAt: 1
+      },
+      createdAt: 1,
+      readAt: 2
+    })
+    const queued = first.tasks.createTask({
+      id: 'task-next',
+      contextId: room.id,
+      from: 'user',
+      to: 'a',
+      instruction: '@a next'
+    })
+    first.store.inbox.deliver({
+      id: 'inbox-next',
+      recipient: 'a',
+      sender: 'user',
+      taskId: queued.id,
+      kind: 'task-assigned',
+      message: {
+        id: 'msg-next',
+        contextId: room.id,
+        taskId: queued.id,
+        from: 'user',
+        to: 'a',
+        parts: [{ kind: 'text', text: '@a next' }],
+        createdAt: 3
+      },
+      createdAt: 3,
+      readAt: null
+    })
+    await first.orchestrator.close()
+    first.close()
+
+    const second = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [
+        fake('read-a', [
+          { steps: [{ kind: 'event', event: { type: 'text.delta', delta: 'next done' } }] }
+        ])
+      ]
+    })
+    foundations.push(second)
+    await waitFor(() => {
+      const tasks = second.orchestrator.snapshot(room.id)?.tasks ?? []
+      return (
+        tasks.find((task) => task.id === 'task-dispatched')?.status.state === 'failed' &&
+        tasks.find((task) => task.id === 'task-next')?.status.state === 'completed'
+      )
+    })
+    const snapshot = second.orchestrator.snapshot(room.id)!
+    expect(snapshot.tasks.find((task) => task.id === 'task-dispatched')?.status).toMatchObject({
+      state: 'failed',
+      message: expect.stringContaining('Interrupted by app restart')
+    })
+    expect(snapshot.tasks.find((task) => task.id === 'task-next')?.artifacts[0]?.parts[0]).toEqual({
+      kind: 'text',
+      text: 'next done'
+    })
+  })
+
+  it('settles a delegated working pair on restart without completing the parent from a wake', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-task-restart-pair-'))
+    tempDirs.push(dir)
+    const dbFile = join(dir, 'harness.db')
+    const workspaceRoot = join(dir, 'workspaces')
+    const first = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [
+        fake('pair-a', [
+          {
+            steps: [
+              { kind: 'approval', approvalId: 'hold-pair-a', title: 'Parent hold' },
+              { kind: 'event', event: { type: 'text.delta', delta: 'parent done' } }
+            ]
+          }
+        ]),
+        fake('pair-b', [
+          {
+            steps: [
+              { kind: 'approval', approvalId: 'hold-pair-b', title: 'Child hold' },
+              { kind: 'event', event: { type: 'text.delta', delta: 'child done' } }
+            ]
+          }
+        ])
+      ]
+    })
+    const room = await first.orchestrator.createRoom({
+      name: 'Pair room',
+      profileId: 'content',
+      participants: [
+        { name: 'Beta', handle: 'b', adapterId: 'pair-b' },
+        { name: 'Alpha', handle: 'a', adapterId: 'pair-a' }
+      ]
+    })
+    const posted = await first.orchestrator.postMessage({
+      roomId: room.id,
+      text: '@a parent work'
+    })
+    await waitFor(() => isBusy(first, room.id, 'a'))
+    const sessionA = sessionFor(first, 'a', room.id)
+    const child = await first.orchestrator.delegateFromSession(sessionA.nativeRef ?? undefined, {
+      to: 'b',
+      instruction: 'child work'
+    })
+    await waitFor(() => isBusy(first, room.id, 'b'))
+    await waitFor(
+      () =>
+        first.orchestrator.snapshot(room.id)?.tasks.find((task) => task.id === child.taskId)?.status
+          .state === 'working'
+    )
+    await first.orchestrator.close()
+    first.close()
+
+    const second = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [fake('pair-a'), fake('pair-b')]
+    })
+    foundations.push(second)
+    await waitFor(() => {
+      const tasks = second.orchestrator.snapshot(room.id)?.tasks ?? []
+      return [posted.taskIds[0], child.taskId].every(
+        (id) => tasks.find((task) => task.id === id)?.status.state === 'failed'
+      )
+    })
+    const snapshot = second.orchestrator.snapshot(room.id)!
+    expect(snapshot.tasks.find((task) => task.id === posted.taskIds[0])?.status.state).toBe(
+      'failed'
+    )
+    expect(snapshot.tasks.find((task) => task.id === child.taskId)?.status.state).toBe('failed')
+  })
+
+  it('does not treat an older unanswered prompt as pending for a later interrupted task', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-task-old-prompt-'))
+    tempDirs.push(dir)
+    const dbFile = join(dir, 'harness.db')
+    const workspaceRoot = join(dir, 'workspaces')
+    const first = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [fake('floor-a')]
+    })
+    const room = await first.orchestrator.createRoom({
+      name: 'Floor room',
+      profileId: 'content',
+      participants: [{ name: 'Alpha', handle: 'a', adapterId: 'floor-a' }]
+    })
+    first.rooms.attachSession(room.id, 'a', 'session-floor')
+    first.roomStore.appendEvent(room.id, {
+      type: 'runtime',
+      at: 1,
+      roomId: room.id,
+      sessionId: 'session-floor',
+      event: {
+        type: 'approval.requested',
+        sessionId: 'session-floor',
+        turnId: 'turn-old',
+        at: 1,
+        approvalId: 'old-approval',
+        title: 'Old approval'
+      }
+    })
+    const current = first.tasks.createTask({
+      id: 'task-current',
+      contextId: room.id,
+      from: 'user',
+      to: 'a',
+      instruction: 'current work'
+    })
+    first.tasks.updateState(current.id, 'working')
+    first.roomStore.appendEvent(room.id, {
+      type: 'task',
+      at: 2,
+      roomId: room.id,
+      taskId: current.id,
+      state: 'working',
+      from: 'user',
+      to: 'a',
+      parentTaskId: null
+    })
+    await first.orchestrator.close()
+    first.close()
+
+    const second = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [fake('floor-a')]
+    })
+    foundations.push(second)
+    await waitFor(
+      () =>
+        second.orchestrator.snapshot(room.id)?.tasks.find((task) => task.id === current.id)?.status
+          .state === 'failed'
+    )
+    expect(
+      second.orchestrator.snapshot(room.id)?.participants.find((p) => p.handle === 'a')?.status
+    ).not.toBe('waiting')
   })
 
   it('returns canceled promptly when a waiting delegate is canceled during open', async () => {

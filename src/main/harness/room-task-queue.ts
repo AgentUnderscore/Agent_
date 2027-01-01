@@ -4,6 +4,7 @@ import type { Room } from '../../shared/harness/room'
 import type { InboxMessage } from './orchestrator-types'
 import type { RuntimeSendResult } from './runtime-pool'
 import {
+  activeHeadTask,
   appendTaskEvent,
   keyOf,
   markResultRead,
@@ -46,22 +47,25 @@ function entryDisposition(
   return entry.taskId === headId ? 'send' : 'skip'
 }
 
-/** Fail a queued task, release its waiter and wake its delegator. */
+/** Fail a queued task, release its waiter and optionally consume/wake its result. */
 export async function failHeadTask(
   env: RoomTaskEnv,
   room: Room,
   handle: string,
   task: Task,
-  error: unknown
-): Promise<void> {
+  error: unknown,
+  options: { wake?: boolean; consumeResult?: boolean } = {}
+): Promise<Task> {
   const messageText = error instanceof Error ? error.message : String(error)
   const failed = env.deps.graph.failTask(task.id, messageText)
   markTaskAssignedRead(env, handle, task.id)
   appendTaskEvent(env, room.id, failed)
   removeTask(env.state, room.id, handle, task.id)
-  if (resolveWaiters(env.state, task.id, failed)) markResultRead(env, failed)
+  const waited = resolveWaiters(env.state, task.id, failed)
+  if (waited || options.consumeResult) markResultRead(env, failed)
   setStatus(env, room.id, handle, 'error', messageText)
-  await wakeParticipant(env, room, failed.from)
+  if (options.wake !== false) await wakeParticipant(env, room, failed.from)
+  return failed
 }
 
 /**
@@ -138,15 +142,9 @@ export async function advanceTaskQueue(
   room: Room,
   handle: string
 ): Promise<void> {
-  const key = keyOf(room.id, handle)
   while (true) {
-    const headId = env.state.active.get(key)?.[0]
-    if (!headId) return
-    const head = env.deps.graph.getTask(headId)
-    if (!head || TERMINAL_TASK_STATES.has(head.status.state)) {
-      removeTask(env.state, room.id, handle, headId)
-      continue
-    }
+    const head = activeHeadTask(env, room.id, handle)
+    if (!head) return
     try {
       await dispatchInbox(env, room, handle, 'queue')
       return
