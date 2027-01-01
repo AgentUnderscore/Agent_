@@ -1,6 +1,6 @@
 # Agent_ Multi-Harness Orchestrator — Experimental Roadmap
 
-Status: draft plan, 2026-12-25 (updated 2027-01-01: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings + implementation notes; Slice 3 Claude spike findings + implementation notes; Slice 5 remote participants implementation notes).
+Status: draft plan, 2026-12-25 (updated 2027-01-01: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings + implementation notes; Slice 3 Claude spike findings + implementation notes; Slice 5 remote participants implementation notes; Slice 7a workspace provider + worktree lifecycle notes).
 Target branch: `experimental/harness-orchestrator`.
 Scope: experimental branch first; production paths stay untouched until a slice proves itself.
 
@@ -916,6 +916,28 @@ Acceptance:
 - A non-code room profile (e.g. marketing or system maintenance) configures
   workspace/tool/approval policy without orchestrator special-casing; project files remain
   canonical and workspace cleanup never deletes them.
+
+#### Slice 7a implementation notes (workspace providers + git worktree lifecycle)
+
+- **Provider seam:** `workspace-binding.ts` resolves a `WorkspaceProvider` per policy kind
+  from built-in local (`shared`/`isolated`/`clone`), git-worktree and none/remote providers,
+  with optional provider overrides and a git-runner test seam. `WorkspaceRef` now records
+  `baseRef`; `WorkspacePolicy` accepts an optional `baseRef` (defaults to project HEAD).
+- **Local providers:** shared/isolated/clone folder creation is unchanged, including
+  project-local shared returning the canonical project folder untouched.
+- **Worktree provider:** per-participant rooms keep a guarded room worktrees container and
+  materialise one git worktree + branch (`agent/room/<roomId>/<handle>`) per participant
+  under `<workspaceRoot>/worktrees/<roomId>/<handle>`; non-per-participant rooms create one
+  worktree (`agent/room/<roomId>`). Worktrees are created from the resolved base commit
+  outside the primary checkout, validate room/handle path segments and workspace-root
+  containment, reuse an existing branch, adopt an existing worktree already on the branch
+  inside the app workspace root, refuse branches checked out elsewhere, and roll back a
+  newly created branch/directory when creation fails.
+- **Guards/tests:** `workspace-binding.test.ts` covers real worktree/branch creation, base
+  ref override and invalid refs, branch reuse/adoption, outside-checkout refusal, path
+  traversal and primary-checkout rejection, rollback after failed creation, and untouched
+  project files. Container provider, `ExecutionTarget`/host action broker, sparse checkout,
+  setup/teardown scripts, archive retention and workspace cleanup remain later Slice 7 work.
 
 ### Slice 8 — Later harness breadth (as needed)
 

@@ -1,8 +1,15 @@
 import { mkdir } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { label } from '../../shared/labels'
 import type { WorkspaceInfo } from '../../shared/workspace'
 import type { SettingsService } from '../settings'
+
+/** Compare two filesystem paths using the platform's case and separator rules. */
+export function samePath(left: string, right: string): boolean {
+  const a = resolve(left)
+  const b = resolve(right)
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
 
 /** Turn a display name into a safe single-folder name. */
 export function folderName(value: string): string {

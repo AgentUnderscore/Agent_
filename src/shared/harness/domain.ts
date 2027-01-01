@@ -62,4 +62,6 @@ export interface WorkspaceRef {
   path: string
   kind?: 'shared' | 'isolated' | 'worktree' | 'clone' | 'remote'
   branch?: string
+  /** Resolved commit-ish the workspace was created from, when applicable. */
+  baseRef?: string
 }

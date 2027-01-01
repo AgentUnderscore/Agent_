@@ -10,11 +10,14 @@ import type {
 } from '../../shared/harness/room'
 import type { RoomStore } from './room-store'
 import { bindParticipantWorkspace, bindRoomWorkspace } from './workspace-binding'
+import type { WorkspaceBindOptions } from './workspace-provider'
 
 /** Options for constructing the room registry. */
 export interface RoomRegistryOptions {
   /** App-managed root for room/participant workspaces; never the project folder. */
   workspaceRoot: string
+  /** Optional workspace provider overrides or test seams. */
+  workspace?: WorkspaceBindOptions
   now?: () => number
   idFactory?: () => string
 }
@@ -101,11 +104,15 @@ export class RoomRegistry {
     const id = this.idFactory()
     const projectFolder = input.projectFolder?.trim() || undefined
     const now = this.now()
-    const workspace = await bindRoomWorkspace(policy.workspace, {
-      workspaceRoot: this.options.workspaceRoot,
-      roomId: id,
-      ...(projectFolder ? { projectFolder } : {})
-    })
+    const workspace = await bindRoomWorkspace(
+      policy.workspace,
+      {
+        workspaceRoot: this.options.workspaceRoot,
+        roomId: id,
+        ...(projectFolder ? { projectFolder } : {})
+      },
+      this.options.workspace
+    )
     const owner = normalizeOwner(input.owner)
     const taken = new Set<string>([owner])
     const participants = (input.participants ?? []).map((item) => buildParticipant(item, taken))
@@ -162,7 +169,12 @@ export class RoomRegistry {
     const room = this.requireRoom(roomId)
     const participant = room.participants.find((item) => item.handle === handle)
     if (!participant) throw new Error(`Participant not found: ${handle}`)
-    const workspace = await bindParticipantWorkspace(room, participant, this.options.workspaceRoot)
+    const workspace = await bindParticipantWorkspace(
+      room,
+      participant,
+      this.options.workspaceRoot,
+      this.options.workspace
+    )
     if (workspace) {
       // Re-read after the async bind so concurrent session/workspace writes survive.
       const latest = this.requireRoom(roomId)

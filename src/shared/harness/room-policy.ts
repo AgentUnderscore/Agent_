@@ -15,13 +15,7 @@ export interface ToolGrant {
 
 /** How a room's working files are provided. */
 export type WorkspaceProviderKind =
-  | 'shared'
-  | 'isolated'
-  | 'worktree'
-  | 'none'
-  | 'clone'
-  | 'container'
-  | 'remote'
+  'shared' | 'isolated' | 'worktree' | 'none' | 'clone' | 'container' | 'remote'
 
 /** Where a workspace's initial working set comes from. */
 export type WorkspaceSeed = 'empty' | 'template' | 'project' | 'repo'
@@ -41,6 +35,8 @@ export interface WorkspacePolicy {
   readOnly?: boolean
   /** Where the workspace lives; the project folder remains the canonical store. */
   location?: WorkspaceLocation
+  /** Git ref to branch worktree/clone workspaces from; defaults to project HEAD. */
+  baseRef?: string
 }
 
 /** Maps generic risk classes to approval requirements. */

@@ -6,6 +6,7 @@ import type { RoomProfile } from '../../shared/harness/room'
 import { openHarnessDatabase } from './database'
 import { RoomRegistry } from './room-registry'
 import { RoomStore } from './room-store'
+import { createTestGitRepo, gitIn } from './worktree-test-fixture'
 
 const tempDirs: string[] = []
 
@@ -82,9 +83,10 @@ describe('RoomRegistry', () => {
     db.close()
   })
 
-  it('binds worktree per participant under the app-managed worktrees root', async () => {
+  it('binds real per-participant worktrees under the app-managed worktrees root', async () => {
     const { db, workspaceRoot, registry } = setup()
-    const projectFolder = tempDir()
+    const { repo: projectFolder, commit } = createTestGitRepo()
+    tempDirs.push(projectFolder)
     const room = await registry.create({
       name: 'Code room',
       profileId: 'code',
@@ -93,15 +95,22 @@ describe('RoomRegistry', () => {
     })
     expect(room.workspace).toEqual({
       kind: 'worktree',
-      path: resolve(workspaceRoot, 'worktrees', room.id)
+      path: resolve(workspaceRoot, 'worktrees', room.id),
+      baseRef: commit
     })
     expect(room.projectFolder).toBe(projectFolder)
 
     const workspace = await registry.bindParticipant(room.id, 'ada')
     expect(workspace).toEqual({
       kind: 'worktree',
-      path: resolve(workspaceRoot, 'worktrees', room.id, 'ada')
+      path: resolve(workspaceRoot, 'worktrees', room.id, 'ada'),
+      branch: `agent/room/${room.id}/ada`,
+      baseRef: commit
     })
+    expect(gitIn(workspace!.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe(
+      `agent/room/${room.id}/ada`
+    )
+    expect(gitIn(workspace!.path, ['rev-parse', 'HEAD'])).toBe(commit)
     expect(registry.get(room.id)?.participants[0]?.workspace).toEqual(workspace)
     expect(registry.get(room.id)?.policy.profileId).toBe('code')
     db.close()

@@ -1,5 +1,5 @@
-import { resolve } from 'node:path'
 import { DEFAULT_GLOBAL_SCOPE_ID, type MemoryContext } from '../../shared/memory'
+import { samePath } from '../workspaces/locations'
 import type { MemorySessionLinks } from './session-links'
 
 /** The local user principal id used by UI-initiated memory actions. */
@@ -19,9 +19,7 @@ export interface MemoryContextResolverDeps {
   /** Session links recorded by the scheduler before a prompt. */
   links?: MemorySessionLinks
   /** Durable chat record linked to a session, when one exists. */
-  chatForSession?: (
-    sessionID: string
-  ) => Promise<{ botID: string; projectID?: string } | null>
+  chatForSession?: (sessionID: string) => Promise<{ botID: string; projectID?: string } | null>
   /** Resolve a room's project folder to a project id. */
   projectForFolder?: (folder: string) => Promise<string | null>
   /** Fallback agent lookup for sessions created outside the chat flow. */
@@ -37,19 +35,12 @@ export function uiMemoryContext(): MemoryContext {
   }
 }
 
-/** Compare two project folder paths using the platform's path rules. */
-function sameFolder(left: string, right: string): boolean {
-  const a = resolve(left)
-  const b = resolve(right)
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
-}
-
 /** Build a folder -> project id lookup for resolving room project scope. */
 export function folderProjectMatcher(
   projects: Pick<{ list(): Promise<Array<{ id: string; folder: string }>> }, 'list'>
 ): (folder: string) => Promise<string | null> {
   return async (folder) => {
-    const match = (await projects.list()).find((project) => sameFolder(project.folder, folder))
+    const match = (await projects.list()).find((project) => samePath(project.folder, folder))
     return match?.id ?? null
   }
 }
