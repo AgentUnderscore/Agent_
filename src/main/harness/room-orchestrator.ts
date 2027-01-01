@@ -107,12 +107,14 @@ export class PeerRoomOrchestrator {
   }
 
   /** Post a human message; `@handle` mentions or an explicit target create root tasks. */
-  postMessage(input: PostRoomMessageInput): Promise<PostRoomMessageResult> {
+  async postMessage(input: PostRoomMessageInput): Promise<PostRoomMessageResult> {
+    await this.tasks.ready()
     return this.tasks.message(input)
   }
 
   /** Delegate work inside a room from one participant or the human owner. */
-  delegate(origin: DelegateOrigin, request: DelegateRequest): Promise<DelegateResult> {
+  async delegate(origin: DelegateOrigin, request: DelegateRequest): Promise<DelegateResult> {
+    await this.tasks.ready()
     return this.tasks.delegate(origin, request)
   }
 
@@ -121,13 +123,15 @@ export class PeerRoomOrchestrator {
     nativeSessionId: string | undefined,
     request: DelegateRequest
   ): Promise<DelegateResult> {
+    await this.tasks.ready()
     const context = this.pool.resolve(nativeSessionId)
     if (!context) throw new Error('This session is not a participant in a peer room')
     return this.tasks.delegate({ roomId: context.roomId, from: context.handle }, request)
   }
 
   /** Cancel a task and all its non-terminal descendants. */
-  cancelTask(roomId: string, taskId: string): Promise<Task[]> {
+  async cancelTask(roomId: string, taskId: string): Promise<Task[]> {
+    await this.tasks.ready()
     return this.tasks.cancelTask(roomId, taskId)
   }
 
@@ -143,6 +147,7 @@ export class PeerRoomOrchestrator {
     response: RuntimeResponse,
     options: { resume?: boolean } = {}
   ): Promise<Receipt | null> {
+    await this.tasks.ready()
     let resumed = false
     if (options.resume !== false) {
       resumed = await this.pool.resume(roomId, handle)

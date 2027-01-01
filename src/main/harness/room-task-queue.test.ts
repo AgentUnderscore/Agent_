@@ -917,6 +917,259 @@ describe('room task queue and inbox dispatch', () => {
     expect(unreadIds(foundation, 'a')).toEqual([])
   })
 
+  it.each([true, false])(
+    'does not wake a delegating participant with a waited delegate result: steer=%s',
+    async (canSteer) => {
+      const workerA = fake(
+        'waitless-a',
+        [
+          {
+            steps: [
+              { kind: 'approval', approvalId: 'hold-wait', title: 'Hold' },
+              { kind: 'event', event: { type: 'text.delta', delta: 'A done' } }
+            ]
+          }
+        ],
+        canSteer
+      )
+      const workerB = fake('waitless-b', [
+        { steps: [{ kind: 'event', event: { type: 'text.delta', delta: 'B RESULT' } }] }
+      ])
+      const foundation = createHarness([workerA, workerB])
+      const room = await foundation.orchestrator.createRoom({
+        name: 'Wait room',
+        profileId: 'content',
+        participants: [
+          { name: 'Alpha', handle: 'a', adapterId: 'waitless-a' },
+          { name: 'Beta', handle: 'b', adapterId: 'waitless-b' }
+        ]
+      })
+      const posted = await foundation.orchestrator.postMessage({
+        roomId: room.id,
+        text: '@a go'
+      })
+      const rootTaskId = posted.taskIds[0]!
+      await waitFor(() => isBusy(foundation, room.id, 'a'))
+      const sessionA = sessionFor(foundation, 'a', room.id)
+
+      const result = await foundation.orchestrator.delegate(
+        { roomId: room.id, from: 'a' },
+        { to: 'b', instruction: 'do b', wait: true, timeoutMs: 5_000 }
+      )
+      expect(result).toMatchObject({ status: 'completed', summary: 'B RESULT' })
+      const resultEntry = foundation.store.inbox
+        .list('a')
+        .find((entry) => entry.kind === 'task-result' && entry.taskId === result.taskId)
+      expect(resultEntry?.readAt).not.toBeNull()
+
+      await foundation.orchestrator.respond(room.id, 'a', {
+        kind: 'approval',
+        approvalId: 'hold-wait',
+        decision: 'approved'
+      })
+      await waitFor(
+        () =>
+          foundation.orchestrator.snapshot(room.id)?.tasks.find((task) => task.id === rootTaskId)
+            ?.status.state === 'completed'
+      )
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(turnInputs(foundation, sessionA.id)).toEqual(['@a go'])
+      expect(
+        foundation.store
+          .listEvents(sessionA.id)
+          .some((event) => event.type === 'diagnostics' && event.code === 'input.steered')
+      ).toBe(false)
+    }
+  )
+
+  it('keeps inbox delivery when a delegate wait times out', async () => {
+    const workerA = fake(
+      'timeout-a',
+      [{ steps: [{ kind: 'event', event: { type: 'text.delta', delta: 'A done' } }] }],
+      false
+    )
+    const workerB = fake('timeout-b', [
+      { steps: [{ kind: 'approval', approvalId: 'hold-timeout', title: 'Hold' }] }
+    ])
+    const foundation = createHarness([workerA, workerB])
+    const room = await foundation.orchestrator.createRoom({
+      name: 'Timeout room',
+      profileId: 'content',
+      participants: [
+        { name: 'Alpha', handle: 'a', adapterId: 'timeout-a' },
+        { name: 'Beta', handle: 'b', adapterId: 'timeout-b' }
+      ]
+    })
+    const delegating = foundation.orchestrator.delegate(
+      { roomId: room.id, from: 'a' },
+      { to: 'b', instruction: 'slow b', wait: true, timeoutMs: 30 }
+    )
+    await waitFor(() => isBusy(foundation, room.id, 'b'))
+    const result = await delegating
+    expect(result.timedOut).toBe(true)
+
+    await foundation.orchestrator.respond(room.id, 'b', {
+      kind: 'approval',
+      approvalId: 'hold-timeout',
+      decision: 'approved'
+    })
+    await waitFor(
+      () =>
+        foundation.orchestrator.snapshot(room.id)?.tasks.find((task) => task.id === result.taskId)
+          ?.status.state === 'completed'
+    )
+    await waitFor(() =>
+      foundation.store
+        .listSessions()
+        .some((record) => record.metadata?.handle === 'a' && record.metadata?.roomId === room.id)
+    )
+    const sessionA = sessionFor(foundation, 'a', room.id)
+    await waitFor(() => turnInputs(foundation, sessionA.id).length > 0)
+    expect(turnInputs(foundation, sessionA.id)).toContain('Completed.')
+  })
+
+  it('fails an interrupted working task on restart and advances the queued task', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-task-restart-'))
+    tempDirs.push(dir)
+    const dbFile = join(dir, 'harness.db')
+    const workspaceRoot = join(dir, 'workspaces')
+    const first = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [fake('restart-a')]
+    })
+    const room = await first.orchestrator.createRoom({
+      name: 'Restart room',
+      profileId: 'content',
+      participants: [{ name: 'Alpha', handle: 'a', adapterId: 'restart-a' }]
+    })
+    const interrupted = first.tasks.createTask({
+      id: 'task-interrupted',
+      contextId: room.id,
+      from: 'user',
+      to: 'a',
+      instruction: 'first work'
+    })
+    first.tasks.updateState(interrupted.id, 'working')
+    const queued = first.tasks.createTask({
+      id: 'task-queued',
+      contextId: room.id,
+      from: 'user',
+      to: 'a',
+      instruction: '@a queued'
+    })
+    first.store.inbox.deliver({
+      id: 'inbox-queued',
+      recipient: 'a',
+      sender: 'user',
+      taskId: queued.id,
+      kind: 'task-assigned',
+      message: {
+        id: 'msg-queued',
+        contextId: room.id,
+        taskId: queued.id,
+        from: 'user',
+        to: 'a',
+        parts: [{ kind: 'text', text: '@a queued' }],
+        createdAt: 1
+      },
+      createdAt: 1,
+      readAt: null
+    })
+    await first.orchestrator.close()
+    first.close()
+
+    const second = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [
+        fake('restart-a', [
+          { steps: [{ kind: 'event', event: { type: 'text.delta', delta: 'queued done' } }] }
+        ])
+      ]
+    })
+    foundations.push(second)
+    await waitFor(() => {
+      const tasks = second.orchestrator.snapshot(room.id)?.tasks ?? []
+      return (
+        tasks.find((task) => task.id === 'task-interrupted')?.status.state === 'failed' &&
+        tasks.find((task) => task.id === 'task-queued')?.status.state === 'completed'
+      )
+    })
+    const snapshot = second.orchestrator.snapshot(room.id)!
+    expect(snapshot.tasks.find((task) => task.id === 'task-interrupted')?.status).toMatchObject({
+      state: 'failed',
+      message: expect.stringContaining('restart')
+    })
+    expect(
+      snapshot.tasks.find((task) => task.id === 'task-queued')?.artifacts[0]?.parts[0]
+    ).toEqual({ kind: 'text', text: 'queued done' })
+  })
+
+  it('restores queued tasks after restart instead of skipping past a pending approval', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-task-pending-'))
+    tempDirs.push(dir)
+    const dbFile = join(dir, 'harness.db')
+    const workspaceRoot = join(dir, 'workspaces')
+    const first = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [
+        fake(
+          'pending-a',
+          [
+            {
+              steps: [{ kind: 'approval', approvalId: 'hold-restart', title: 'Hold' }]
+            }
+          ],
+          false
+        )
+      ]
+    })
+    const room = await first.orchestrator.createRoom({
+      name: 'Pending room',
+      profileId: 'content',
+      participants: [{ name: 'Alpha', handle: 'a', adapterId: 'pending-a' }]
+    })
+    const firstPosted = await first.orchestrator.postMessage({
+      roomId: room.id,
+      text: '@a first'
+    })
+    await waitFor(() => isBusy(first, room.id, 'a'))
+    const queued = await first.orchestrator.postMessage({
+      roomId: room.id,
+      text: '@a queued'
+    })
+    await first.orchestrator.close()
+    first.close()
+
+    const second = createHarnessFoundation(dbFile, {
+      workspaceRoot,
+      adapters: [fake('pending-a', [], false)]
+    })
+    foundations.push(second)
+    await waitFor(
+      () =>
+        second.orchestrator
+          .snapshot(room.id)
+          ?.participants.find((participant) => participant.handle === 'a')?.status === 'waiting'
+    )
+    const posted = await second.orchestrator.postMessage({
+      roomId: room.id,
+      text: '@a second'
+    })
+    const snapshot = second.orchestrator.snapshot(room.id)!
+    expect(snapshot.tasks.find((task) => task.id === firstPosted.taskIds[0])?.status.state).toBe(
+      'working'
+    )
+    expect(snapshot.tasks.find((task) => task.id === queued.taskIds[0])?.status.state).toBe(
+      'submitted'
+    )
+    expect(snapshot.tasks.find((task) => task.id === posted.taskIds[0])?.status.state).toBe(
+      'submitted'
+    )
+    expect(snapshot.participants.find((participant) => participant.handle === 'a')?.status).toBe(
+      'waiting'
+    )
+  })
+
   it('returns canceled promptly when a waiting delegate is canceled during open', async () => {
     const { foundation, roomId, gated } = await setupDelegateRace('slow-wait')
     const delegating = foundation.orchestrator.delegate(

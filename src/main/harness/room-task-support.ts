@@ -116,12 +116,37 @@ export function setStatus(
   })
 }
 
-/** Resolve every waiter on a task once it reaches a terminal state. */
-export function resolveWaiters(state: TaskStateMaps, taskId: string, task: Task): void {
+/**
+ * Resolve every live waiter on a task once it reaches a terminal state;
+ * returns true when at least one waiter received the outcome.
+ */
+export function resolveWaiters(state: TaskStateMaps, taskId: string, task: Task): boolean {
   const waiters = state.waiters.get(taskId)
-  if (!waiters) return
+  if (!waiters || waiters.length === 0) {
+    state.waiters.delete(taskId)
+    return false
+  }
   state.waiters.delete(taskId)
   for (const resolve of waiters) resolve(task)
+  return true
+}
+
+function resultInboxKind(task: Task): 'task-result' | 'task-failed' | 'task-canceled' | null {
+  if (task.status.state === 'completed') return 'task-result'
+  if (task.status.state === 'failed') return 'task-failed'
+  if (task.status.state === 'canceled') return 'task-canceled'
+  return null
+}
+
+/** Mark a task's result inbox entry read when a live delegate waiter received it. */
+export function markResultRead(env: RoomTaskEnv, task: Task): void {
+  const kind = resultInboxKind(task)
+  if (!kind) return
+  for (const entry of env.deps.sessions.inbox.list(task.from, { unreadOnly: true })) {
+    if (entry.taskId === task.id && entry.kind === kind) {
+      env.deps.sessions.inbox.markRead(task.from, env.now(), entry.id)
+    }
+  }
 }
 
 /** Whether a task still has non-terminal child tasks. */
@@ -150,10 +175,9 @@ export function waitForOutcome(
       if (settled) return
       settled = true
       const waiters = state.waiters.get(taskId) ?? []
-      state.waiters.set(
-        taskId,
-        waiters.filter((waiter) => waiter !== finish)
-      )
+      const remaining = waiters.filter((waiter) => waiter !== finish)
+      if (remaining.length > 0) state.waiters.set(taskId, remaining)
+      else state.waiters.delete(taskId)
       resolve({ task: null, timedOut: true })
     }, timeoutMs)
     const finish = (task: Task): void => {
@@ -166,6 +190,21 @@ export function waitForOutcome(
     waiters.push(finish)
     state.waiters.set(taskId, waiters)
   })
+}
+
+/** Restore one participant's persisted non-terminal tasks into its active queue. */
+export function restoreParticipantQueue(env: RoomTaskEnv, roomId: string, handle: string): void {
+  const key = keyOf(roomId, handle)
+  if ((env.state.active.get(key)?.length ?? 0) > 0) return
+  const tasks = env.deps.graph
+    .listTasks(roomId)
+    .filter((task) => task.to === handle && !TERMINAL_TASK_STATES.has(task.status.state))
+    .sort((left, right) => left.createdAt - right.createdAt)
+  if (tasks.length > 0)
+    env.state.active.set(
+      key,
+      tasks.map((task) => task.id)
+    )
 }
 
 /** Remove one task id from a participant's active/queued task list. */

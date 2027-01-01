@@ -6,6 +6,7 @@ import type { RuntimeSendResult } from './runtime-pool'
 import {
   appendTaskEvent,
   keyOf,
+  markResultRead,
   partsText,
   removeTask,
   resolveWaiters,
@@ -45,7 +46,8 @@ function entryDisposition(
   return entry.taskId === headId ? 'send' : 'skip'
 }
 
-async function failHeadTask(
+/** Fail a queued task, release its waiter and wake its delegator. */
+export async function failHeadTask(
   env: RoomTaskEnv,
   room: Room,
   handle: string,
@@ -57,7 +59,7 @@ async function failHeadTask(
   markTaskAssignedRead(env, handle, task.id)
   appendTaskEvent(env, room.id, failed)
   removeTask(env.state, room.id, handle, task.id)
-  resolveWaiters(env.state, task.id, failed)
+  if (resolveWaiters(env.state, task.id, failed)) markResultRead(env, failed)
   setStatus(env, room.id, handle, 'error', messageText)
   await wakeParticipant(env, room, failed.from)
 }
@@ -235,7 +237,7 @@ export async function cancelTaskCascade(
     else removeTask(env.state, room.id, task.to, task.id)
     appendTaskEvent(env, room.id, task)
     resultMessage(env, room.id, task, `Task canceled: ${task.id}`, [])
-    resolveWaiters(env.state, task.id, task)
+    if (resolveWaiters(env.state, task.id, task)) markResultRead(env, task)
     if (wasFront && !pendingTurn) setStatus(env, room.id, task.to, 'idle')
   }
   const stillPending = new Set<string>()

@@ -7,6 +7,7 @@ import {
   appendTaskEvent,
   hasOpenChildren,
   keyOf,
+  markResultRead,
   removeTask,
   requireRoom,
   resolveWaiters,
@@ -36,7 +37,7 @@ async function completeActiveTask(
   resultMessage(env, room.id, done, summary, done.artifacts)
   appendTaskEvent(env, room.id, done)
   removeTask(env.state, room.id, done.to, done.id)
-  resolveWaiters(env.state, done.id, done)
+  if (resolveWaiters(env.state, done.id, done)) markResultRead(env, done)
   setStatus(env, room.id, done.to, 'idle')
   await wakeParticipant(env, room, done.from)
   await advanceTaskQueue(env, room, done.to)
@@ -52,7 +53,7 @@ async function failActiveTask(
   resultMessage(env, room.id, failed, `Task failed: ${error}`, [])
   appendTaskEvent(env, room.id, failed)
   removeTask(env.state, room.id, failed.to, failed.id)
-  resolveWaiters(env.state, failed.id, failed)
+  if (resolveWaiters(env.state, failed.id, failed)) markResultRead(env, failed)
   setStatus(env, room.id, failed.to, 'error', error)
   await wakeParticipant(env, room, failed.from)
   await advanceTaskQueue(env, room, failed.to)

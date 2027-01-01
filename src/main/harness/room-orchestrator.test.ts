@@ -30,7 +30,11 @@ function createHarness(adapters: FakeRuntimeAdapter[]): HarnessFoundation {
 }
 
 function fake(id: string, scripts: FakeTurnScript[] = [], steer = true): FakeRuntimeAdapter {
-  return new FakeRuntimeAdapter({ id, scripts, ...(steer ? {} : { capabilities: { steer: false } }) })
+  return new FakeRuntimeAdapter({
+    id,
+    scripts,
+    ...(steer ? {} : { capabilities: { steer: false } })
+  })
 }
 
 async function waitFor(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
@@ -42,9 +46,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 3_000): Promise<voi
 }
 
 function sessionFor(foundation: HarnessFoundation, handle: string): HarnessSessionRecord {
-  const record = foundation.store
-    .listSessions()
-    .find((item) => item.metadata?.handle === handle)
+  const record = foundation.store.listSessions().find((item) => item.metadata?.handle === handle)
   if (!record) throw new Error(`No session for ${handle}`)
   return record
 }
@@ -99,12 +101,15 @@ describe('PeerRoomOrchestrator', () => {
     })
     const sessionA = sessionFor(foundation, 'a')
 
-    const delegated = await foundation.orchestrator.delegateFromSession(sessionA.nativeRef ?? undefined, {
-      to: 'b',
-      instruction: 'draft the launch section',
-      wait: true,
-      timeoutMs: 5_000
-    })
+    const delegated = await foundation.orchestrator.delegateFromSession(
+      sessionA.nativeRef ?? undefined,
+      {
+        to: 'b',
+        instruction: 'draft the launch section',
+        wait: true,
+        timeoutMs: 5_000
+      }
+    )
     expect(delegated).toMatchObject({
       status: 'completed',
       summary: 'B finished the draft'
@@ -125,7 +130,9 @@ describe('PeerRoomOrchestrator', () => {
         (event) =>
           event.type === 'artifact' &&
           event.taskId === child.id &&
-          event.artifact.parts.some((part) => part.kind === 'text' && part.text === 'B finished the draft')
+          event.artifact.parts.some(
+            (part) => part.kind === 'text' && part.text === 'B finished the draft'
+          )
       )
     ).toBe(true)
     expect(
@@ -143,9 +150,8 @@ describe('PeerRoomOrchestrator', () => {
 
     await waitFor(
       () =>
-        foundation.orchestrator
-          .snapshot(room.id)
-          ?.tasks.find((task) => task.id === rootTaskId)?.status.state === 'completed'
+        foundation.orchestrator.snapshot(room.id)?.tasks.find((task) => task.id === rootTaskId)
+          ?.status.state === 'completed'
     )
     const final = foundation.orchestrator.snapshot(room.id)!
     const root = final.tasks.find((task) => task.id === rootTaskId)!
@@ -159,7 +165,9 @@ describe('PeerRoomOrchestrator', () => {
         (event) =>
           event.type === 'artifact' &&
           event.taskId === rootTaskId &&
-          event.artifact.parts.some((part) => part.kind === 'text' && part.text === 'A incorporated B result')
+          event.artifact.parts.some(
+            (part) => part.kind === 'text' && part.text === 'A incorporated B result'
+          )
       )
     ).toBe(true)
     const messageTexts = final.messages.map(
@@ -180,87 +188,87 @@ describe('PeerRoomOrchestrator', () => {
     await waitFor(() => final.participants.every((participant) => !participant.busy))
   })
 
-  it.each([true, false])(
-    'delivers busy input by capability: steer=%s',
-    async (canSteer) => {
-      const alpha = fake(
-        'busy-a',
-        [
-          {
-            steps: [
-              { kind: 'approval', approvalId: 'hold-busy', title: 'Busy' },
-              { kind: 'event', event: { type: 'text.delta', delta: 'A done' } }
-            ]
-          }
-        ],
-        canSteer
-      )
-      const beta = fake('busy-b', [
-        { steps: [{ kind: 'event', event: { type: 'text.delta', delta: 'B result' } }] }
-      ])
-      const foundation = createHarness([alpha, beta])
-      const room = await foundation.orchestrator.createRoom({
-        name: 'Busy room',
-        profileId: 'content',
-        participants: [
-          { name: 'Alpha', handle: 'a', adapterId: 'busy-a' },
-          { name: 'Beta', handle: 'b', adapterId: 'busy-b' }
-        ]
-      })
-      await foundation.orchestrator.postMessage({ roomId: room.id, text: '@a start' })
-      await waitFor(() => {
-        const hasSession = foundation.store
-          .listSessions()
-          .some((record) => record.metadata?.handle === 'a')
-        return hasSession && isBusy(foundation, room.id, 'a')
-      })
-      const sessionA = sessionFor(foundation, 'a')
-      const rootTaskId = foundation.orchestrator.snapshot(room.id)!.tasks[0]!.id
+  it.each([true, false])('delivers busy input by capability: steer=%s', async (canSteer) => {
+    const alpha = fake(
+      'busy-a',
+      [
+        {
+          steps: [
+            { kind: 'approval', approvalId: 'hold-busy', title: 'Busy' },
+            { kind: 'event', event: { type: 'text.delta', delta: 'A done' } }
+          ]
+        }
+      ],
+      canSteer
+    )
+    const beta = fake('busy-b', [
+      { steps: [{ kind: 'event', event: { type: 'text.delta', delta: 'B result' } }] }
+    ])
+    const foundation = createHarness([alpha, beta])
+    const room = await foundation.orchestrator.createRoom({
+      name: 'Busy room',
+      profileId: 'content',
+      participants: [
+        { name: 'Alpha', handle: 'a', adapterId: 'busy-a' },
+        { name: 'Beta', handle: 'b', adapterId: 'busy-b' }
+      ]
+    })
+    await foundation.orchestrator.postMessage({ roomId: room.id, text: '@a start' })
+    await waitFor(() => {
+      const hasSession = foundation.store
+        .listSessions()
+        .some((record) => record.metadata?.handle === 'a')
+      return hasSession && isBusy(foundation, room.id, 'a')
+    })
+    const sessionA = sessionFor(foundation, 'a')
+    const rootTaskId = foundation.orchestrator.snapshot(room.id)!.tasks[0]!.id
 
-      const delegated = await foundation.orchestrator.delegate(
-        { roomId: room.id, from: 'a' },
-        { to: 'b', instruction: 'do b', wait: true, timeoutMs: 5_000 }
-      )
-      expect(delegated.status).toBe('completed')
-      await waitFor(() => {
-        const events = foundation.store.listEvents(sessionA.id)
-        return canSteer
-          ? events.some(
-              (event) =>
-                event.type === 'diagnostics' &&
-                event.code === 'input.steered' &&
-                event.message === 'B result'
-            )
-          : !events.some(
-              (event) => event.type === 'diagnostics' && event.code === 'input.steered'
-            )
-      })
+    const delegated = await foundation.orchestrator.delegate(
+      { roomId: room.id, from: 'a' },
+      { to: 'b', instruction: 'do b', wait: false }
+    )
+    expect(['submitted', 'working', 'completed']).toContain(delegated.status)
+    await waitFor(
+      () =>
+        foundation.orchestrator
+          .snapshot(room.id)
+          ?.tasks.find((task) => task.id === delegated.taskId)?.status.state === 'completed'
+    )
+    await waitFor(() => {
+      const events = foundation.store.listEvents(sessionA.id)
+      return canSteer
+        ? events.some(
+            (event) =>
+              event.type === 'diagnostics' &&
+              event.code === 'input.steered' &&
+              event.message === 'B result'
+          )
+        : !events.some((event) => event.type === 'diagnostics' && event.code === 'input.steered')
+    })
 
-      await foundation.orchestrator.respond(room.id, 'a', {
-        kind: 'approval',
-        approvalId: 'hold-busy',
-        decision: 'approved'
-      })
-      await waitFor(
-        () =>
-          foundation.orchestrator
-            .snapshot(room.id)
-            ?.tasks.find((task) => task.id === rootTaskId)?.status.state === 'completed'
-      )
-      if (canSteer) {
-        const starts = foundation.store
+    await foundation.orchestrator.respond(room.id, 'a', {
+      kind: 'approval',
+      approvalId: 'hold-busy',
+      decision: 'approved'
+    })
+    await waitFor(
+      () =>
+        foundation.orchestrator.snapshot(room.id)?.tasks.find((task) => task.id === rootTaskId)
+          ?.status.state === 'completed'
+    )
+    if (canSteer) {
+      const starts = foundation.store
+        .listEvents(sessionA.id)
+        .filter((event) => event.type === 'turn.started')
+      expect(starts).toHaveLength(1)
+    } else {
+      await waitFor(() =>
+        foundation.store
           .listEvents(sessionA.id)
-          .filter((event) => event.type === 'turn.started')
-        expect(starts).toHaveLength(1)
-      } else {
-        await waitFor(() =>
-          foundation.store
-            .listEvents(sessionA.id)
-            .some((event) => event.type === 'turn.started' && event.input === 'B result')
-        )
-      }
+          .some((event) => event.type === 'turn.started' && event.input === 'B result')
+      )
     }
-  )
+  })
 
   it('cancels a delegated task tree and stops every active participant turn', async () => {
     const hold = (): FakeTurnScript => ({
@@ -327,11 +335,9 @@ describe('PeerRoomOrchestrator', () => {
         .list('a')
         .some((entry) => entry.kind === 'task-canceled' && entry.taskId === childB.taskId)
     ).toBe(true)
-    expect(
-      foundation.store.inbox
-        .list('b')
-        .some((entry) => entry.kind === 'task-canceled')
-    ).toBe(true)
+    expect(foundation.store.inbox.list('b').some((entry) => entry.kind === 'task-canceled')).toBe(
+      true
+    )
     expect(
       foundation.orchestrator
         .snapshot(room.id)!

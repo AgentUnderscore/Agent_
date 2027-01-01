@@ -16,11 +16,13 @@ import {
   keyOf,
   requireParticipant,
   requireRoom,
+  restoreParticipantQueue,
   TERMINAL_TASK_STATES,
   waitForOutcome,
   type RoomTaskDeps,
   type RoomTaskEnv
 } from './room-task-support'
+import { reconcileRoomTasks, restorePendingQueues } from './room-task-restore'
 import { handleRoomRuntimeEvent, handleRuntimeFailure } from './room-task-turn'
 
 export type { RoomTaskDeps } from './room-task-support'
@@ -66,6 +68,7 @@ function taskResult(task: Task): DelegateResult {
  */
 export class RoomTaskService {
   private readonly env: RoomTaskEnv
+  private readonly startup: Promise<void>
 
   constructor(deps: RoomTaskDeps) {
     this.env = {
@@ -81,6 +84,13 @@ export class RoomTaskService {
         turnTask: new Map()
       }
     }
+    restorePendingQueues(this.env)
+    this.startup = reconcileRoomTasks(this.env)
+  }
+
+  /** Resolve once persisted room queues have been reconciled after startup. */
+  ready(): Promise<void> {
+    return this.startup
   }
 
   /** Create and dispatch a delegated task, optionally waiting for its result. */
@@ -185,13 +195,7 @@ export class RoomTaskService {
    * the resumed turn completes the right room task.
    */
   restoreActive(roomId: string, handle: string): void {
-    const key = keyOf(roomId, handle)
-    if ((this.env.state.active.get(key)?.length ?? 0) > 0) return
-    const tasks = this.env.deps.graph
-      .listTasks(roomId)
-      .filter((task) => task.to === handle && !TERMINAL_TASK_STATES.has(task.status.state))
-      .sort((left, right) => left.createdAt - right.createdAt)
-    if (tasks.length > 0) this.env.state.active.set(key, tasks.map((task) => task.id))
+    restoreParticipantQueue(this.env, roomId, handle)
   }
 
   /** Persist one runtime event and advance participant/task state on turn boundaries. */
