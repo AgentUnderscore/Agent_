@@ -1,10 +1,16 @@
 import { z } from 'zod'
+import {
+  PROFILE_ID_RE,
+  profileIdSchema,
+  profileNameSchema,
+  rejectDuplicateProfileIds
+} from './profile-schema'
 
 /** Prefix used for dynamic room adapter ids created from ACP launch profiles. */
 export const ACP_ADAPTER_PREFIX = 'acp:'
 
 /** Valid profile id: a short lowercase slug used in the adapter id. */
-export const ACP_PROFILE_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
+export const ACP_PROFILE_ID_RE = PROFILE_ID_RE
 
 /** Environment variable names accepted in an ACP launch profile. */
 export const ACP_ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -13,46 +19,41 @@ const acpEnvSchema = z
   .unknown()
   .optional()
   .transform((value, context): Record<string, string> => {
-  if (value === undefined) return {}
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Environment variables must be an object of string values'
-    })
-    return z.NEVER
-  }
-  const entries: Array<[string, string]> = []
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    if (key.length > 128 || !ACP_ENV_NAME_RE.test(key)) {
+    if (value === undefined) return {}
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       context.addIssue({
         code: 'custom',
-        message: 'Environment names must be shell identifiers',
-        path: [key]
+        message: 'Environment variables must be an object of string values'
       })
-      continue
+      return z.NEVER
     }
-    if (typeof item !== 'string' || item.length > 4096) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Environment values must be strings of at most 4096 characters',
-        path: [key]
-      })
-      continue
+    const entries: Array<[string, string]> = []
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (key.length > 128 || !ACP_ENV_NAME_RE.test(key)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Environment names must be shell identifiers',
+          path: [key]
+        })
+        continue
+      }
+      if (typeof item !== 'string' || item.length > 4096) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Environment values must be strings of at most 4096 characters',
+          path: [key]
+        })
+        continue
+      }
+      entries.push([key, item])
     }
-    entries.push([key, item])
-  }
-  return Object.fromEntries(entries)
-})
+    return Object.fromEntries(entries)
+  })
 
 /** Validate one user-configured ACP agent launch profile. */
 export const acpProfileSchema = z.object({
-  id: z
-    .string()
-    .trim()
-    .min(1)
-    .max(32)
-    .regex(ACP_PROFILE_ID_RE, 'Profile id must be a lowercase slug'),
-  name: z.string().trim().min(1).max(80),
+  id: profileIdSchema(),
+  name: profileNameSchema(),
   command: z.string().trim().min(1).max(1024),
   args: z.array(z.string().max(500)).max(32).default([]),
   env: acpEnvSchema
@@ -62,19 +63,7 @@ export const acpProfileSchema = z.object({
 export const acpProfilesSchema = z
   .array(acpProfileSchema)
   .max(20)
-  .superRefine((profiles, context) => {
-    const seen = new Set<string>()
-    profiles.forEach((profile, index) => {
-      if (seen.has(profile.id)) {
-        context.addIssue({
-          code: 'custom',
-          message: `Duplicate ACP profile id: ${profile.id}`,
-          path: [index, 'id']
-        })
-      }
-      seen.add(profile.id)
-    })
-  })
+  .superRefine((profiles, context) => rejectDuplicateProfileIds(profiles, context, 'ACP'))
 
 /** Validate a full replacement of the user's ACP profile registry. */
 export const setAcpProfilesInputSchema = z.object({

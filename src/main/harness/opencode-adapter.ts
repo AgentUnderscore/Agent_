@@ -14,36 +14,31 @@ import type {
 } from '../../shared/harness/runtime'
 import type { ModelRef } from '../../shared/types'
 import type { OpenCodePort } from '../opencode/port'
+import { capabilitySnapshot } from './capabilities'
 import { OpenCodeEventMapper } from './opencode-event-map'
+import { messageOf, sessionIdOf } from './records'
 
 /** Dependencies for wrapping the existing OpenCode port as a peer runtime adapter. */
 export interface OpenCodeRuntimeAdapterOptions {
   port: OpenCodePort
   id?: string
+  /** Display name for remote profiles; absent falls back to a built-in label. */
+  name?: string
   now?: () => number
   idFactory?: () => string
 }
 
-const CAPABILITIES: RuntimeCapabilities = {
+const CAPABILITY_OVERRIDES: Partial<RuntimeCapabilities> = {
   steer: true,
   queue: true,
   approvals: true,
-  questions: false,
   resume: true,
   modelSelection: true,
-  reasoningEffort: false,
-  fastMode: false,
   modes: ['default', 'plan'],
-  configOptions: {},
   compact: true,
   fork: true,
   diff: true,
-  streaming: 'token',
-  sandbox: 'host'
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  streaming: 'token'
 }
 
 function modelRef(request: OpenSessionRequest): ModelRef | undefined {
@@ -127,10 +122,7 @@ class OpenCodeRuntimeSession implements RuntimeSession {
     }
   }
 
-  private async command(
-    mode: Receipt['mode'],
-    action: () => Promise<void>
-  ): Promise<Receipt> {
+  private async command(mode: Receipt['mode'], action: () => Promise<void>): Promise<Receipt> {
     const commandId = this.idFactory()
     if (this.closed) return rejected(commandId, mode, this.nativeRef, 'Session is closed')
     try {
@@ -218,12 +210,14 @@ class OpenCodeRuntimeSession implements RuntimeSession {
  */
 export class OpenCodeRuntimeAdapter implements RuntimeAdapter {
   readonly id: string
+  readonly name?: string
   private readonly port: OpenCodePort
   private readonly now: () => number
   private readonly idFactory: () => string
 
   constructor(options: OpenCodeRuntimeAdapterOptions) {
     this.id = options.id ?? 'opencode'
+    if (options.name) this.name = options.name
     this.port = options.port
     this.now = options.now ?? Date.now
     this.idFactory = options.idFactory ?? randomUUID
@@ -243,18 +237,21 @@ export class OpenCodeRuntimeAdapter implements RuntimeAdapter {
             : {})
       }
     } catch (error) {
-      return { available: false, reason: messageOf(error) }
+      return {
+        available: false,
+        reason: error instanceof Error ? error.message : String(error)
+      }
     }
   }
 
   /** Capabilities this adapter advertises; questions stay off for now. */
   async capabilities(): Promise<RuntimeCapabilities> {
-    return structuredClone(CAPABILITIES)
+    return capabilitySnapshot(CAPABILITY_OVERRIDES)
   }
 
   /** Create or reattach an OpenCode session for a peer room participant. */
   async openSession(request: OpenSessionRequest = {}): Promise<RuntimeSession> {
-    const sessionId = request.sessionId?.trim() || this.idFactory()
+    const sessionId = sessionIdOf(request, this.idFactory)
     const metadata = request.metadata ?? {}
     const existing =
       typeof metadata.nativeRef === 'string'
@@ -276,12 +273,6 @@ export class OpenCodeRuntimeAdapter implements RuntimeAdapter {
       })
       nativeRef = created.id
     }
-    return new OpenCodeRuntimeSession(
-      sessionId,
-      nativeRef,
-      this.port,
-      this.now,
-      this.idFactory
-    )
+    return new OpenCodeRuntimeSession(sessionId, nativeRef, this.port, this.now, this.idFactory)
   }
 }

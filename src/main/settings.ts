@@ -5,6 +5,7 @@ import { defaultMemorySettings, resolveMemorySettings } from '../shared/memory-s
 import { settingsSchema } from '../shared/settings'
 import type { SetAgentDefaultsInput, Settings } from '../shared/settings'
 import type { AcpProfile } from '../shared/harness/acp'
+import type { RemoteProfile } from '../shared/harness/remote'
 import {
   a2aServerSettingsSchema,
   defaultA2aServerSettings,
@@ -41,6 +42,7 @@ const defaults = (defaultUpdateChannel: UpdateChannel): Settings => ({
   mcpDisabled: [],
   presetTeamMode: {},
   installedPresets: [],
+  remoteProfiles: [],
   a2aServer: defaultA2aServerSettings(),
   updates: { ...DEFAULT_UPDATE_SETTINGS, channel: defaultUpdateChannel }
 })
@@ -68,14 +70,19 @@ export class SettingsService {
     const raw = await this.store.read()
     let parsed = settingsSchema.safeParse(raw)
     if (!parsed.success && raw && typeof raw === 'object') {
-      // A bad A2A or MCP block falls back alone instead of discarding every preference.
+      // A bad A2A, MCP or remote-profile block falls back alone instead of
+      // discarding every unrelated preference.
       const record = raw as unknown as Record<string, unknown>
-      const candidates = [
-        { ...record, a2aServer: defaultA2aServerSettings() },
-        { ...record, mcpServers: [] },
-        { ...record, a2aServer: defaultA2aServerSettings(), mcpServers: [] }
+      const isolated: Array<Record<string, unknown>> = [
+        { a2aServer: defaultA2aServerSettings() },
+        { mcpServers: [] },
+        { remoteProfiles: [] }
       ]
-      for (const candidate of candidates) {
+      for (let mask = 1; mask < 1 << isolated.length; mask += 1) {
+        const candidate: Record<string, unknown> = { ...record }
+        isolated.forEach((patch, index) => {
+          if (mask & (1 << index)) Object.assign(candidate, patch)
+        })
         const retry = settingsSchema.safeParse(candidate)
         if (retry.success) {
           parsed = retry
@@ -102,6 +109,7 @@ export class SettingsService {
       imagesRoot: parsed.data.imagesRoot,
       claudePath: parsed.data.claudePath,
       ...(parsed.data.acpProfiles !== undefined ? { acpProfiles: parsed.data.acpProfiles } : {}),
+      remoteProfiles: parsed.data.remoteProfiles ?? [],
       a2aServer: parsed.data.a2aServer ?? defaultA2aServerSettings(),
       terminalPalette: parsed.data.terminalPalette ?? 'pastel',
       thinkingTextSize: parsed.data.thinkingTextSize ?? 'small',
@@ -200,6 +208,7 @@ export class SettingsService {
         | 'showOpenCodeAgents'
         | 'claudePath'
         | 'acpProfiles'
+        | 'remoteProfiles'
         | 'a2aServer'
         | 'autoPaidFallback'
         | 'terminalPalette'
@@ -249,6 +258,14 @@ export async function setAcpProfiles(
   profiles: AcpProfile[]
 ): Promise<Settings> {
   return settings.setPreference({ acpProfiles: profiles })
+}
+
+/** Replace the persisted remote participant profiles; credentials stay in SecretStore. */
+export async function setRemoteProfiles(
+  settings: SettingsService,
+  profiles: RemoteProfile[]
+): Promise<Settings> {
+  return settings.setPreference({ remoteProfiles: profiles })
 }
 
 /** Persist normalized token-free A2A server settings through the shared preference patch. */

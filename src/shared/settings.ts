@@ -16,6 +16,7 @@ import type { ScreenSettings } from './screen-settings'
 import type { UpdateSettings } from './update'
 import type { MemorySettings } from './memory-settings'
 import { acpProfilesSchema, type AcpProfile } from './harness/acp'
+import { remoteProfilesSchema, type RemoteProfile } from './harness/remote'
 import { a2aServerSettingsSchema, type A2aServerSettings } from './a2a-server'
 
 /** The terminal ANSI palette: the muted default or the vivid alternative. */
@@ -42,6 +43,8 @@ export interface Settings {
   claudePath?: string
   /** External ACP agent launch profiles; absent means discover local agents. */
   acpProfiles?: AcpProfile[]
+  /** Remote OpenCode/A2A participant profiles; credentials live in SecretStore. */
+  remoteProfiles?: RemoteProfile[]
   /** A2A v1.0 JSON-RPC server exposure settings; absent means disabled loopback. */
   a2aServer?: A2aServerSettings
   /** Terminal ANSI palette; absent means the pastel default. */
@@ -96,6 +99,7 @@ export const settingsSchema = z.object({
   imagesRoot: z.string().trim().min(1).max(1024).optional(),
   claudePath: z.string().trim().min(1).max(1024).optional(),
   acpProfiles: acpProfilesSchema.optional(),
+  remoteProfiles: remoteProfilesSchema.optional(),
   a2aServer: a2aServerSettingsSchema.optional(),
   terminalPalette: z.enum(['pastel', 'vivid']).optional(),
   thinkingTextSize: replyTextSizeSchema.optional(),

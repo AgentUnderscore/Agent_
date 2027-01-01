@@ -45,6 +45,31 @@ export {
   type SetAcpProfilesInput
 } from './harness/acp'
 
+/**
+ * When to use: settings and room creation need remote OpenCode/A2A profiles,
+ * adapter-id helpers and the credential key rule for remote participants.
+ */
+export {
+  REMOTE_A2A_ADAPTER_PREFIX,
+  REMOTE_OPENCODE_ADAPTER_PREFIX,
+  REMOTE_PROFILE_ID_RE,
+  isRemoteAdapterId,
+  remoteA2aProfileSchema,
+  remoteAdapterId,
+  remoteOpenCodeProfileSchema,
+  remoteProfileIdFromAdapterId,
+  remoteProfileSchema,
+  remoteProfileSecretKey,
+  remoteProfilesSchema,
+  setRemoteProfileCredentialInputSchema,
+  setRemoteProfilesInputSchema,
+  type RemoteProfile,
+  type RemoteProfileCredentialState,
+  type RemoteProfilesState,
+  type SetRemoteProfileCredentialInput,
+  type SetRemoteProfilesInput
+} from './harness/remote'
+
 /** Harness identifiers known to settings. */
 export type HarnessId = 'opencode' | 'codex' | 'claude'
 

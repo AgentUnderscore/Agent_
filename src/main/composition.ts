@@ -53,6 +53,10 @@ import type { PeerRoomOrchestrator } from './harness/room-orchestrator'
 import type { MemoryBridge } from './memory/bridge'
 import { AcpProfileAdapters } from './harness/acp-adapters'
 import { effectiveAcpProfiles } from './harness/acp-profiles'
+import { ProfileAdapterSync } from './harness/profile-adapters'
+import { createRemoteRuntimeAdapter } from './harness/remote-adapters'
+import type { RemoteProfile } from '../shared/harness/remote'
+import { remoteProfileSecretKey } from '../shared/harness/remote'
 import { createDelegatePort, createHarnesses, createHarnessOrchestrator } from './harness/wiring'
 import { DEFAULT_UPDATE_SETTINGS } from '../shared/update'
 import { defaultUpdateChannel, type AppChannel } from '../shared/channel'
@@ -145,6 +149,8 @@ export interface Services {
   harnessOrchestrator?: HarnessFoundation
   /** Keeps room ACP adapters synchronized with the user's profile settings. */
   acpAdapters?: AcpProfileAdapters
+  /** Keeps remote OpenCode/A2A adapters in sync with saved profiles. */
+  remoteAdapters?: ProfileAdapterSync<RemoteProfile>
   /** A2A v1.0 JSON-RPC server; present only with the harness orchestrator. */
   a2a?: A2aServerService
   /** Registers the memory host tools with OpenCode; closed on quit. */
@@ -206,6 +212,7 @@ function wireHarness(
 ): {
   foundation: HarnessFoundation | null
   acpAdapters: AcpProfileAdapters | undefined
+  remoteAdapters: ProfileAdapterSync<RemoteProfile> | undefined
   a2a: A2aServerService | undefined
 } {
   const foundation = createHarnessOrchestrator(
@@ -232,6 +239,21 @@ function wireHarness(
       console.warn('[acp] profile discovery failed', error)
     })
   }
+  const remoteAdapters = foundation
+    ? new ProfileAdapterSync<RemoteProfile>(
+        foundation.registry,
+        async () => (await settings.read()).remoteProfiles ?? [],
+        (profile) =>
+          createRemoteRuntimeAdapter(profile, {
+            readSecret: () => secrets.get(remoteProfileSecretKey(profile))
+          })
+      )
+    : undefined
+  if (remoteAdapters) {
+    void remoteAdapters.refresh().catch((error: unknown) => {
+      console.warn('[remote] profile setup failed', error)
+    })
+  }
   const a2a = foundation
     ? new A2aServerService({
         orchestrator: foundation.orchestrator,
@@ -244,7 +266,7 @@ function wireHarness(
         listStoredExposureIds: async () => listTaskExposureIds(database.db)
       })
     : undefined
-  return { foundation, acpAdapters, a2a }
+  return { foundation, acpAdapters, remoteAdapters, a2a }
 }
 
 /** Tool storage beside the app's other data. */
@@ -258,7 +280,7 @@ function createTerminalRuntime(registry: BotRegistry, chats: ChatRegistry): Term
 }
 
 /** Memory stack wired to the app database, registries and late-bound rooms. */
-function createMemoryStackForApp(
+function memoryStack(
   settings: SettingsService,
   secrets: SecretStore,
   database: AppDatabase,
@@ -331,6 +353,7 @@ function assembleServices(parts: ServiceParts): Services {
     workspaceForChat: (chat) => new WorkspaceProvider(chat.workspace, osFiles),
     ...(harness.foundation ? { harnessOrchestrator: harness.foundation } : {}),
     ...(harness.acpAdapters ? { acpAdapters: harness.acpAdapters } : {}),
+    ...(harness.remoteAdapters ? { remoteAdapters: harness.remoteAdapters } : {}),
     ...(harness.a2a ? { a2a: harness.a2a } : {})
   }
 }
@@ -367,7 +390,8 @@ function buildServices(
   const toolbox = createToolbox(storageRoot)
   const review = createReviewStack(storageRoot, registry, projects, chats, adapterPort, toolbox)
   const orchestratorRef: { current: PeerRoomOrchestrator | null } = { current: null }
-  const memory = createMemoryStackForApp(settings, secrets, database, core, adapterPort, () => orchestratorRef.current)
+  const currentOrchestrator = (): PeerRoomOrchestrator | null => orchestratorRef.current
+  const memory = memoryStack(settings, secrets, database, core, adapterPort, currentOrchestrator)
   const { bridges, port, chatRunner, supervisor } = createChatStack({
     adapterPort,
     toolbox,
@@ -384,7 +408,7 @@ function buildServices(
     storageRoot,
     ...(domains.a2ui ? { a2uiRepository: domains.a2ui } : {}),
     memory: memory.tools,
-    getOrchestrator: () => orchestratorRef.current
+    getOrchestrator: currentOrchestrator
   })
   const terminal = createTerminalRuntime(registry, chats)
   const scheduling = createSchedulingStack(storageRoot, review, {

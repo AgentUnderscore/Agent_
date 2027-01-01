@@ -34,6 +34,7 @@ export function registerRoomHandlers(services: Services): void {
   })
   ipcMain.handle('rooms:adapters', async () => {
     await services.acpAdapters?.refresh().catch(() => undefined)
+    await services.remoteAdapters?.refresh().catch(() => undefined)
     return listRoomAdapterInfo(requireFoundation(services).registry)
   })
   ipcMain.handle('rooms:create', async (_event, input: unknown) => {

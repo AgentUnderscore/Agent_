@@ -66,6 +66,10 @@ const api: DesktopApi = {
   setClaudePath: (input) => ipcRenderer.invoke('harness:setClaudePath', input),
   getAcpProfiles: () => ipcRenderer.invoke('harness:getAcpProfiles'),
   setAcpProfiles: (input) => ipcRenderer.invoke('harness:setAcpProfiles', input),
+  getRemoteProfiles: () => ipcRenderer.invoke('harness:getRemoteProfiles'),
+  setRemoteProfiles: (input) => ipcRenderer.invoke('harness:setRemoteProfiles', input),
+  setRemoteProfileCredential: (input) =>
+    ipcRenderer.invoke('harness:setRemoteProfileCredential', input),
   onHarnessState: (listener) => {
     const handler = (_event: unknown, snapshot: HarnessSnapshot): void => listener(snapshot)
     ipcRenderer.on('harness:stateChanged', handler)

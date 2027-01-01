@@ -1,9 +1,36 @@
 import { ipcMain } from 'electron'
 import { harnessActionInputSchema, setClaudePathInputSchema } from '../../../shared/harness'
 import { setAcpProfilesInputSchema } from '../../../shared/harness/acp'
+import {
+  setRemoteProfileCredentialInputSchema,
+  setRemoteProfilesInputSchema,
+  type RemoteProfile,
+  type RemoteProfileCredentialState,
+  type RemoteProfilesState
+} from '../../../shared/harness/remote'
+import { remoteProfileSecretKey } from '../../../shared/harness/remote'
 import type { Services } from '../../composition'
 import { effectiveAcpProfiles } from '../../harness/acp-profiles'
-import { setAcpProfiles, setClaudePath } from '../../settings'
+import { setAcpProfiles, setClaudePath, setRemoteProfiles } from '../../settings'
+
+async function remoteProfilesState(
+  services: Services,
+  profiles: RemoteProfile[]
+): Promise<RemoteProfilesState> {
+  const entries = await Promise.all(
+    profiles.map(async (profile): Promise<[string, RemoteProfileCredentialState]> => {
+      const key = remoteProfileSecretKey(profile)
+      return [
+        profile.id,
+        {
+          configured: await services.secrets.has(key),
+          persisted: await services.secrets.isPersisted(key)
+        }
+      ]
+    })
+  )
+  return { profiles, credentials: Object.fromEntries(entries) }
+}
 
 /** Register harness status reads, manual Claude path and explicit refresh/upgrade actions. */
 export function registerHarnessHandlers(services: Services): void {
@@ -31,5 +58,39 @@ export function registerHarnessHandlers(services: Services): void {
     await setAcpProfiles(services.settings, parsed.profiles)
     await services.acpAdapters?.apply(parsed.profiles)
     return parsed.profiles
+  })
+  ipcMain.handle('harness:getRemoteProfiles', async (): Promise<RemoteProfilesState> => {
+    const settings = await services.settings.read()
+    await services.remoteAdapters?.refresh().catch(() => undefined)
+    return remoteProfilesState(services, settings.remoteProfiles ?? [])
+  })
+  ipcMain.handle('harness:setRemoteProfiles', async (_event, input: unknown) => {
+    const parsed = setRemoteProfilesInputSchema.parse(input)
+    const previous = (await services.settings.read()).remoteProfiles ?? []
+    await setRemoteProfiles(services.settings, parsed.profiles)
+    const nextByKey = new Map(
+      parsed.profiles.map((profile) => [remoteProfileSecretKey(profile), profile])
+    )
+    for (const profile of previous) {
+      const key = remoteProfileSecretKey(profile)
+      const next = nextByKey.get(key)
+      if (!next || next.baseUrl !== profile.baseUrl) await services.secrets.delete(key)
+    }
+    await services.remoteAdapters?.apply(parsed.profiles)
+    return parsed.profiles
+  })
+  ipcMain.handle('harness:setRemoteProfileCredential', async (_event, input: unknown) => {
+    const parsed = setRemoteProfileCredentialInputSchema.parse(input)
+    const profiles = (await services.settings.read()).remoteProfiles ?? []
+    const profile = profiles.find((item) => item.id === parsed.profileId)
+    if (!profile) throw new Error(`Remote profile not found: ${parsed.profileId}`)
+    const key = remoteProfileSecretKey(profile)
+    if (parsed.value === null) await services.secrets.delete(key)
+    else await services.secrets.set(key, parsed.value)
+    await services.remoteAdapters?.recreate().catch(() => undefined)
+    return {
+      configured: await services.secrets.has(key),
+      persisted: await services.secrets.isPersisted(key)
+    } satisfies RemoteProfileCredentialState
   })
 }

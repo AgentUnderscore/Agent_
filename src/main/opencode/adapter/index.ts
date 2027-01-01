@@ -4,7 +4,7 @@ import { OpenCodeAuth } from './auth'
 import { OpenCodeCatalog } from './catalog'
 import { compactSession } from './compact'
 import { compactionState } from './compaction-state'
-import { OpenCodeConnection } from './connection'
+import { OpenCodeConnection, type OpenCodeRemoteEndpoint } from './connection'
 import { contextUsage } from './context-usage'
 import { OpenCodeDecisionTransport } from './decisions'
 import { sessionDiff } from './diff'
@@ -33,7 +33,7 @@ export function createOpenCodeAdapters(
 ): OpenCodeAdapters {
   const connection = new OpenCodeConnection(serviceEnv)
   return {
-    port: buildPort(connection, serviceEnv),
+    port: createOpenCodePort(connection, serviceEnv),
     decisions: new OpenCodeDecisionTransport(connection)
   }
 }
@@ -45,7 +45,15 @@ export function createOpenCodeAdapter(
   return createOpenCodeAdapters(serviceEnv).port
 }
 
-function buildPort(
+/**
+ * When to use: a remote OpenCode server participant needs the same port as the
+ * local service without discovering or starting a local OpenCode process.
+ */
+export function createRemoteOpenCodePort(remote: OpenCodeRemoteEndpoint): OpenCodePort {
+  return createOpenCodePort(new OpenCodeConnection(undefined, remote))
+}
+
+function createOpenCodePort(
   connection: OpenCodeConnection,
   serviceEnv?: () => Promise<Record<string, string>>
 ): OpenCodePort {
@@ -82,7 +90,7 @@ function buildPort(
     contextUsage: (sessionID) => contextUsage(connection, sessionID),
     waitSession: (sessionID) => waitSession(connection, sessionID),
     compactionPending: (sessionID) => compactionPending(connection, sessionID),
-  clearInbox: (sessionID) => clearInbox(connection, sessionID),
+    clearInbox: (sessionID) => clearInbox(connection, sessionID),
     compactionState: (sessionID, messageID) => compactionState(connection, sessionID, messageID),
     interrupt: (sessionID) => sessions.interrupt(sessionID),
     setModel: (sessionID, model) => sessions.setModel(sessionID, model),

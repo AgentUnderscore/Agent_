@@ -5,6 +5,13 @@ import type { ServerStatus } from '../../../shared/types'
 /** The generated OpenCode client type shared by the adapters. */
 export type Client = ReturnType<typeof OpenCode.make>
 
+/** A remote OpenCode server endpoint; the password is read from SecretStore on demand. */
+export interface OpenCodeRemoteEndpoint {
+  baseUrl: string
+  /** Basic-auth password for username `opencode`; omit for an unauthenticated server. */
+  password?: () => Promise<string>
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -18,6 +25,10 @@ function messageOf(error: unknown): string {
  * registration names, so stopping a service this app did not start kills
  * someone else's session. Credentials are applied only to a service this app
  * starts itself, which happens when nothing is registered.
+ *
+ * With a remote endpoint, the connection never discovers, starts or stops a
+ * local service; it talks to the configured base URL with Basic auth when a
+ * password is supplied.
  */
 export class OpenCodeConnection {
   private client: Client | null = null
@@ -26,7 +37,10 @@ export class OpenCodeConnection {
   /** True once this app has started the registered service, so only then may it stop it. */
   private ownsService = false
 
-  constructor(private readonly serviceEnv?: () => Promise<Record<string, string>>) {}
+  constructor(
+    private readonly serviceEnv?: () => Promise<Record<string, string>>,
+    private readonly remote?: OpenCodeRemoteEndpoint
+  ) {}
 
   async connect(): Promise<Client> {
     if (this.client) return this.client
@@ -48,6 +62,13 @@ export class OpenCodeConnection {
    * because a service inherits its environment at spawn.
    */
   private async resolve(env: Record<string, string>): Promise<Endpoint> {
+    if (this.remote) {
+      const password = await this.remote.password?.()
+      return {
+        url: this.remote.baseUrl,
+        ...(password ? { auth: { type: 'basic' as const, username: 'opencode', password } } : {})
+      }
+    }
     const existing = await Service.discover()
     if (existing) return existing
     this.ownsService = true
@@ -57,8 +78,18 @@ export class OpenCodeConnection {
   /** Drop the cached client so a new connection picks up the current service. */
   async restart(): Promise<void> {
     // A service this app started is ours to replace; a shared one is not.
+    if (this.remote) {
+      this.client = null
+      this.url = undefined
+      this.endpointInfo = null
+      await this.connect()
+      return
+    }
     if (this.ownsService) await Service.stop()
-    else console.warn('[opencode] the running service was started elsewhere, so its credentials are unchanged')
+    else
+      console.warn(
+        '[opencode] the running service was started elsewhere, so its credentials are unchanged'
+      )
     this.client = null
     this.url = undefined
     this.endpointInfo = null

@@ -46,6 +46,13 @@ import type { ScreenCheckInfo, ScreenSettingsPatch } from './screen-settings'
 import type { UpdateSettingsPatch, UpdateState } from './update'
 import type { HarnessId, HarnessSnapshot } from './harness'
 import type { AcpProfile, SetAcpProfilesInput } from './harness/acp'
+import type {
+  RemoteProfile,
+  RemoteProfileCredentialState,
+  RemoteProfilesState,
+  SetRemoteProfileCredentialInput,
+  SetRemoteProfilesInput
+} from './harness/remote'
 import type { A2aState, SetA2aServerInput } from './a2a-server'
 import type { Task } from './harness/domain'
 import type { Receipt, RuntimeResponse } from './harness/runtime'
@@ -203,6 +210,14 @@ export interface DesktopApi {
   getAcpProfiles(): Promise<AcpProfile[]>
   /** Replace the saved ACP launch profile list and refresh room adapters. */
   setAcpProfiles(input: SetAcpProfilesInput): Promise<AcpProfile[]>
+  /** Saved remote OpenCode/A2A profiles with per-profile credential presence. */
+  getRemoteProfiles(): Promise<RemoteProfilesState>
+  /** Replace saved remote profiles, sync room adapters and drop orphaned secrets. */
+  setRemoteProfiles(input: SetRemoteProfilesInput): Promise<RemoteProfile[]>
+  /** Store or clear the write-only credential for one saved remote profile. */
+  setRemoteProfileCredential(
+    input: SetRemoteProfileCredentialInput
+  ): Promise<RemoteProfileCredentialState>
   /** Pushes whenever harness status changes; returns an unsubscribe callback. */
   onHarnessState(listener: (snapshot: HarnessSnapshot) => void): () => void
   /** Read the A2A v1.0 server settings and live exposure status. */

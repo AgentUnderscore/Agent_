@@ -2,8 +2,9 @@ import type { ExecutionEventBus, RequestContext } from '@a2a-js/sdk/server'
 import type { RuntimeResponse } from '../../shared/harness/runtime'
 import type { Task as RoomTask, TaskState as RoomTaskState } from '../../shared/harness/domain'
 import type { RoomSnapshot } from '../../shared/harness/room'
+import { abortableDelay } from '../abortable-delay'
 import { convertIncomingMessage } from './messages'
-import { delay, isApprovalResponse } from './executor-support'
+import { isApprovalResponse } from './executor-support'
 import {
   finishWithState,
   publishCompleted,
@@ -11,11 +12,7 @@ import {
   publishTaskEvent,
   publishWorking
 } from './executor-publish'
-import {
-  findRoomPendingRequest,
-  pendingKey,
-  type OwnedPendingRequest
-} from './pending'
+import { findRoomPendingRequest, pendingKey, type OwnedPendingRequest } from './pending'
 import {
   pulseControl,
   waitUntil,
@@ -78,12 +75,7 @@ async function syncRoomSnapshot(
   }
   const roomTask = snapshot.tasks.find((task) => task.id === mapping.roomTaskId)
   if (!roomTask) {
-    await finishWithState(
-      eventBus,
-      control,
-      'failed',
-      `Room task not found: ${mapping.roomTaskId}`
-    )
+    await finishWithState(eventBus, control, 'failed', `Room task not found: ${mapping.roomTaskId}`)
     return
   }
   const state = roomTask.status.state
@@ -123,7 +115,7 @@ export async function watchRoomTask(
     await syncRoomSnapshot(deps, control, mapping)
     pulseControl(control)
     if (control.terminal || control.canceled) break
-    await delay(pollMs, control.abort.signal)
+    await abortableDelay(pollMs, control.abort.signal)
   }
   if (!control.terminal && !control.canceled && !control.preserved && control.eventBus) {
     await finishWithState(control.eventBus, control, 'canceled', 'Task canceled.')
@@ -167,9 +159,7 @@ export async function runNewTask(
   const roomTaskId = posted.taskIds[0]
   if (control.abort.signal.aborted) {
     if (roomTaskId) {
-      await deps.orchestrator
-        .cancelTask(binding.room.id, roomTaskId)
-        .catch(() => [])
+      await deps.orchestrator.cancelTask(binding.room.id, roomTaskId).catch(() => [])
     }
     return
   }

@@ -45,6 +45,11 @@ export function metadataString(request: OpenSessionRequest, key: string): string
   return asString(request.metadata?.[key])
 }
 
+/** Use the stored harness session id when present, otherwise generate one. */
+export function sessionIdOf(request: OpenSessionRequest, idFactory: () => string): string {
+  return request.sessionId?.trim() || idFactory()
+}
+
 /** Read one boolean metadata field from an open-session request. */
 export function metadataBoolean(request: OpenSessionRequest, key: string): boolean | undefined {
   return asBoolean(request.metadata?.[key])

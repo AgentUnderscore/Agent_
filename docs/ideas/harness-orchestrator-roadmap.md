@@ -1,6 +1,6 @@
 # Agent_ Multi-Harness Orchestrator — Experimental Roadmap
 
-Status: draft plan, 2026-12-25 (updated 2026-12-31: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings + implementation notes; Slice 3 Claude spike findings + implementation notes).
+Status: draft plan, 2026-12-25 (updated 2027-01-01: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings + implementation notes; Slice 3 Claude spike findings + implementation notes; Slice 5 remote participants implementation notes).
 Target branch: `experimental/harness-orchestrator`.
 Scope: experimental branch first; production paths stay untouched until a slice proves itself.
 
@@ -727,6 +727,58 @@ Acceptance:
   agent; delegate to A2A remote creates a task, streams status, returns artifact; input-required
   prompt can be answered; cancel works; auth headers only from credential/config store.
 - Gates green.
+
+#### Slice 5 implementation notes (2027-01-01)
+
+- **Profiles and secrets:** `shared/harness/remote.ts` defines `RemoteProfile`
+  (`kind: 'opencode' | 'a2a'`), URL/slug validation, adapter ids
+  `remote-opencode:<profileId>` and `remote-a2a:<profileId>`, and the deterministic
+  SecretStore keys `remote.opencode.<id>.password` / `remote.a2a.<id>.token`.
+  Settings store `remoteProfiles` without credentials; URLs with embedded userinfo
+  are rejected. IPC `harness:getRemoteProfiles` returns profiles plus credential
+  presence flags (never values), `harness:setRemoteProfiles` replaces the list,
+  syncs adapters and deletes orphaned or endpoint-changed secrets, and
+  `harness:setRemoteProfileCredential` writes/clears one write-only credential then
+  recreates the adapters so cached remote connections read it again.
+- **Adapter syncing:** `main/harness/profile-adapters.ts` factors the existing
+  ACP profile sync controller into a generic `ProfileAdapterSync`; ACP adapters
+  reuse it and `remoteAdapters` syncs the saved remote profiles. `rooms:adapters`
+  refreshes both controllers before listing room adapters.
+- **Remote OpenCode:** `OpenCodeConnection` accepts a remote endpoint and skips
+  local service discovery/start/stop; it connects to `baseUrl` with HTTP Basic auth
+  (`opencode` user + SecretStore password) or no auth header. `createRemoteOpenCodePort`
+  reuses the existing port builders, so sessions, prompts, permissions, events and
+  cancel behave like the local OpenCode participant. `AGENT_OPENCODE_REMOTE_URL` +
+  `AGENT_OPENCODE_REMOTE_PASSWORD` gates `remote-opencode.integration.test.ts` against
+  a live loopback `opencode serve`; unit tests mock the generated client.
+- **Remote A2A client:** `RemoteA2aRuntimeAdapter` discovers the card at the
+  configured path with `A2A-Version: 1.0`, rejects agents without a v1 `JSONRPC`
+  interface, and builds an SDK `ClientFactory`/JSON-RPC transport with no legacy
+  v0.3 compatibility. A bearer token is read from SecretStore before each request
+  (card fetch, RPC, resubscribe, cancel) and never stored in settings or room
+  metadata. Sessions map `nativeRef` to the A2A `contextId` and each turn to an
+  A2A `taskId`, so input-required follow-ups carry both ids.
+- **A2A turn mapping:** streaming `SendStreamingMessage` is used when the card
+  advertises streaming; otherwise blocking `SendMessage` plus `GetTask` polling.
+  Coarse status changes emit diagnostics (`code: 'a2a.status'`, state in `native`),
+  whole final artifacts (with text chunk append folding) become one `text.delta`
+  summary, and terminal states map to completed/failed/canceled turns. Stream drops
+  with a known task id call `SubscribeToTask` (`resubscribeTask`) before failing.
+  `input-required` emits `question.requested` or `approval.requested` from
+  `metadata.a2aPending` (or a generic question prompt), `respond` sends the answer
+  (or `approve`/`deny`) as the follow-up message, and a replayed provisional
+  input-required event without a prompt is ignored so the follow-up stream can
+  continue. `CancelTask` stops the remote task and settles the turn; `auth-required`
+  surfaces as a fatal `a2a.auth-required` error. Remote steering is unsupported;
+  busy input queues and starts after the active turn ends.
+- **Verification:** unit tests cover profile schemas/helpers, A2A message/state/
+  artifact/prompt mapping, the adapter/session turn state machine (streaming,
+  blocking polling, resubscribe, input-required questions/approvals, cancel, queue,
+  status failures, auth fetch), remote OpenCode connection/adapters and IPC.
+  `remote-a2a.integration.test.ts` runs a real loopback A2A server with a mixed
+  local + remote peer room: secret-gated probe, delegation to the remote agent,
+  status/artifact collection, question answer round trip, cancel propagation and
+  orphan/endpoint credential cleanup are exercised without external network calls.
 
 ### Slice 6 — A2A server boundary (expose Agent_ agents/teams)
 

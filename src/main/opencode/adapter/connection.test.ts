@@ -11,7 +11,14 @@ vi.mock('@opencode/client/service', () => ({
     discover,
     ensure,
     stop,
-    headers: () => ({ authorization: 'Basic test' })
+    headers: (service: { auth?: { username: string; password: string } }) =>
+      service.auth
+        ? {
+            authorization:
+              'Basic ' +
+              Buffer.from(`${service.auth.username}:${service.auth.password}`).toString('base64')
+          }
+        : undefined
   }
 }))
 
@@ -70,5 +77,65 @@ describe('OpenCodeConnection', () => {
 
     expect(status.status).toBe('disconnected')
     expect(status.error).toContain('service unavailable')
+  })
+
+  it('connects to a remote endpoint with Basic auth from the password provider', async () => {
+    let password = 'remote-secret'
+    const connection = new OpenCodeConnection(undefined, {
+      baseUrl: 'http://build-box:4096',
+      password: async () => password
+    })
+
+    const status = await connection.status()
+    expect(status).toMatchObject({ status: 'connected', url: 'http://build-box:4096' })
+    expect(discover).not.toHaveBeenCalled()
+    expect(ensure).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+    expect(make).toHaveBeenCalledWith({
+      baseUrl: 'http://build-box:4096',
+      headers: {
+        authorization: `Basic ${Buffer.from('opencode:remote-secret').toString('base64')}`
+      }
+    })
+
+    password = 'rotated-secret'
+    await connection.restart()
+    expect(stop).not.toHaveBeenCalled()
+    expect(discover).not.toHaveBeenCalled()
+    expect(ensure).not.toHaveBeenCalled()
+    expect(make).toHaveBeenLastCalledWith({
+      baseUrl: 'http://build-box:4096',
+      headers: {
+        authorization: `Basic ${Buffer.from('opencode:rotated-secret').toString('base64')}`
+      }
+    })
+  })
+
+  it('connects to an unauthenticated remote endpoint without an auth header', async () => {
+    const connection = new OpenCodeConnection(undefined, {
+      baseUrl: 'http://127.0.0.1:4096'
+    })
+
+    await connection.connect()
+
+    expect(make).toHaveBeenCalledWith({ baseUrl: 'http://127.0.0.1:4096', headers: {} })
+  })
+
+  it('reports a missing remote password without falling back to a local service', async () => {
+    const connection = new OpenCodeConnection(undefined, {
+      baseUrl: 'http://build-box:4096',
+      password: async () => {
+        throw new Error('Remote OpenCode password is not configured')
+      }
+    })
+
+    const status = await connection.status()
+
+    expect(status).toMatchObject({
+      status: 'disconnected',
+      error: 'Remote OpenCode password is not configured'
+    })
+    expect(discover).not.toHaveBeenCalled()
+    expect(ensure).not.toHaveBeenCalled()
   })
 })
