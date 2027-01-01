@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,6 +15,7 @@ import type { Room, RoomParticipant, WorkspacePolicy } from '../../shared/harnes
 import { defaultGitRunner, type GitRunner } from './worktree-git'
 import { createTestGitRepo, gitIn } from './worktree-test-fixture'
 import { bindParticipantWorkspace, bindRoomWorkspace } from './workspace-binding'
+import { rollbackFailedWorktree } from './workspace-worktree'
 
 const tempDirs: string[] = []
 
@@ -140,7 +149,7 @@ describe('workspace binding providers', () => {
     gitIn(repo, ['checkout', '--quiet', 'agent/room/room-1/ada'])
     writeFileSync(join(repo, 'ahead.txt'), 'ahead\n')
     gitIn(repo, ['add', 'ahead.txt'])
-    gitIn(repo, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-gpg-sign', '-m', 'ahead'])
+    gitIn(repo, ['commit', '--quiet', '-m', 'ahead'])
     const ahead = gitIn(repo, ['rev-parse', 'HEAD'])
     gitIn(repo, ['checkout', '--quiet', 'main'])
     const reusedBranch = await bindParticipantWorkspace(room, participant('ada'), workspaceRoot)
@@ -178,18 +187,56 @@ describe('workspace binding providers', () => {
       projectFolder: repo
     })
     const room = makeRoom('room-1', roomWorkspace!, policy, repo)
-    const [first, second] = await Promise.all([
-      bindParticipantWorkspace(room, participant('ada'), workspaceRoot),
-      bindParticipantWorkspace(room, participant('ada'), workspaceRoot)
-    ])
-    expect(first).toEqual({
+    let addCalls = 0
+    let revParses = 0
+    let listDuringAdd = false
+    let signalAdd = (): void => undefined
+    let releaseAdd = (): void => undefined
+    let signalSecondRev = (): void => undefined
+    const addStarted = new Promise<void>((resolve) => {
+      signalAdd = resolve
+    })
+    const addGate = new Promise<void>((resolve) => {
+      releaseAdd = resolve
+    })
+    const secondRevParsed = new Promise<void>((resolve) => {
+      signalSecondRev = resolve
+    })
+    const runGit: GitRunner = async (cwd, args) => {
+      if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') {
+        revParses += 1
+        if (revParses === 2) signalSecondRev()
+      }
+      if (args[0] === 'worktree' && args[1] === 'list' && addCalls === 1) {
+        listDuringAdd = true
+      }
+      if (args[0] === 'worktree' && args[1] === 'add') {
+        addCalls += 1
+        if (addCalls === 1) {
+          signalAdd()
+          await addGate
+        }
+      }
+      return defaultGitRunner(cwd, args)
+    }
+    const first = bindParticipantWorkspace(room, participant('ada'), workspaceRoot, { runGit })
+    await addStarted
+    const second = bindParticipantWorkspace(room, participant('ada'), workspaceRoot, { runGit })
+    await secondRevParsed
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(listDuringAdd).toBe(false)
+    releaseAdd()
+    const [a, b] = await Promise.all([first, second])
+    expect(addCalls).toBe(1)
+    expect(a).toEqual({
       kind: 'worktree',
       path: resolve(workspaceRoot, 'worktrees', 'room-1', 'ada'),
       branch: 'agent/room/room-1/ada',
       baseRef: commit
     })
-    expect(second).toEqual(first)
-    expect(existsSync(first!.path)).toBe(true)
+    expect(b).toEqual(a)
+    expect(existsSync(a!.path)).toBe(true)
     expect(gitIn(repo, ['worktree', 'list', '--porcelain']).match(/^worktree /gm)).toHaveLength(2)
     expect(gitIn(repo, ['branch', '--list', 'agent/room/room-1/ada'])).toContain(
       'agent/room/room-1/ada'
@@ -293,6 +340,51 @@ describe('workspace binding providers', () => {
     ).rejects.toThrow(/escapes the workspace root/)
   })
 
+  it('rejects symlinked worktree targets that escape the workspace root', async () => {
+    const { repo } = createTestGitRepo()
+    tempDirs.push(repo)
+    const workspaceRoot = tempDir()
+    const policy: WorkspacePolicy = { provider: 'worktree', perParticipant: true }
+    const roomWorkspace = await bindRoomWorkspace(policy, {
+      workspaceRoot,
+      roomId: 'room-1',
+      projectFolder: repo
+    })
+    const room = makeRoom('room-1', roomWorkspace!, policy, repo)
+    const outside = tempDir()
+    const target = join(roomWorkspace!.path, 'ada')
+    symlinkSync(outside, target, process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(bindParticipantWorkspace(room, participant('ada'), workspaceRoot)).rejects.toThrow(
+      /escapes/i
+    )
+    rmSync(target, { recursive: true, force: true })
+  })
+
+  it('accepts a workspace root reached through a symlink', async () => {
+    const { repo, commit } = createTestGitRepo()
+    tempDirs.push(repo)
+    const realRoot = tempDir()
+    const linkParent = tempDir()
+    const linkRoot = join(linkParent, 'workspace-link')
+    symlinkSync(realRoot, linkRoot, process.platform === 'win32' ? 'junction' : 'dir')
+    const policy: WorkspacePolicy = { provider: 'worktree', perParticipant: true }
+    const roomWorkspace = await bindRoomWorkspace(policy, {
+      workspaceRoot: linkRoot,
+      roomId: 'room-1',
+      projectFolder: repo
+    })
+    expect(roomWorkspace).toEqual({
+      kind: 'worktree',
+      path: resolve(linkRoot, 'worktrees', 'room-1'),
+      baseRef: commit
+    })
+    const room = makeRoom('room-1', roomWorkspace!, policy, repo)
+    const ada = await bindParticipantWorkspace(room, participant('ada'), linkRoot)
+    expect(ada?.path).toBe(resolve(linkRoot, 'worktrees', 'room-1', 'ada'))
+    expect(existsSync(ada!.path)).toBe(true)
+    expect(readFileSync(join(ada!.path, 'README.md'), 'utf8').trim()).toBe('hello')
+  })
+
   it('rolls back a created branch and directory when worktree creation fails', async () => {
     const { repo, commit } = createTestGitRepo()
     tempDirs.push(repo)
@@ -318,5 +410,128 @@ describe('workspace binding providers', () => {
     expect(existsSync(resolve(workspaceRoot, 'worktrees', 'room-fail'))).toBe(false)
     expect(gitIn(repo, ['status', '--porcelain'])).toBe('')
     expect(gitIn(repo, ['rev-parse', 'HEAD'])).toBe(commit)
+  })
+
+  it('keeps a pre-existing branch when worktree creation fails', async () => {
+    const { repo, commit } = createTestGitRepo()
+    tempDirs.push(repo)
+    const workspaceRoot = tempDir()
+    const policy: WorkspacePolicy = { provider: 'worktree', perParticipant: false }
+    gitIn(repo, ['branch', 'agent/room/room-fail', commit])
+    const runGit: GitRunner = async (cwd, args) => {
+      if (args[0] === 'worktree' && args[1] === 'add') {
+        throw new Error('simulated worktree add failure')
+      }
+      return defaultGitRunner(cwd, args)
+    }
+    await expect(
+      bindRoomWorkspace(
+        policy,
+        { workspaceRoot, roomId: 'room-fail', projectFolder: repo },
+        { runGit }
+      )
+    ).rejects.toThrow(/simulated worktree add failure/)
+    expect(gitIn(repo, ['branch', '--list', 'agent/room/room-fail'])).toContain(
+      'agent/room/room-fail'
+    )
+    expect(existsSync(resolve(workspaceRoot, 'worktrees', 'room-fail'))).toBe(false)
+  })
+
+  it('keeps a branch whose tip moved past the base ref after a failed add', async () => {
+    const { repo, commit: first } = createTestGitRepo()
+    tempDirs.push(repo)
+    writeFileSync(join(repo, 'README.md'), 'second\n')
+    gitIn(repo, ['add', 'README.md'])
+    gitIn(repo, ['commit', '--quiet', '-m', 'second'])
+    const second = gitIn(repo, ['rev-parse', 'HEAD'])
+    const workspaceRoot = tempDir()
+    const policy: WorkspacePolicy = {
+      provider: 'worktree',
+      perParticipant: false,
+      baseRef: first
+    }
+    const runGit: GitRunner = async (cwd, args) => {
+      if (args[0] === 'worktree' && args[1] === 'add' && args.includes('-b')) {
+        const branch = args[args.indexOf('-b') + 1]
+        const base = args[args.length - 1]
+        await defaultGitRunner(cwd, ['branch', branch, base])
+        await defaultGitRunner(cwd, ['update-ref', `refs/heads/${branch}`, second])
+        throw new Error('simulated worktree add failure')
+      }
+      return defaultGitRunner(cwd, args)
+    }
+    await expect(
+      bindRoomWorkspace(
+        policy,
+        { workspaceRoot, roomId: 'room-fail', projectFolder: repo },
+        { runGit }
+      )
+    ).rejects.toThrow(/simulated worktree add failure/)
+    expect(gitIn(repo, ['rev-parse', '--verify', 'refs/heads/agent/room/room-fail'])).toBe(second)
+  })
+
+  it('removes a worktree that a failed add registered at the target', async () => {
+    const { repo, commit } = createTestGitRepo()
+    tempDirs.push(repo)
+    const workspaceRoot = tempDir()
+    const policy: WorkspacePolicy = { provider: 'worktree', perParticipant: false }
+    const runGit: GitRunner = async (cwd, args) => {
+      if (args[0] === 'worktree' && args[1] === 'add' && args.includes('-b')) {
+        await defaultGitRunner(cwd, args)
+        throw new Error('simulated worktree add failure')
+      }
+      return defaultGitRunner(cwd, args)
+    }
+    await expect(
+      bindRoomWorkspace(
+        policy,
+        { workspaceRoot, roomId: 'room-fail', projectFolder: repo },
+        { runGit }
+      )
+    ).rejects.toThrow(/simulated worktree add failure/)
+    expect(existsSync(resolve(workspaceRoot, 'worktrees', 'room-fail'))).toBe(false)
+    expect(gitIn(repo, ['worktree', 'list', '--porcelain']).match(/^worktree /gm)).toHaveLength(1)
+    expect(gitIn(repo, ['branch', '--list', 'agent/room/room-fail'])).toBe('')
+    expect(gitIn(repo, ['rev-parse', 'HEAD'])).toBe(commit)
+  })
+
+  it('leaves a pre-existing worktree untouched and skips rollback when listing fails', async () => {
+    const { repo, commit } = createTestGitRepo()
+    tempDirs.push(repo)
+    const workspaceRoot = tempDir()
+    const target = resolve(workspaceRoot, 'worktrees', 'room-keep', 'ada')
+    mkdirSync(dirname(target), { recursive: true })
+    gitIn(repo, ['worktree', 'add', '-b', 'keep-branch', target, commit])
+    await rollbackFailedWorktree(defaultGitRunner, {
+      repoRoot: repo,
+      target,
+      branch: 'keep-branch',
+      baseRef: commit,
+      createdBranch: false,
+      existedBefore: true,
+      worktreesBefore: [{ path: target, branch: 'keep-branch' }]
+    })
+    expect(existsSync(target)).toBe(true)
+    expect(gitIn(target, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('keep-branch')
+    expect(gitIn(repo, ['branch', '--list', 'keep-branch'])).toContain('keep-branch')
+
+    const keepDir = join(tempDir(), 'target')
+    mkdirSync(keepDir)
+    writeFileSync(join(keepDir, 'keep.txt'), 'keep\n')
+    const runGit: GitRunner = async (cwd, args) => {
+      if (args[0] === 'worktree' && args[1] === 'list') throw new Error('list failed')
+      return defaultGitRunner(cwd, args)
+    }
+    await rollbackFailedWorktree(runGit, {
+      repoRoot: repo,
+      target: keepDir,
+      branch: 'keep-branch',
+      baseRef: commit,
+      createdBranch: true,
+      existedBefore: false,
+      worktreesBefore: []
+    })
+    expect(existsSync(join(keepDir, 'keep.txt'))).toBe(true)
+    expect(gitIn(repo, ['branch', '--list', 'keep-branch'])).toContain('keep-branch')
   })
 })

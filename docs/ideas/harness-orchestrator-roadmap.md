@@ -933,8 +933,9 @@ Acceptance:
   containment, reuse an existing branch, adopt an existing worktree already on the branch
   inside the app workspace root, refuse branches checked out elsewhere, and roll back a
   newly created branch/directory when creation fails. Concurrent binds are serialised per
-  repository/branch, rollback only removes worktrees/branches it created, prunable stale
-  worktrees are pruned before reuse, and containment checks compare real paths.
+  repository, rollback only removes worktrees/branches it created and fails closed if git
+  state cannot be re-listed, prunable stale worktrees are pruned before reuse, and
+  containment checks compare real paths.
 - **Guards/tests:** `workspace-binding.test.ts` covers real worktree/branch creation, base
   ref override and invalid refs, branch reuse/adoption, outside-checkout refusal, path
   traversal and primary-checkout rejection, rollback after failed creation, and untouched

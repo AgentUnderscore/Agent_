@@ -32,7 +32,8 @@ interface WorktreeRequest {
   baseRef: string
 }
 
-interface RollbackRequest {
+/** Inputs for ownership-safe cleanup after a failed worktree add. */
+export interface WorktreeRollbackRequest {
   repoRoot: string
   target: string
   branch: string
@@ -96,12 +97,29 @@ async function activeWorktrees(runGit: GitRunner, repoRoot: string): Promise<Git
   return listWorktrees(runGit, repoRoot)
 }
 
-async function rollbackWorktree(runGit: GitRunner, input: RollbackRequest): Promise<void> {
-  const afterFailure = await listWorktrees(runGit, input.repoRoot).catch(() => [])
+/**
+ * When to use: a worktree add failed and rollback must remove only the state that
+ * this failed call created, never a pre-existing branch, worktree or directory.
+ */
+export async function rollbackFailedWorktree(
+  runGit: GitRunner,
+  input: WorktreeRollbackRequest
+): Promise<void> {
+  let afterFailure: GitWorktreeEntry[]
+  try {
+    afterFailure = await listWorktrees(runGit, input.repoRoot)
+  } catch {
+    return
+  }
   const existedBefore = input.worktreesBefore.some((entry) => samePath(entry.path, input.target))
   const appeared = afterFailure.some((entry) => samePath(entry.path, input.target))
   if (appeared && !existedBefore) await removeWorktree(runGit, input.repoRoot, input.target)
-  const remaining = await listWorktrees(runGit, input.repoRoot).catch(() => [])
+  let remaining: GitWorktreeEntry[]
+  try {
+    remaining = await listWorktrees(runGit, input.repoRoot)
+  } catch {
+    return
+  }
   const stillOnBranch = remaining.some((entry) => entry.branch === input.branch)
   if (input.createdBranch && !stillOnBranch) {
     const tip = await branchTip(runGit, input.repoRoot, input.branch)
@@ -143,7 +161,7 @@ async function ensureWorktreeLocked(
   try {
     await addWorktree(runGit, repoRoot, target, branch, baseRef, createBranch)
   } catch (error) {
-    await rollbackWorktree(runGit, {
+    await rollbackFailedWorktree(runGit, {
       repoRoot,
       target,
       branch,
@@ -160,8 +178,7 @@ async function ensureWorktreeLocked(
 }
 
 async function ensureWorktree(runGit: GitRunner, request: WorktreeRequest): Promise<WorkspaceRef> {
-  const repoKey = process.platform === 'win32' ? request.repoRoot.toLowerCase() : request.repoRoot
-  const key = `${repoKey}\0${request.branch}`
+  const key = process.platform === 'win32' ? request.repoRoot.toLowerCase() : request.repoRoot
   const previous = worktreeLocks.get(key) ?? Promise.resolve()
   const run = previous.catch(() => undefined).then(() => ensureWorktreeLocked(runGit, request))
   worktreeLocks.set(key, run)

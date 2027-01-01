@@ -12,9 +12,10 @@ export function createTestGitRepo(prefix = 'workspace-worktree-'): {
   gitIn(repo, ['-c', 'init.defaultBranch=main', 'init', '--quiet'])
   gitIn(repo, ['config', 'user.email', 'test@example.com'])
   gitIn(repo, ['config', 'user.name', 'Test'])
+  gitIn(repo, ['config', 'commit.gpgsign', 'false'])
   writeFileSync(join(repo, 'README.md'), 'hello\n')
   gitIn(repo, ['add', 'README.md'])
-  gitIn(repo, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-gpg-sign', '-m', 'init'])
+  gitIn(repo, ['commit', '--quiet', '-m', 'init'])
   return { repo, commit: gitIn(repo, ['rev-parse', 'HEAD']) }
 }
 
