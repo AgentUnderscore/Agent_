@@ -4,7 +4,7 @@ import { DEFAULT_GLOBAL_SCOPE_ID, type MemoryContext } from '../../shared/memory
 import { HostToolRegistry } from '../harness/host-tools'
 import type { OpenCodePort } from '../opencode/port'
 import { openAppDatabase, type AppDatabase } from '../storage/database'
-import { SqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
+import { createSqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
 import { MemoryBridge, registerMemoryHostTools } from './bridge'
 import { buildMemoryTools, type MemoryToolDeps } from './bridge-tools'
@@ -24,7 +24,7 @@ function setup(): {
   const db = openAppDatabase(':memory:')
   databases.push(db)
   const store = new SqliteMemoryStore(db.db)
-  const review = new SqliteMemoryReviewStore(db.db)
+  const review = createSqliteMemoryReviewStore(db.db)
   const service = new MemoryService({
     store,
     now: () => NOW,

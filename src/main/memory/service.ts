@@ -17,7 +17,7 @@ import {
   memoryWriteInputSchema
 } from '../../shared/memory-schemas'
 import { RETENTION_DEFAULTS } from '../storage/retention'
-import type { MemoryListOptions, MemoryStore } from '../storage/memory-store'
+import type { MemoryLexicalBackend, MemoryListOptions, MemoryStore } from '../storage/memory-store'
 import type { MemoryEmbeddingRuntime } from './embedding-runtime'
 import { fuseRecall } from './hybrid'
 
@@ -93,7 +93,7 @@ export class MemoryService {
   private readonly store: MemoryStore
   private readonly embeddings?: MemoryEmbeddingRuntime
   private readonly now: () => number
-  readonly lexicalBackend: 'fts5' | 'like'
+  readonly lexicalBackend: MemoryLexicalBackend
 
   constructor(deps: MemoryServiceDeps) {
     this.store = deps.store

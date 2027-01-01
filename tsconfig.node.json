@@ -4,7 +4,8 @@
     "electron.vite.config.*",
     "vitest.config.*",
     "src/main/**/*",
-    "src/preload/**/*"
+    "src/preload/**/*",
+    "src/server/**/*"
   ],
   "compilerOptions": {
     "composite": true,

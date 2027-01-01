@@ -12,7 +12,7 @@ import {
   deleteEmbeddingJobsExcept,
   SqliteMemoryEmbeddingStore
 } from '../storage/sqlite/memory-embeddings'
-import { SqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
+import { createSqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
 import { SqliteMemoryVectorIndex } from '../storage/sqlite/memory-vector'
 import type { MemoryToolDeps } from './bridge-tools'
@@ -97,7 +97,7 @@ export function createMemoryStack(input: MemoryStackInput): MemoryStack {
   const vector = new SqliteMemoryVectorIndex(db)
   const embeddings = new SqliteMemoryEmbeddingStore(db)
   const store = new SqliteMemoryStore(db, vector)
-  const review = new SqliteMemoryReviewStore(db)
+  const review = createSqliteMemoryReviewStore(db)
   const keyResolver = new EmbeddingKeyResolver({ secrets: input.secrets })
   const runtime = new MemoryEmbeddingCoordinator({
     settings: input.settings,

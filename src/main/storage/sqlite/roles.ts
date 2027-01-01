@@ -1,21 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { PermissionRule } from '../../../shared/permissions'
-import type { AgentRole, ToolPermission } from '../../../shared/types'
+import type { AgentRole } from '../../../shared/types'
+import { toRole } from '../domain-rows'
 import type { RoleRepository } from '../domain-ports'
-import { jsonbText, parseJsonText } from './jsonb'
+import { roleWriteValues } from '../domain-write-values'
 import { nextPosition } from './sql'
-
-interface RoleRow {
-  id: string
-  name: string
-  summary: string
-  icon_role: string
-  instructions: string
-  tool_policy_json: string | null
-  permission_rules_json: string | null
-  skill_ids_json: string | null
-  builtin: number
-}
 
 const ROLE_COLUMNS = `
   id, name, summary, icon_role, instructions, builtin,
@@ -23,23 +11,6 @@ const ROLE_COLUMNS = `
   json(permission_rules_json) AS permission_rules_json,
   json(skill_ids_json) AS skill_ids_json
 `
-
-function toRole(row: RoleRow): AgentRole {
-  const toolPolicy = parseJsonText<Record<string, ToolPermission>>(row.tool_policy_json) ?? {}
-  const permissionRules = parseJsonText<PermissionRule[]>(row.permission_rules_json)
-  const skillIDs = parseJsonText<string[]>(row.skill_ids_json) ?? []
-  return {
-    id: row.id,
-    name: row.name,
-    summary: row.summary,
-    iconRole: row.icon_role,
-    instructions: row.instructions,
-    toolPolicy,
-    ...(permissionRules !== undefined ? { permissionRules } : {}),
-    skillIDs,
-    builtin: row.builtin !== 0
-  }
-}
 
 /**
  * When to use: SQLite-backed role library storage; scalar role text and the
@@ -52,7 +23,7 @@ export class SqliteRoleRepository implements RoleRepository {
   async list(): Promise<AgentRole[]> {
     const rows = this.db
       .prepare(`SELECT ${ROLE_COLUMNS} FROM roles ORDER BY position ASC`)
-      .all() as unknown as RoleRow[]
+      .all() as unknown as Parameters<typeof toRole>[0][]
     return rows.map(toRole)
   }
 
@@ -87,17 +58,6 @@ export class SqliteRoleRepository implements RoleRepository {
            skill_ids_json = excluded.skill_ids_json,
            builtin = excluded.builtin`
       )
-      .run(
-        role.id,
-        role.name,
-        role.summary,
-        role.iconRole,
-        role.instructions,
-        jsonbText(role.toolPolicy ?? {}),
-        role.permissionRules !== undefined ? jsonbText(role.permissionRules) : null,
-        jsonbText(role.skillIDs ?? []),
-        role.builtin ? 1 : 0,
-        position
-      )
+      .run(...roleWriteValues(role, position, role.builtin ? 1 : 0))
   }
 }

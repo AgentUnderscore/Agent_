@@ -1,5 +1,5 @@
 import type { MemoryEmbeddingStore } from '../storage/memory-embedding-store'
-import type { SqliteMemoryVectorIndex } from '../storage/sqlite/memory-vector'
+import type { MemoryVectorIndex } from '../storage/memory-vector-port'
 import type { MemoryEmbeddingCoordinator } from './embedding-runtime'
 
 /** Outcome of one worker pass; `skipped` leaves queued jobs untouched. */
@@ -12,7 +12,7 @@ export interface MemoryWorkerRunResult {
 /** Inputs for the background embedding outbox worker. */
 export interface MemoryEmbeddingWorkerDeps {
   store: MemoryEmbeddingStore
-  vector: SqliteMemoryVectorIndex
+  vector: MemoryVectorIndex
   runtime: MemoryEmbeddingCoordinator
   now?: () => number
   intervalMs?: number
@@ -104,7 +104,7 @@ export class MemoryEmbeddingWorker {
         vector,
         updatedAt: now
       })
-      if (activeMatches) this.deps.vector.upsert(due[index].seq, vector)
+      if (activeMatches) await this.deps.vector.upsert(due[index].seq, vector)
     }
     await this.swapIfComplete(fingerprint, now)
     return { processed: due.length, failed: 0 }

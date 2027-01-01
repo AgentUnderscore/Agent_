@@ -1,35 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Team, TeamMember } from '../../../shared/team-types'
+import type { Team } from '../../../shared/team-types'
+import { toTeam } from '../domain-rows'
 import type { TeamRepository } from '../domain-ports'
-import { jsonbText, parseJsonText } from './jsonb'
+import { teamWriteValues } from '../domain-write-values'
 import { nextPosition } from './sql'
-
-interface TeamRow {
-  id: string
-  name: string
-  brief: string
-  preset_id: string | null
-  members_json: string | null
-  created_at: number
-  updated_at: number
-}
 
 const TEAM_COLUMNS = `
   id, name, brief, preset_id, created_at, updated_at,
   json(members_json) AS members_json
 `
-
-function toTeam(row: TeamRow): Team {
-  return {
-    id: row.id,
-    name: row.name,
-    brief: row.brief,
-    members: parseJsonText<TeamMember[]>(row.members_json) ?? [],
-    ...(row.preset_id !== null ? { presetID: row.preset_id } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at
-  }
-}
 
 /**
  * When to use: SQLite-backed team storage; identity, name, brief, preset and
@@ -41,7 +20,7 @@ export class SqliteTeamRepository implements TeamRepository {
   async list(): Promise<Team[]> {
     const rows = this.db
       .prepare(`SELECT ${TEAM_COLUMNS} FROM teams ORDER BY position ASC`)
-      .all() as unknown as TeamRow[]
+      .all() as unknown as Parameters<typeof toTeam>[0][]
     return rows.map(toTeam)
   }
 
@@ -73,15 +52,6 @@ export class SqliteTeamRepository implements TeamRepository {
            created_at = excluded.created_at,
            updated_at = excluded.updated_at`
       )
-      .run(
-        team.id,
-        team.name,
-        team.brief,
-        team.presetID ?? null,
-        jsonbText(team.members ?? []),
-        team.createdAt,
-        team.updatedAt,
-        position
-      )
+      .run(...teamWriteValues(team, position))
   }
 }

@@ -1,25 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Chat, ChatParticipant, ChatTeamRef } from '../../../shared/chat-types'
+import type { Chat } from '../../../shared/chat-types'
+import { toChat } from '../domain-rows'
 import type { ChatRepository } from '../domain-ports'
-import { jsonbText, parseJsonText } from './jsonb'
+import { chatWriteValues } from '../domain-write-values'
 import { nextPosition } from './sql'
-
-interface ChatRow {
-  id: string
-  name: string
-  workspace: string
-  session_id: string
-  bot_id: string
-  brief: string | null
-  teams_json: string | null
-  project_id: string | null
-  project_team_id: string | null
-  project_team_name: string | null
-  custom_roster: number | null
-  participants_json: string | null
-  created_at: number
-  updated_at: number
-}
 
 const CHAT_COLUMNS = `
   id, name, workspace, session_id, bot_id, brief, project_id, project_team_id,
@@ -27,26 +11,6 @@ const CHAT_COLUMNS = `
   json(teams_json) AS teams_json,
   json(participants_json) AS participants_json
 `
-
-function toChat(row: ChatRow): Chat {
-  const teams = parseJsonText<ChatTeamRef[]>(row.teams_json)
-  return {
-    id: row.id,
-    name: row.name,
-    workspace: row.workspace,
-    sessionID: row.session_id,
-    botID: row.bot_id,
-    ...(row.brief !== null ? { brief: row.brief } : {}),
-    ...(teams !== undefined ? { teams } : {}),
-    ...(row.project_id !== null ? { projectID: row.project_id } : {}),
-    ...(row.project_team_id !== null ? { projectTeamID: row.project_team_id } : {}),
-    ...(row.project_team_name !== null ? { projectTeamName: row.project_team_name } : {}),
-    ...(row.custom_roster !== null ? { customRoster: row.custom_roster !== 0 } : {}),
-    participants: parseJsonText<ChatParticipant[]>(row.participants_json) ?? [],
-    createdAt: row.created_at,
-    updatedAt: row.updated_at
-  }
-}
 
 /**
  * When to use: SQLite-backed chat storage; session, bot and project links stay
@@ -58,7 +22,7 @@ export class SqliteChatRepository implements ChatRepository {
   async list(): Promise<Chat[]> {
     const rows = this.db
       .prepare(`SELECT ${CHAT_COLUMNS} FROM chats ORDER BY position ASC`)
-      .all() as unknown as ChatRow[]
+      .all() as unknown as Parameters<typeof toChat>[0][]
     return rows.map(toChat)
   }
 
@@ -100,21 +64,11 @@ export class SqliteChatRepository implements ChatRepository {
            updated_at = excluded.updated_at`
       )
       .run(
-        chat.id,
-        chat.name,
-        chat.workspace,
-        chat.sessionID,
-        chat.botID,
-        chat.brief ?? null,
-        chat.teams !== undefined ? jsonbText(chat.teams) : null,
-        chat.projectID ?? null,
-        chat.projectTeamID ?? null,
-        chat.projectTeamName ?? null,
-        chat.customRoster === undefined ? null : chat.customRoster ? 1 : 0,
-        jsonbText(chat.participants ?? []),
-        chat.createdAt,
-        chat.updatedAt,
-        position
+        ...chatWriteValues(
+          chat,
+          position,
+          chat.customRoster === undefined ? null : chat.customRoster ? 1 : 0
+        )
       )
   }
 }

@@ -1165,6 +1165,54 @@ Outcome: repository contracts run on Postgres for the headless server.
 - Never import Postgres in desktop; desktop remains SQLite-only.
 - `pgvector` indexes for memory embeddings behind the same `MemoryStore` port.
 
+#### Phase 6 implementation notes (2027-01-01)
+
+- **Shared async contracts and adapters:** `A2aTaskRepository`
+  (`main/storage/a2a-task-repository.ts`) owns the exposure-scoped task port,
+  shared list filter/cursor response and `exposureTaskStore`; desktop
+  `A2aTaskStore` delegates to `SqliteA2aTaskRepository` (`storage/sqlite/
+  a2a-tasks.ts`) and the headless adapter is `PgA2aTaskRepository`. Domain row
+  mappers, ordered write values and JSON helpers live in shared
+  `storage/domain-rows.ts`, `storage/domain-write-values.ts` and
+  `storage/json-value.ts` so SQLite and Postgres adapters do not carry duplicate
+  conversion code.
+- **Memory ports:** `MemoryVectorIndex` (`storage/memory-vector-port.ts`) is
+  now the coordinator/worker/settings dependency; SQLite keeps
+  `SqliteMemoryVectorIndex` and the headless server adds
+  `PgMemoryVectorIndex` over pgvector `<=>` cosine search. Shared
+  `MemoryStoreBase`, `MemoryReviewStoreBase` factory, row mapping and feedback
+  helpers keep read/list/status/feedback behavior identical across adapters;
+  `MemoryLexicalBackend` includes `tsvector` (desktop settings still reports
+  only its own SQLite backends).
+- **Postgres layer (`src/server/postgres/`):** `database.ts` owns the `pg`
+  pool, transaction wrapper and INT8 number parser; `migrations.ts` runs
+  ordered versioned migrations in transactions and records `schema_migrations`.
+  Migration 1 creates the `vector` extension in `public`, registry tables,
+  `a2a_tasks`, memory tables with a GIN `to_tsvector('simple', text)` index,
+  JSONB documents, BIGINT epoch timestamps and BIGSERIAL sequences. Adapters
+  cover bots, roles, teams, projects, chats, forks, A2UI, A2A tasks, memory,
+  review and embedding outbox; secrets are not persisted in Postgres yet
+  (headless uses an env/secret-manager `SecretStore`).
+- **Headless boundary:** `src/server/headless/storage.ts` exports
+  `createPostgresStorage` and `openHeadlessStorage`, which opens the pool, runs
+  migrations fail-closed and returns the repository bundle. It imports no
+  Electron and no `node:sqlite`; desktop import-boundary rules forbid
+  `src/main`, `src/preload`, `src/renderer` and `src/shared` from importing
+  `src/server`, and ESLint forbids `pg` outside `src/server` and `node:sqlite`
+  inside it. The separate `apps/server` package and HTTP API remain later work,
+  leaving room for server-sent client configs, multiplayer chat ownership, task
+  boards and NetBird transport.
+- **Contract tests:** `main/storage/contracts/` registers one shared suite for
+  registries, A2A tasks, memory core/review/embeddings and vector search.
+  `storage/sqlite/storage-contracts.test.ts` runs it on SQLite every run;
+  `server/postgres/storage-contracts.test.ts` runs it when
+  `AGENT_TEST_DATABASE_URL` points at a Postgres database with `pgvector`
+  available (each run uses a temporary schema and `search_path`). Vector search
+  on Postgres uses brute-force filtered pgvector distance for now; adding a
+  dimension-specific HNSW/IVFFlat index is a later tuning step. Desktop
+  retention/legacy imports remain SQLite-only. `pg`/`@types/pg` are installed at
+  the root only for the server boundary and contract tests.
+
 ## Open questions
 
 1. Should the app database keep the `harness-orchestrator.db` filename or be

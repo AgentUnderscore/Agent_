@@ -45,6 +45,44 @@ export default defineConfig(
   },
   {
     files: [
+      'src/main/**/*.{ts,tsx}',
+      'src/renderer/**/*.{ts,tsx}',
+      'src/preload/**/*.{ts,tsx}',
+      'src/shared/**/*.{ts,tsx}'
+    ],
+    rules: {
+      // Desktop stays SQLite-only; Postgres is for the headless server boundary.
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'pg',
+              message: 'Postgres is only allowed under src/server (headless boundary).'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    files: ['src/server/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'node:sqlite',
+              message: 'Headless server storage must use the Postgres ports, not SQLite.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    files: [
       'scripts/checks/**/*.mjs',
       'scripts/codex-usage.mjs',
       'src/main/harness/acp-fixture-*.mjs'

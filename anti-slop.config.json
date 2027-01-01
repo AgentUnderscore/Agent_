@@ -47,7 +47,11 @@
       { "from": "src/renderer/**", "forbid": "src/main/**" },
       { "from": "src/main/**", "forbid": "src/renderer/**" },
       { "from": "src/preload/**", "forbid": "src/renderer/**" },
-      { "from": "src/shared/**", "forbid": "electron" }
+      { "from": "src/shared/**", "forbid": "electron" },
+      { "from": "src/main/**", "forbid": "src/server/**" },
+      { "from": "src/renderer/**", "forbid": "src/server/**" },
+      { "from": "src/preload/**", "forbid": "src/server/**" },
+      { "from": "src/shared/**", "forbid": "src/server/**" }
     ]
   },
   "reuse": {

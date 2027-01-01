@@ -7,7 +7,7 @@ import {
 import type { SettingsService } from '../settings'
 import type { MemoryEmbeddingStore } from '../storage/memory-embedding-store'
 import type { MemoryRecallFilter } from '../storage/memory-store'
-import type { SqliteMemoryVectorIndex } from '../storage/sqlite/memory-vector'
+import type { MemoryVectorIndex } from '../storage/memory-vector-port'
 import type { EmbeddingKeyResolver } from './embedding-key'
 import { embeddingFingerprint, OpenAiEmbeddingProvider } from './embedding-provider'
 
@@ -32,7 +32,7 @@ export interface ProviderResolution {
 export interface MemoryEmbeddingCoordinatorDeps {
   settings: Pick<SettingsService, 'read'>
   embeddings: MemoryEmbeddingStore
-  vector: SqliteMemoryVectorIndex
+  vector: MemoryVectorIndex
   keyResolver: EmbeddingKeyResolver
   fetchImpl?: typeof fetch
   timeoutMs?: number

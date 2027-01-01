@@ -1,23 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { SessionFork, SessionForkMode } from '../../../shared/fork-types'
+import type { SessionFork } from '../../../shared/fork-types'
+import { toFork } from '../domain-rows'
 import type { SessionForkRepository } from '../domain-ports'
 import { inTransaction } from './sql'
-
-interface ForkRow {
-  fork_id: string
-  source_id: string
-  mode: string
-  created_at: number
-}
-
-function toFork(row: ForkRow): SessionFork {
-  return {
-    forkID: row.fork_id,
-    sourceID: row.source_id,
-    mode: row.mode as SessionForkMode,
-    createdAt: row.created_at
-  }
-}
 
 /**
  * When to use: SQLite-backed fork-link storage; the link is fully relational
@@ -33,7 +18,7 @@ export class SqliteForkRepository implements SessionForkRepository {
         `SELECT fork_id, source_id, mode, created_at
          FROM session_forks ORDER BY seq ASC`
       )
-      .all() as unknown as ForkRow[]
+      .all() as unknown as Parameters<typeof toFork>[0][]
     return rows.map(toFork)
   }
 

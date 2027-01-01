@@ -1,36 +1,6 @@
-import type {
-  MemoryKind,
-  MemoryPrincipalKind,
-  MemoryRecord,
-  MemoryScope,
-  MemorySource,
-  MemoryStatus
-} from '../../../shared/memory'
 import type { MemoryRecallFilter } from '../memory-store'
-import { parseJsonText } from './jsonb'
 
-/** Raw SQLite row shape for one memory_records row with decoded JSON text. */
-export interface MemoryRecordRow {
-  seq: number
-  id: string
-  scope: string
-  scope_id: string
-  kind: string
-  text: string
-  author_kind: string
-  author_id: string | null
-  status: string
-  confidence: number | null
-  source_json: string | null
-  content_hash: string
-  supersedes: string | null
-  created_at: number
-  updated_at: number
-  expires_at: number | null
-  metadata_json: string | null
-}
-
-/** Qualified column list shared by memory queries and vector joins. */
+/** Qualified column list shared by SQLite memory queries and vector joins. */
 export const MEMORY_RECORD_COLUMNS = `
   memory_records.seq AS seq, memory_records.id AS id, memory_records.scope AS scope,
   memory_records.scope_id AS scope_id, memory_records.kind AS kind,
@@ -42,33 +12,6 @@ export const MEMORY_RECORD_COLUMNS = `
   json(memory_records.source_json) AS source_json,
   json(memory_records.metadata_json) AS metadata_json
 `
-
-/** Map one selected memory row to the shared record shape. */
-export function toMemoryRecord(row: MemoryRecordRow): MemoryRecord {
-  const source = parseJsonText<MemorySource>(row.source_json)
-  const metadata = parseJsonText<Record<string, unknown>>(row.metadata_json)
-  return {
-    seq: row.seq,
-    id: row.id,
-    scope: row.scope as MemoryScope,
-    scopeId: row.scope_id,
-    kind: row.kind as MemoryKind,
-    text: row.text,
-    author: {
-      kind: row.author_kind as MemoryPrincipalKind,
-      ...(row.author_id !== null ? { id: row.author_id } : {})
-    },
-    status: row.status as MemoryStatus,
-    ...(row.confidence !== null ? { confidence: row.confidence } : {}),
-    ...(source !== undefined ? { source } : {}),
-    contentHash: row.content_hash,
-    ...(row.supersedes !== null ? { supersedes: row.supersedes } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    ...(row.expires_at !== null ? { expiresAt: row.expires_at } : {}),
-    ...(metadata !== undefined ? { metadata } : {})
-  }
-}
 
 /**
  * When to use: lexical and vector recall share the same allowed-scope,

@@ -1,7 +1,7 @@
 import type { MemoryRecord, MemoryScope, MemoryScopeRef, MemoryStatus } from '../../shared/memory'
 
-/** Which lexical recall implementation the SQLite store uses. */
-export type MemoryLexicalBackend = 'fts5' | 'like'
+/** Which lexical recall implementation the active memory store uses. */
+export type MemoryLexicalBackend = 'fts5' | 'like' | 'tsvector'
 
 /** Allowed scopes/status window for one recall query. */
 export interface MemoryRecallFilter {

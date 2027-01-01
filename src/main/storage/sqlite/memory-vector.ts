@@ -1,19 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { MemoryRecord } from '../../../shared/memory'
 import type { EmbeddingMeta, StoredEmbedding } from '../memory-embedding-store'
 import type { MemoryRecallFilter } from '../memory-store'
-import { MEMORY_RECORD_COLUMNS, memoryRecallWhere, toMemoryRecord, type MemoryRecordRow } from './memory-rows'
+import { toMemoryRecord, type MemoryRecordRow } from '../memory-record-rows'
+import type {
+  MemoryVectorBackend,
+  MemoryVectorHit,
+  MemoryVectorIndex,
+  MemoryVectorSearchInput
+} from '../memory-vector-port'
+import { MEMORY_RECORD_COLUMNS, memoryRecallWhere } from './memory-rows'
 import { inTransaction } from './sql'
 import { loadSqliteVec } from './vector-helpers'
-
-/** Vector KNN recall implementation selected at runtime. */
-export type MemoryVectorBackend = 'sqlite-vec' | 'cosine'
-
-/** One vector search result ordered best-first by the index. */
-export interface MemoryVectorHit {
-  record: MemoryRecord
-  score: number
-}
 
 interface VectorRow extends MemoryRecordRow {
   vector?: Uint8Array
@@ -58,7 +55,7 @@ function cosineSimilarity(left: Float32Array, right: Float32Array): number {
  * sqlite-vec when available (`memory_vec` vec0 table) and otherwise falls back
  * to brute-force cosine over `memory_embeddings` BLOBs with the same contract.
  */
-export class SqliteMemoryVectorIndex {
+export class SqliteMemoryVectorIndex implements MemoryVectorIndex {
   readonly backend: MemoryVectorBackend
 
   constructor(
@@ -120,12 +117,7 @@ export class SqliteMemoryVectorIndex {
    * When to use: hybrid recall needs vectors for the same allowed scopes,
    * status and expiry filter; returns records ordered best-first.
    */
-  async search(input: {
-    query: Float32Array
-    filter: MemoryRecallFilter
-    limit: number
-    fingerprint: string
-  }): Promise<MemoryVectorHit[]> {
+  async search(input: MemoryVectorSearchInput): Promise<MemoryVectorHit[]> {
     if (input.limit <= 0) return []
     if (this.backend === 'sqlite-vec') {
       if (!tableExists(this.db, 'memory_vec')) return []
@@ -134,7 +126,11 @@ export class SqliteMemoryVectorIndex {
     return this.searchCosine(input.query, input.filter, input.limit, input.fingerprint)
   }
 
-  private searchVec(query: Float32Array, filter: MemoryRecallFilter, limit: number): MemoryVectorHit[] {
+  private searchVec(
+    query: Float32Array,
+    filter: MemoryRecallFilter,
+    limit: number
+  ): MemoryVectorHit[] {
     const totalRow = this.db.prepare('SELECT COUNT(*) AS count FROM memory_vec').get() as {
       count: number
     }

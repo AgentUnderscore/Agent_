@@ -1,7 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { MemoryRecord, MemoryScope, MemoryStatus } from '../../../shared/memory'
+import type { MemoryRecord, MemoryStatus } from '../../../shared/memory'
 import type { MemoryListOptions, MemoryStatusListOptions } from '../memory-store'
-import { MEMORY_RECORD_COLUMNS, toMemoryRecord, type MemoryRecordRow } from './memory-rows'
+import {
+  memoryTransitionAllowed,
+  type MemoryListQuery,
+  type MemoryStatusTransitionOptions
+} from '../memory-store-base'
+import { toMemoryRecord, type MemoryRecordRow } from '../memory-record-rows'
+import { MEMORY_RECORD_COLUMNS } from './memory-rows'
 import { inTransaction } from './sql'
 
 /**
@@ -12,12 +18,6 @@ export function selectMemoryRow(db: DatabaseSync, id: string): MemoryRecordRow |
   return db
     .prepare(`SELECT ${MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = ?`)
     .get(id) as unknown as MemoryRecordRow | undefined
-}
-
-/** Filter for listing memory records with optional scope/status constraints. */
-export interface MemoryListQuery {
-  scope?: { scope: MemoryScope; scopeId: string }
-  statuses?: MemoryStatus[]
 }
 
 /**
@@ -54,14 +54,6 @@ export function listMemoryRecords(
   return rows.map(toMemoryRecord)
 }
 
-/** Options for shared atomic memory status transitions. */
-export interface MemoryStatusTransitionOptions {
-  /** Only transition when the current status matches. */
-  fromStatus?: MemoryStatus
-  /** Reject records whose expiry is at or before the transition time. */
-  requireUnexpired?: boolean
-}
-
 /**
  * When to use: status updates and candidate review need one atomic transition
  * that optionally checks current status/expiry and applies `supersedes` archives.
@@ -76,8 +68,7 @@ export function transitionMemoryStatus(
   return inTransaction(db, () => {
     const row = selectMemoryRow(db, id)
     if (!row) return null
-    if (options.fromStatus && row.status !== options.fromStatus) return null
-    if (options.requireUnexpired && row.expires_at !== null && row.expires_at <= now) return null
+    if (!memoryTransitionAllowed(row, now, options)) return null
     if (options.fromStatus) {
       db.prepare(
         'UPDATE memory_records SET status = ?, updated_at = ? WHERE id = ? AND status = ?'

@@ -27,6 +27,12 @@ CI (`.github/workflows/anti-slop.yml`) installs the lockfile, then runs
 `gates` (with tests), `lint`, `typecheck`, `test:coverage` and the
 component-index check.
 
+Storage contract tests (`src/main/storage/contracts/`) run against SQLite on
+every test run. The same suite runs against Postgres when
+`AGENT_TEST_DATABASE_URL` points at a database with `pgvector` available, for
+example `postgres://postgres:postgres@localhost:5432/postgres` after starting a
+`pgvector/pgvector` container; without the variable that file is skipped.
+
 ## Test layers
 
 1. **Pure unit tests** (`*.test.ts`, Node environment). Logic, parsers,

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_GLOBAL_SCOPE_ID, type MemoryContext, type MemoryRecord } from '../../shared/memory'
 import { openAppDatabase, type AppDatabase } from '../storage/database'
-import { SqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
+import { createSqliteMemoryReviewStore } from '../storage/sqlite/memory-review'
 import { SqliteMemoryStore } from '../storage/sqlite/memory'
 import { MemoryLearningService } from './learning'
 import { MemoryError, MemoryService } from './service'
@@ -18,7 +18,7 @@ function setup(now: () => number = () => NOW): {
   const db = openAppDatabase(':memory:')
   databases.push(db)
   const store = new SqliteMemoryStore(db.db)
-  const review = new SqliteMemoryReviewStore(db.db)
+  const review = createSqliteMemoryReviewStore(db.db)
   const memory = new MemoryService({ store, now, log: () => {} })
   const learning = new MemoryLearningService({ store, review, memory, now })
   return { db, store, memory, learning }

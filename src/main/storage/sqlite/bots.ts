@@ -1,27 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { DEFAULT_ROLE_ID } from '../../../shared/roles'
-import type { AgentIconRef, AgentProfile, Bot, ModelRef } from '../../../shared/types'
+import type { Bot } from '../../../shared/types'
+import { toBot } from '../domain-rows'
 import type { BotRepository } from '../domain-ports'
-import { jsonbText, parseJsonText } from './jsonb'
+import { botWriteValues } from '../domain-write-values'
 import { nextPosition } from './sql'
-
-interface BotRow {
-  id: string
-  name: string
-  color: string
-  created_at: number
-  workspace: string
-  role_id: string
-  preset_id: string | null
-  model_json: string | null
-  profile_json: string | null
-  appearance_json: string | null
-}
-
-interface BotAppearance {
-  avatar?: AgentIconRef
-  avatarBackground?: string | null
-}
 
 const BOT_COLUMNS = `
   id, name, color, created_at, workspace, role_id, preset_id,
@@ -29,35 +11,6 @@ const BOT_COLUMNS = `
   json(profile_json) AS profile_json,
   json(appearance_json) AS appearance_json
 `
-
-function toBot(row: BotRow): Bot {
-  const extra: Partial<AgentProfile> =
-    parseJsonText<Omit<AgentProfile, 'roleID'>>(row.profile_json) ?? {}
-  const appearance = parseJsonText<BotAppearance>(row.appearance_json)
-  const model = parseJsonText<ModelRef>(row.model_json)
-  return {
-    id: row.id,
-    name: row.name,
-    color: row.color,
-    createdAt: row.created_at,
-    workspace: row.workspace,
-    profile: { ...extra, roleID: row.role_id, skillIDs: extra.skillIDs ?? [] },
-    ...(model !== undefined ? { model } : {}),
-    ...(row.preset_id !== null ? { presetID: row.preset_id } : {}),
-    ...(appearance?.avatar !== undefined ? { avatar: appearance.avatar } : {}),
-    ...(appearance && appearance.avatarBackground !== undefined
-      ? { avatarBackground: appearance.avatarBackground }
-      : {})
-  }
-}
-
-function appearanceText(bot: Bot): string | null {
-  if (bot.avatar === undefined && bot.avatarBackground === undefined) return null
-  const appearance: BotAppearance = {}
-  if (bot.avatar !== undefined) appearance.avatar = bot.avatar
-  if (bot.avatarBackground !== undefined) appearance.avatarBackground = bot.avatarBackground
-  return jsonbText(appearance)
-}
 
 /**
  * When to use: SQLite-backed bot storage for the desktop app and tests; JSONB
@@ -70,7 +23,7 @@ export class SqliteBotRepository implements BotRepository {
   async list(): Promise<Bot[]> {
     const rows = this.db
       .prepare(`SELECT ${BOT_COLUMNS} FROM bots ORDER BY position ASC`)
-      .all() as unknown as BotRow[]
+      .all() as unknown as Parameters<typeof toBot>[0][]
     return rows.map(toBot)
   }
 
@@ -84,7 +37,6 @@ export class SqliteBotRepository implements BotRepository {
   }
 
   private write(bot: Bot): void {
-    const { roleID, ...profile } = bot.profile ?? { roleID: DEFAULT_ROLE_ID, skillIDs: [] }
     const position = nextPosition(this.db, 'bots')
     this.db
       .prepare(
@@ -103,18 +55,6 @@ export class SqliteBotRepository implements BotRepository {
            profile_json = excluded.profile_json,
            appearance_json = excluded.appearance_json`
       )
-      .run(
-        bot.id,
-        bot.name,
-        bot.color,
-        bot.createdAt,
-        bot.workspace,
-        roleID ?? DEFAULT_ROLE_ID,
-        bot.presetID ?? null,
-        bot.model !== undefined ? jsonbText(bot.model) : null,
-        jsonbText(profile),
-        appearanceText(bot),
-        position
-      )
+      .run(...botWriteValues(bot, position))
   }
 }

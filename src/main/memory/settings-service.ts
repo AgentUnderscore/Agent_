@@ -10,7 +10,7 @@ import type { SettingsService } from '../settings'
 import type { SecretStore } from '../storage/secrets'
 import type { MemoryEmbeddingStore } from '../storage/memory-embedding-store'
 import type { MemoryStore } from '../storage/memory-store'
-import type { SqliteMemoryVectorIndex } from '../storage/sqlite/memory-vector'
+import type { MemoryVectorIndex } from '../storage/memory-vector-port'
 import { EMBEDDING_SECRET_KEY, type EmbeddingKeyResolver } from './embedding-key'
 import type { MemoryEmbeddingCoordinator } from './embedding-runtime'
 import { embeddingFingerprint } from './embedding-provider'
@@ -20,7 +20,7 @@ export interface MemorySettingsServiceDeps {
   settings: Pick<SettingsService, 'read' | 'setPreference'>
   secrets: Pick<SecretStore, 'get' | 'set' | 'delete'>
   embeddings: MemoryEmbeddingStore
-  vector: SqliteMemoryVectorIndex
+  vector: MemoryVectorIndex
   store: Pick<MemoryStore, 'lexicalBackend'>
   runtime: MemoryEmbeddingCoordinator
   keyResolver: EmbeddingKeyResolver
@@ -95,8 +95,8 @@ export class MemorySettingsService {
       recordCount,
       embeddingCount,
       jobs,
-      lexicalBackend: this.deps.store.lexicalBackend,
-      vectorBackend: this.deps.vector.backend,
+      lexicalBackend: this.deps.store.lexicalBackend === 'fts5' ? 'fts5' : 'like',
+      vectorBackend: this.deps.vector.backend === 'sqlite-vec' ? 'sqlite-vec' : 'cosine',
       status,
       degradedReason
     }

@@ -1,26 +1,17 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { MemoryRecord, MemoryScope, MemoryStatus } from '../../../shared/memory'
+import type { MemoryRecord } from '../../../shared/memory'
 import type {
   MemoryInsertOptions,
   MemoryLexicalBackend,
   MemoryLexicalHit,
-  MemoryListOptions,
   MemoryRecallFilter,
-  MemoryStore,
   MemoryVectorRemover
 } from '../memory-store'
-import { jsonbText } from './jsonb'
-import {
-  listMemoryRecords,
-  selectMemoryRow,
-  transitionMemoryStatus
-} from './memory-queries'
-import {
-  MEMORY_RECORD_COLUMNS,
-  memoryRecallWhere,
-  toMemoryRecord,
-  type MemoryRecordRow
-} from './memory-rows'
+import { memoryQueryTerms } from '../memory-query-terms'
+import { toMemoryRecord, type MemoryRecordRow } from '../memory-record-rows'
+import { memoryInsertValues, MemoryStoreBase } from '../memory-store-base'
+import { listMemoryRecords, selectMemoryRow, transitionMemoryStatus } from './memory-queries'
+import { MEMORY_RECORD_COLUMNS, memoryRecallWhere } from './memory-rows'
 import { inTransaction } from './sql'
 
 interface MemoryHitRow extends MemoryRecordRow {
@@ -34,14 +25,8 @@ function hasTable(db: DatabaseSync, name: string): boolean {
   return Boolean(row)
 }
 
-/** Split a free-text query into safe FTS5 quoted terms or LIKE tokens. */
-function queryTerms(query: string): string[] {
-  const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? []
-  return [...new Set(terms.map((term) => term.toLowerCase()))]
-}
-
 function ftsQuery(query: string): string | null {
-  const terms = queryTerms(query)
+  const terms = memoryQueryTerms(query)
   if (terms.length === 0) return null
   return terms.map((term) => `"${term.replace(/"/g, '""')}"`).join(' OR ')
 }
@@ -78,7 +63,7 @@ function searchLike(
   filter: MemoryRecallFilter,
   limit: number
 ): MemoryLexicalHit[] {
-  const terms = queryTerms(query)
+  const terms = memoryQueryTerms(query)
   if (terms.length === 0) return []
   const { clause, params } = memoryRecallWhere(filter)
   const likeClause = terms.map(() => "lower(memory_records.text) LIKE ? ESCAPE '\\'").join(' OR ')
@@ -124,7 +109,7 @@ function insertTombstone(
  * the FTS table is unavailable. All deletes write a content-free tombstone and
  * remove any matching vector index row inside the same transaction.
  */
-export class SqliteMemoryStore implements MemoryStore {
+export class SqliteMemoryStore extends MemoryStoreBase {
   readonly lexicalBackend: MemoryLexicalBackend
   private readonly hasFts: boolean
 
@@ -132,6 +117,11 @@ export class SqliteMemoryStore implements MemoryStore {
     private readonly db: DatabaseSync,
     private readonly vector?: MemoryVectorRemover
   ) {
+    super({
+      selectRow: async (id) => selectMemoryRow(db, id) ?? null,
+      listRecords: async (query, options) => listMemoryRecords(db, query, options),
+      transitionStatus: async (id, status, now) => transitionMemoryStatus(db, id, status, now)
+    })
     this.hasFts = hasTable(db, 'memory_fts')
     this.lexicalBackend = this.hasFts ? 'fts5' : 'like'
   }
@@ -145,24 +135,7 @@ export class SqliteMemoryStore implements MemoryStore {
               source_json, content_hash, supersedes, created_at, updated_at, expires_at, metadata_json)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, jsonb(?), ?, ?, ?, ?, ?, jsonb(?))`
         )
-        .run(
-          record.id,
-          record.scope,
-          record.scopeId,
-          record.kind,
-          record.text,
-          record.author.kind,
-          record.author.id ?? null,
-          record.status,
-          record.confidence ?? null,
-          record.source === undefined ? null : jsonbText(record.source),
-          record.contentHash,
-          record.supersedes ?? null,
-          record.createdAt,
-          record.updatedAt,
-          record.expiresAt ?? null,
-          record.metadata === undefined ? null : jsonbText(record.metadata)
-        )
+        .run(...memoryInsertValues(record))
       const insertedSeq = Number(info.lastInsertRowid)
       if (record.supersedes && record.status === 'active') {
         this.db
@@ -195,27 +168,6 @@ export class SqliteMemoryStore implements MemoryStore {
       return insertedSeq
     })
     return { ...record, seq }
-  }
-
-  async getById(id: string): Promise<MemoryRecord | null> {
-    const row = selectMemoryRow(this.db, id)
-    return row ? toMemoryRecord(row) : null
-  }
-
-  async list(
-    scope: MemoryScope,
-    scopeId: string,
-    options: MemoryListOptions = {}
-  ): Promise<MemoryRecord[]> {
-    return listMemoryRecords(
-      this.db,
-      { scope: { scope, scopeId }, ...(options.statuses ? { statuses: options.statuses } : {}) },
-      options
-    )
-  }
-
-  async updateStatus(id: string, status: MemoryStatus, now: number): Promise<MemoryRecord | null> {
-    return transitionMemoryStatus(this.db, id, status, now)
   }
 
   async deleteById(id: string, deletedAt: number): Promise<MemoryRecord | null> {
