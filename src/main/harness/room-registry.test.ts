@@ -68,9 +68,7 @@ describe('RoomRegistry', () => {
     expect(room.owner).toBe('user')
     expect(room.participants.map((item) => item.handle)).toEqual(['copy-writer', 'designer'])
     expect(room.policy.profileId).toBe('campaign')
-    expect(room.policy.tools).toEqual([
-      { id: 'cms', scopes: ['external.draft'], maxRisk: 'draft' }
-    ])
+    expect(room.policy.tools).toEqual([{ id: 'cms', scopes: ['external.draft'], maxRisk: 'draft' }])
     expect(room.policy.workspace.provider).toBe('shared')
     expect(room.workspace).toEqual({
       kind: 'shared',
@@ -163,6 +161,33 @@ describe('RoomRegistry', () => {
     db.close()
   })
 
+  it('keeps both participant bindings and a concurrent session attach', async () => {
+    const { db, registry } = setup()
+    const room = await registry.create({
+      name: 'Concurrent room',
+      profileId: 'content',
+      participants: [
+        { name: 'Ada', handle: 'ada', adapterId: 'fake' },
+        { name: 'Bob', handle: 'bob', adapterId: 'fake' }
+      ]
+    })
+    const bindingA = registry.bindParticipant(room.id, 'ada')
+    const bindingB = registry.bindParticipant(room.id, 'bob')
+    registry.attachSession(room.id, 'ada', 'session-ada')
+    const [workspaceA, workspaceB] = await Promise.all([bindingA, bindingB])
+    expect(workspaceA).toEqual(room.workspace)
+    expect(workspaceB).toEqual(room.workspace)
+    const stored = registry.get(room.id)!
+    expect(stored.participants.find((item) => item.handle === 'ada')).toMatchObject({
+      workspace: workspaceA,
+      sessionId: 'session-ada'
+    })
+    expect(stored.participants.find((item) => item.handle === 'bob')).toMatchObject({
+      workspace: workspaceB
+    })
+    db.close()
+  })
+
   it('adds participants, attaches sessions and rejects unknown profiles or duplicate handles', async () => {
     const { db, store, registry } = setup()
     const room = await registry.create({
@@ -173,17 +198,15 @@ describe('RoomRegistry', () => {
     const added = await registry.addParticipant(room.id, { name: 'Bob', adapterId: 'opencode' })
     expect(added.participants.map((item) => item.handle)).toEqual(['ada', 'bob'])
     const attached = registry.attachSession(room.id, 'bob', 'session-9')
-    expect(attached.participants.find((item) => item.handle === 'bob')?.sessionId).toBe(
-      'session-9'
-    )
+    expect(attached.participants.find((item) => item.handle === 'bob')?.sessionId).toBe('session-9')
     const persisted = store.getRoom(room.id)?.participants.find((item) => item.handle === 'bob')
     expect(persisted?.sessionId).toBe('session-9')
     await expect(
       registry.addParticipant(room.id, { name: 'Ada', handle: 'ada', adapterId: 'fake' })
     ).rejects.toThrow(/Duplicate/)
-    await expect(
-      registry.create({ name: 'Bad', profileId: 'missing' })
-    ).rejects.toThrow(/Unknown room profile/)
+    await expect(registry.create({ name: 'Bad', profileId: 'missing' })).rejects.toThrow(
+      /Unknown room profile/
+    )
     await expect(registry.create({ name: 'No profile' })).rejects.toThrow(/profile is required/i)
     db.close()
   })

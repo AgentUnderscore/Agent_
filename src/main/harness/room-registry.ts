@@ -164,9 +164,14 @@ export class RoomRegistry {
     if (!participant) throw new Error(`Participant not found: ${handle}`)
     const workspace = await bindParticipantWorkspace(room, participant, this.options.workspaceRoot)
     if (workspace) {
+      // Re-read after the async bind so concurrent session/workspace writes survive.
+      const latest = this.requireRoom(roomId)
+      if (!latest.participants.some((item) => item.handle === handle)) {
+        throw new Error(`Participant not found: ${handle}`)
+      }
       const next: Room = {
-        ...room,
-        participants: room.participants.map((item) =>
+        ...latest,
+        participants: latest.participants.map((item) =>
           item.handle === handle ? { ...item, workspace } : item
         ),
         updatedAt: this.now()
