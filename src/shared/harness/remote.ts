@@ -74,7 +74,12 @@ export const remoteA2aProfileSchema = z
     auth: z.enum(['none', 'bearer']).default('none')
   })
   .superRefine((profile, context) => {
-    const base = new URL(profile.baseUrl)
+    let base: URL
+    try {
+      base = new URL(profile.baseUrl)
+    } catch {
+      return
+    }
     let resolved: URL
     try {
       resolved = new URL(profile.cardPath, profile.baseUrl)

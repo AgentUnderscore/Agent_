@@ -686,6 +686,92 @@ describe('RemoteA2aRuntimeAdapter', () => {
     await session.close()
   })
 
+  it('waits for an in-flight cancel before sending a resolved follow-up answer', async () => {
+    let releaseCancel: () => void = () => undefined
+    const cancelTask = vi.fn(
+      () =>
+        new Promise<SdkTask>((resolve) => {
+          releaseCancel = () => resolve(taskSnapshot({ state: TaskState.TASK_STATE_CANCELED }))
+        })
+    )
+    const sendMessageStream = vi
+      .fn()
+      .mockReturnValueOnce(
+        streamOf([statusUpdate(TaskState.TASK_STATE_INPUT_REQUIRED, { text: 'Need colour' })])
+      )
+      .mockReturnValueOnce(
+        streamOf([statusUpdate(TaskState.TASK_STATE_COMPLETED, { text: 'Blue chosen' })])
+      )
+    const client = stubClient({
+      sendMessageStream: sendMessageStream as unknown as RemoteA2aClient['sendMessageStream'],
+      cancelTask: cancelTask as unknown as RemoteA2aClient['cancelTask']
+    })
+    const session = await adapterFor(client).openSession({
+      metadata: { nativeRef: 'ctx-answer-cancel' }
+    })
+    const collector = new EventCollector(session)
+    await session.send({ text: 'Pick a colour' }, 'queue')
+    await collector.waitFor((events) => events.some((event) => event.type === 'question.requested'))
+
+    const responsePromise = session.respond({
+      kind: 'question',
+      questionId: 'task-1:input:1',
+      answer: 'blue'
+    })
+    const cancelPromise = session.cancel()
+    expect(await responsePromise).toMatchObject({ status: 'accepted', mode: 'respond' })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(sendMessageStream).toHaveBeenCalledTimes(1)
+
+    releaseCancel()
+    expect(await cancelPromise).toMatchObject({ status: 'accepted', mode: 'cancel' })
+    await collector.waitFor((events) => events.some((event) => event.type === 'turn.ended'))
+    expect(collector.events.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'canceled' })
+    expect(sendMessageStream).toHaveBeenCalledTimes(1)
+    await session.close()
+  })
+
+  it('rejects a second cancel while one is already in flight', async () => {
+    let releaseCancel: () => void = () => undefined
+    const cancelTask = vi.fn(
+      () =>
+        new Promise<SdkTask>((resolve) => {
+          releaseCancel = () => resolve(taskSnapshot({ state: TaskState.TASK_STATE_CANCELED }))
+        })
+    )
+    const stream = vi.fn((_request: unknown, options?: { signal?: AbortSignal }) =>
+      (async function* (): AsyncGenerator<StreamResponse, void, undefined> {
+        yield statusUpdate(TaskState.TASK_STATE_WORKING)
+        await new Promise<void>((resolve) => {
+          if (options?.signal?.aborted) return resolve()
+          options?.signal?.addEventListener('abort', () => resolve(), { once: true })
+        })
+      })()
+    )
+    const client = stubClient({
+      sendMessageStream: stream as unknown as RemoteA2aClient['sendMessageStream'],
+      cancelTask: cancelTask as unknown as RemoteA2aClient['cancelTask']
+    })
+    const session = await adapterFor(client).openSession({
+      metadata: { nativeRef: 'ctx-double-cancel' }
+    })
+    const collector = new EventCollector(session)
+    await session.send({ text: 'long work' }, 'queue')
+    await collector.waitFor((events) => events.some((event) => event.type === 'diagnostics'))
+
+    const first = session.cancel()
+    const second = await session.cancel()
+    expect(second).toMatchObject({
+      status: 'rejected',
+      reason: 'Turn cancellation is already in progress'
+    })
+    releaseCancel()
+    expect(await first).toMatchObject({ status: 'accepted', mode: 'cancel' })
+    await collector.waitFor((events) => events.some((event) => event.type === 'turn.ended'))
+    expect(collector.events.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'canceled' })
+    await session.close()
+  })
+
   it('cancels the active remote task and rejects commands after close or with no turn', async () => {
     const stream = vi.fn((_request: unknown, options?: { signal?: AbortSignal }) =>
       (async function* (): AsyncGenerator<StreamResponse, void, undefined> {

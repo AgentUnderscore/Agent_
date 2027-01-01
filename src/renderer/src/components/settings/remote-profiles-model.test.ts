@@ -253,6 +253,25 @@ describe('remote profile draft model', () => {
     expect(applyRemoteDraft([], draft({ baseUrl: 'https://agent.example' }), null).ok).toBe(true)
   })
 
+  it('reports URL errors for malformed A2A drafts without throwing', () => {
+    for (const baseUrl of ['', 'not-a-url', 'http://']) {
+      const result = applyRemoteDraft(
+        [],
+        draft({ kind: 'a2a', id: 'eve', name: 'Eve', baseUrl }),
+        null
+      )
+      expect(result.ok).toBe(false)
+      expect(errorField(result, 'baseUrl')).toBe(label('harnesses.remote.urlError'))
+    }
+    const saved = a2aProfile()
+    expect(() =>
+      draftDiffersFromSaved({ ...remoteDraftFromProfile(saved), baseUrl: '' }, saved)
+    ).not.toThrow()
+    expect(draftDiffersFromSaved({ ...remoteDraftFromProfile(saved), baseUrl: '' }, saved)).toBe(
+      true
+    )
+  })
+
   it('reports card path errors for relative, blank, spaced and over-long paths', () => {
     const a2a = (cardPath: string): ReturnType<typeof applyRemoteDraft> =>
       applyRemoteDraft(
@@ -264,6 +283,11 @@ describe('remote profile draft model', () => {
     for (const cardPath of ['', '   ', 'relative/card.json', '/bad path', `/${'a'.repeat(512)}`]) {
       expect(errorField(a2a(cardPath), 'cardPath'), cardPath).toBe(
         label('harnesses.remote.cardPathError')
+      )
+    }
+    for (const cardPath of ['//evil.example/card.json', '/\\evil.example/card.json']) {
+      expect(errorField(a2a(cardPath), 'cardPath'), cardPath).toBe(
+        label('harnesses.remote.cardPathOriginError')
       )
     }
     expect(a2a(`/${'a'.repeat(511)}`).ok).toBe(true)

@@ -100,6 +100,24 @@ describe('remote profile schemas', () => {
         }).success
       ).toBe(false)
     }
+    for (const baseUrl of ['', 'not-a-url', 'http://']) {
+      expect(() =>
+        remoteA2aProfileSchema.safeParse({
+          kind: 'a2a',
+          id: 'eve',
+          name: 'Eve',
+          baseUrl
+        })
+      ).not.toThrow()
+      expect(
+        remoteA2aProfileSchema.safeParse({
+          kind: 'a2a',
+          id: 'eve',
+          name: 'Eve',
+          baseUrl
+        }).success
+      ).toBe(false)
+    }
     expect(
       remoteA2aProfileSchema.safeParse({
         kind: 'a2a',

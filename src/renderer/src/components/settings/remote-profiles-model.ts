@@ -122,12 +122,17 @@ function placeCandidate(
 }
 
 function applySingleErrors(
-  issues: Array<{ path: PropertyKey[] }>,
+  issues: Array<{ path: PropertyKey[]; message: string }>,
   errors: RemoteDraftErrors
 ): void {
   for (const issue of issues) {
     const field = draftField(issue.path[0])
-    if (field && errors[field] === undefined) errors[field] = label(FIELD_ERROR_KEYS[field])
+    if (field && errors[field] === undefined) {
+      errors[field] =
+        field === 'cardPath' && issue.message.includes('origin')
+          ? label('harnesses.remote.cardPathOriginError')
+          : label(FIELD_ERROR_KEYS[field])
+    }
   }
 }
 

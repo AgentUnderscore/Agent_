@@ -550,6 +550,7 @@
     "harnesses.remote.idDuplicate": "Profile IDs must be unique across remote participants.",
     "harnesses.remote.urlError": "Enter an HTTP or HTTPS URL of at most 2048 characters without embedded credentials.",
     "harnesses.remote.cardPathError": "Enter an absolute path of at most 512 characters without whitespace.",
+    "harnesses.remote.cardPathOriginError": "Use a card path on the same origin as the base URL.",
     "harnesses.remote.credential": "Credential",
     "harnesses.remote.credentialUnknown": "Credential status unavailable.",
     "harnesses.remote.credentialMissing": "No credential configured.",
