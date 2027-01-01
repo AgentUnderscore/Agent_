@@ -98,23 +98,16 @@ export class PgMemoryEmbeddingStore implements MemoryEmbeddingStore {
   }
 
   async enqueueAll(fingerprint: string, at: number): Promise<number> {
-    return this.db.transaction(async (tx) => {
-      const { rows } = await tx.query<{ seq: number }>(
-        'SELECT seq FROM memory_records ORDER BY seq ASC'
-      )
-      for (const row of rows) {
-        await tx.query(
-          `INSERT INTO memory_embedding_jobs
-             (record_seq, fingerprint, attempts, next_attempt_at, last_error, created_at, updated_at)
-           VALUES ($1, $2, 0, $3, NULL, $4, $5)
-           ON CONFLICT (record_seq, fingerprint) DO UPDATE SET
-             attempts = 0, next_attempt_at = excluded.next_attempt_at,
-             last_error = NULL, updated_at = excluded.updated_at`,
-          [row.seq, fingerprint, at, at, at]
-        )
-      }
-      return rows.length
-    })
+    const result = await this.db.query(
+      `INSERT INTO memory_embedding_jobs
+         (record_seq, fingerprint, attempts, next_attempt_at, last_error, created_at, updated_at)
+       SELECT seq, $1, 0, $2, NULL, $2, $2 FROM memory_records
+       ON CONFLICT (record_seq, fingerprint) DO UPDATE SET
+         attempts = 0, next_attempt_at = excluded.next_attempt_at,
+         last_error = NULL, updated_at = excluded.updated_at`,
+      [fingerprint, at]
+    )
+    return result.rowCount ?? 0
   }
 
   async saveEmbedding(input: {

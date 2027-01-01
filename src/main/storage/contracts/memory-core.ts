@@ -132,5 +132,25 @@ export const MEMORY_CORE_CONTRACT_CASES: StorageContractCase[] = [
       const remaining = await ctx.memory.list('session', 'session-one', { includeExpired: true })
       expect(recordIds(remaining).sort()).toEqual(['alive-one', 'forever-one'])
     }
+  },
+  {
+    name: 'memory insert queues an embedding job and direct updateStatus transitions',
+    async run(ctx) {
+      const record = await ctx.memory.insert(memoryRecord('queued-one'), {
+        queueFingerprint: 'queue-fingerprint'
+      })
+      expect(await ctx.memoryEmbeddings.jobsSummary('queue-fingerprint')).toEqual({
+        pending: 1,
+        failing: 0
+      })
+      const due = await ctx.memoryEmbeddings.dueJobs('queue-fingerprint', record.createdAt, 10)
+      expect(due.map((job) => job.seq)).toEqual([record.seq])
+      const archived = await ctx.memory.updateStatus(record.id, 'archived', 200)
+      expect(archived).toMatchObject({ id: 'queued-one', status: 'archived', updatedAt: 200 })
+      expect((await ctx.memory.getById(record.id))?.status).toBe('archived')
+      const active = await ctx.memory.updateStatus(record.id, 'active', 300)
+      expect(active).toMatchObject({ id: 'queued-one', status: 'active', updatedAt: 300 })
+      expect(await ctx.memory.updateStatus('missing', 'active', 300)).toBeNull()
+    }
   }
 ]

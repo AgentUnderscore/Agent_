@@ -17,7 +17,7 @@ export function createPgMemoryReviewStore(db: PostgresDatabase): MemoryReviewSto
     transitionMemoryStatus.bind(null, db),
     async (id, helpful, now): Promise<MemoryRecord | null> =>
       db.transaction(async (tx) => {
-        const row = await selectMemoryRow(tx, id)
+        const row = await selectMemoryRow(tx, id, { forUpdate: true })
         if (!row) return null
         const metadata = prepareFeedbackMetadata(row, helpful, now)
         if (!metadata) return null

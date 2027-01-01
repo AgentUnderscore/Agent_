@@ -1207,11 +1207,16 @@ Outcome: repository contracts run on Postgres for the headless server.
   `storage/sqlite/storage-contracts.test.ts` runs it on SQLite every run;
   `server/postgres/storage-contracts.test.ts` runs it when
   `AGENT_TEST_DATABASE_URL` points at a Postgres database with `pgvector`
-  available (each run uses a temporary schema and `search_path`). Vector search
-  on Postgres uses brute-force filtered pgvector distance for now; adding a
-  dimension-specific HNSW/IVFFlat index is a later tuning step. Desktop
-  retention/legacy imports remain SQLite-only. `pg`/`@types/pg` are installed at
-  the root only for the server boundary and contract tests.
+  available (each run uses a temporary schema and `search_path`). CI starts a
+  `pgvector/pgvector:pg16` service container and sets that variable. Review
+  feedback hardened Postgres concurrency: memory status transitions and
+  feedback increments lock their row with `SELECT ... FOR UPDATE` and check the
+  conditional update row count, `close()` is idempotent, and outbox enqueue and
+  expiry pruning are set-based statements. Vector search on Postgres uses
+  brute-force filtered pgvector distance for now; adding a dimension-specific
+  HNSW/IVFFlat index is a later tuning step. Desktop retention/legacy imports
+  remain SQLite-only. `pg`/`@types/pg` are installed at the root only for the
+  server boundary and contract tests.
 
 ## Open questions
 

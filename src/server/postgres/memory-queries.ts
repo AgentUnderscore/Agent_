@@ -56,13 +56,19 @@ export function memoryRecallWherePg(
   }
 }
 
-/** When to use: Postgres memory store operations need one raw row by public id. */
+/**
+ * When to use: Postgres memory store operations need one raw row by public id;
+ * transactions that read-modify-write pass `forUpdate` to lock the row.
+ */
 export async function selectMemoryRow(
   db: PgQueryable,
-  id: string
+  id: string,
+  options: { forUpdate?: boolean } = {}
 ): Promise<MemoryRecordRow | null> {
   const { rows } = await db.query<MemoryRecordRow>(
-    `SELECT ${PG_MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = $1`,
+    `SELECT ${PG_MEMORY_RECORD_COLUMNS} FROM memory_records WHERE id = $1${
+      options.forUpdate ? ' FOR UPDATE' : ''
+    }`,
     [id]
   )
   return rows[0] ?? null
@@ -118,21 +124,20 @@ export async function transitionMemoryStatus(
   options: MemoryStatusTransitionOptions = {}
 ): Promise<MemoryRecord | null> {
   return db.transaction(async (tx) => {
-    const row = await selectMemoryRow(tx, id)
+    const row = await selectMemoryRow(tx, id, { forUpdate: true })
     if (!row) return null
     if (!memoryTransitionAllowed(row, now, options)) return null
-    if (options.fromStatus) {
-      await tx.query(
-        'UPDATE memory_records SET status = $1, updated_at = $2 WHERE id = $3 AND status = $4',
-        [status, now, id, options.fromStatus]
-      )
-    } else {
-      await tx.query('UPDATE memory_records SET status = $1, updated_at = $2 WHERE id = $3', [
-        status,
-        now,
-        id
-      ])
-    }
+    const update = options.fromStatus
+      ? await tx.query(
+          'UPDATE memory_records SET status = $1, updated_at = $2 WHERE id = $3 AND status = $4',
+          [status, now, id, options.fromStatus]
+        )
+      : await tx.query('UPDATE memory_records SET status = $1, updated_at = $2 WHERE id = $3', [
+          status,
+          now,
+          id
+        ])
+    if ((update.rowCount ?? 0) === 0) return null
     if (status === 'active' && row.supersedes) {
       await tx.query(
         `UPDATE memory_records SET status = 'archived', updated_at = $1

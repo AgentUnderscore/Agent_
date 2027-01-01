@@ -39,6 +39,8 @@ function queryableFor(client: {
  * behind the shared async repository ports; desktop code must never import it.
  */
 export class PostgresDatabase implements PostgresTransactor {
+  private closing: Promise<void> | null = null
+
   constructor(private readonly pool: Pool) {}
 
   query<T extends QueryResultRow = QueryResultRow>(
@@ -69,8 +71,9 @@ export class PostgresDatabase implements PostgresTransactor {
   }
 
   /** Idempotently close the pool after the server stops using the database. */
-  async close(): Promise<void> {
-    await this.pool.end()
+  close(): Promise<void> {
+    if (!this.closing) this.closing = this.pool.end()
+    return this.closing
   }
 }
 

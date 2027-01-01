@@ -78,7 +78,7 @@ export class PgMemoryStore extends MemoryStoreBase {
 
   async deleteById(id: string, deletedAt: number): Promise<MemoryRecord | null> {
     return this.db.transaction(async (tx) => {
-      const row = await selectMemoryRow(tx, id)
+      const row = await selectMemoryRow(tx, id, { forUpdate: true })
       if (!row) return null
       await tx.query('DELETE FROM memory_records WHERE seq = $1', [row.seq])
       await tx.query(
@@ -116,29 +116,18 @@ export class PgMemoryStore extends MemoryStoreBase {
   }
 
   async pruneExpired(now: number): Promise<number> {
-    return this.db.transaction(async (tx) => {
-      const { rows } = await tx.query<{
-        seq: number
-        id: string
-        scope: string
-        scope_id: string
-      }>(
-        `SELECT seq, id, scope, scope_id FROM memory_records
-         WHERE expires_at IS NOT NULL AND expires_at <= $1 ORDER BY seq ASC`,
-        [now]
-      )
-      for (const row of rows) {
-        await tx.query('DELETE FROM memory_records WHERE seq = $1', [row.seq])
-        await tx.query(
-          `INSERT INTO memory_tombstones (id, scope, scope_id, deleted_at)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (id) DO UPDATE SET
-             scope = excluded.scope, scope_id = excluded.scope_id, deleted_at = excluded.deleted_at`,
-          [row.id, row.scope, row.scope_id, now]
-        )
-      }
-      return rows.length
-    })
+    const result = await this.db.query(
+      `WITH removed AS (
+         DELETE FROM memory_records WHERE expires_at IS NOT NULL AND expires_at <= $1
+         RETURNING id, scope, scope_id
+       )
+       INSERT INTO memory_tombstones (id, scope, scope_id, deleted_at)
+       SELECT id, scope, scope_id, $1 FROM removed
+       ON CONFLICT (id) DO UPDATE SET
+         scope = excluded.scope, scope_id = excluded.scope_id, deleted_at = excluded.deleted_at`,
+      [now]
+    )
+    return result.rowCount ?? 0
   }
 
   async pruneTombstones(cutoff: number): Promise<number> {

@@ -47,10 +47,13 @@ export class MemorySettingsService {
     if (this.deps.vector.backend !== 'sqlite-vec') return
     const { meta } = await this.deps.embeddings.snapshot()
     if (!meta) {
-      this.deps.vector.reconcile(null, [])
+      await this.deps.vector.reconcile(null, [])
       return
     }
-    this.deps.vector.reconcile(meta, await this.deps.embeddings.embeddingsFor(meta.fingerprint))
+    await this.deps.vector.reconcile(
+      meta,
+      await this.deps.embeddings.embeddingsFor(meta.fingerprint)
+    )
   }
 
   /** Current read model: provider config, key source, active index and jobs. */

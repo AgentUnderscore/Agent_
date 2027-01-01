@@ -160,7 +160,7 @@ export class MemoryEmbeddingWorker {
       dim: current.settings.dimensions,
       updatedAt: now
     }
-    this.deps.vector.rebuild(nextMeta, embeddings)
+    await this.deps.vector.rebuild(nextMeta, embeddings)
     await this.deps.store.activateIndex(nextMeta)
   }
 }

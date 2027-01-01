@@ -101,5 +101,29 @@ export const MEMORY_REVIEW_CONTRACT_CASES: StorageContractCase[] = [
       expect(await ctx.memoryReview.recordFeedback('feedback-expired', true, 1000)).toBeNull()
       expect(await ctx.memoryReview.recordFeedback('missing', true, 1000)).toBeNull()
     }
+  },
+  {
+    name: 'memory review serializes concurrent transitions and feedback increments',
+    async run(ctx) {
+      const target = memoryRecord('race-target')
+      await ctx.memory.insert(target)
+      const candidate = memoryRecord('race-candidate', {
+        status: 'proposed',
+        supersedes: target.id
+      })
+      await ctx.memory.insert(candidate)
+      const [promoted, archived] = await Promise.all([
+        ctx.memoryReview.transitionProposed('race-candidate', 'active', 1000),
+        ctx.memoryReview.transitionProposed('race-candidate', 'archived', 1001)
+      ])
+      expect([promoted, archived].filter(Boolean)).toHaveLength(1)
+      await ctx.memory.insert(memoryRecord('race-feedback'))
+      await Promise.all([
+        ctx.memoryReview.recordFeedback('race-feedback', true, 2000),
+        ctx.memoryReview.recordFeedback('race-feedback', true, 2001)
+      ])
+      const updated = await ctx.memory.getById('race-feedback')
+      expect(updated?.metadata?.feedback).toMatchObject({ helpful: 2, unhelpful: 0 })
+    }
   }
 ]
