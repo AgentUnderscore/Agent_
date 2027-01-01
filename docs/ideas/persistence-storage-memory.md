@@ -1149,9 +1149,17 @@ Outcome: a reviewable self-learning path on top of the same memory store.
 
 Outcome: repository contracts run on Postgres for the headless server.
 
-- Prerequisite: either async harness/room ports (including orchestrator
-  `snapshot`/`listRooms` call sites) or an explicit first headless scope that
-  excludes rooms/harness. Choose before Phase 6 starts.
+- Decided (2027-01-01): the first headless Postgres scope covers the
+  already-async domains only - registries, A2A tasks and memory. Rooms and the
+  harness stores stay desktop SQLite-only until a later slice converts their
+  synchronous stores and orchestrator callers (`snapshot`/`listRooms` call
+  sites) to async ports; do not add a second parallel repository.
+- Keep the first headless server boundary open to later server-sent client
+  configs, human multiplayer (the chat layer owner is still to be decided),
+  task boards and secure peer-to-peer transport.
+- Future transport note: a NetBird layer is a candidate (sidecar or WASM in
+  the Agent_ desktop app, with the server acting as controller) to secure
+  peer-to-peer communication without building a custom VPN stack.
 - Separate `apps/server`/package boundary later; Postgres migrations and pool;
   contract test suite against both adapters in CI.
 - Never import Postgres in desktop; desktop remains SQLite-only.
@@ -1168,8 +1176,10 @@ Outcome: repository contracts run on Postgres for the headless server.
 3. Schedule definitions: keep JSON hand-editable or move with the other
    registries? Recommendation: keep JSON for now; revisit if concurrent editors
    race.
-4. Phase 6 headless scope: include harness/rooms with an async port rewrite, or
-   start headless with registries/A2A tasks/memory only? Decide before Phase 6.
+4. Phase 6 headless scope: **decided** (2027-01-01) - start headless with
+   registries/A2A tasks/memory only; convert harness/rooms to async ports in a
+   later slice. Keep future server-sent client configs, human multiplayer chat
+   layer, task boards and a NetBird sidecar/WASM transport layer in mind.
 5. Agent identity: when global agent writes/self-learning are scheduled, what
    is the principal/credential model for agents (local profile id as principal
    vs explicit agent accounts/grants)? Needed before `global` agent writes;
