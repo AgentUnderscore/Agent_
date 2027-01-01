@@ -32,7 +32,9 @@ export function createLocalWorkspaceProvider(): WorkspaceProvider {
       const root = resolve(context.workspaceRoot)
       const roomId = safePathSegment(context.roomId, 'room id')
       const target = join(root, 'rooms', roomId, policy.provider)
-      if (!insideRoot(root, target)) throw new Error('Workspace path escapes the workspace root')
+      if (!(await insideRoot(root, target))) {
+        throw new Error('Workspace path escapes the workspace root')
+      }
       await ensureDirectory(target)
       return { kind: workspaceKind(policy), path: target }
     },
@@ -42,7 +44,10 @@ export function createLocalWorkspaceProvider(): WorkspaceProvider {
       const root = resolve(roomWorkspace.path)
       const safeHandle = safePathSegment(handle, 'participant handle')
       const target = join(root, safeHandle)
-      if (!insideRoot(root, target) || !insideRoot(resolve(context.workspaceRoot), target)) {
+      if (
+        !(await insideRoot(root, target)) ||
+        !(await insideRoot(resolve(context.workspaceRoot), target))
+      ) {
         throw new Error('Participant workspace path escapes the workspace root')
       }
       await ensureDirectory(target)

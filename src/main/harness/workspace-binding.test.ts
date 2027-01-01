@@ -137,8 +137,20 @@ describe('workspace binding providers', () => {
     })
     const room = makeRoom('room-1', roomWorkspace!, policy, repo)
     gitIn(repo, ['branch', 'agent/room/room-1/ada', commit])
+    gitIn(repo, ['checkout', '--quiet', 'agent/room/room-1/ada'])
+    writeFileSync(join(repo, 'ahead.txt'), 'ahead\n')
+    gitIn(repo, ['add', 'ahead.txt'])
+    gitIn(repo, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-gpg-sign', '-m', 'ahead'])
+    const ahead = gitIn(repo, ['rev-parse', 'HEAD'])
+    gitIn(repo, ['checkout', '--quiet', 'main'])
     const reusedBranch = await bindParticipantWorkspace(room, participant('ada'), workspaceRoot)
-    expect(reusedBranch?.path).toBe(resolve(workspaceRoot, 'worktrees', 'room-1', 'ada'))
+    expect(reusedBranch).toEqual({
+      kind: 'worktree',
+      path: resolve(workspaceRoot, 'worktrees', 'room-1', 'ada'),
+      branch: 'agent/room/room-1/ada',
+      baseRef: commit
+    })
+    expect(gitIn(reusedBranch!.path, ['rev-parse', 'HEAD'])).toBe(ahead)
     expect(gitIn(repo, ['branch', '--list', 'agent/room/room-1/ada'])).toContain(
       'agent/room/room-1/ada'
     )
@@ -153,6 +165,60 @@ describe('workspace binding providers', () => {
       baseRef: commit
     })
     expect(existsSync(resolve(workspaceRoot, 'worktrees', 'room-1', 'bob'))).toBe(false)
+  })
+
+  it('serialises concurrent binds for the same participant worktree', async () => {
+    const { repo, commit } = createTestGitRepo()
+    tempDirs.push(repo)
+    const workspaceRoot = tempDir()
+    const policy: WorkspacePolicy = { provider: 'worktree', perParticipant: true }
+    const roomWorkspace = await bindRoomWorkspace(policy, {
+      workspaceRoot,
+      roomId: 'room-1',
+      projectFolder: repo
+    })
+    const room = makeRoom('room-1', roomWorkspace!, policy, repo)
+    const [first, second] = await Promise.all([
+      bindParticipantWorkspace(room, participant('ada'), workspaceRoot),
+      bindParticipantWorkspace(room, participant('ada'), workspaceRoot)
+    ])
+    expect(first).toEqual({
+      kind: 'worktree',
+      path: resolve(workspaceRoot, 'worktrees', 'room-1', 'ada'),
+      branch: 'agent/room/room-1/ada',
+      baseRef: commit
+    })
+    expect(second).toEqual(first)
+    expect(existsSync(first!.path)).toBe(true)
+    expect(gitIn(repo, ['worktree', 'list', '--porcelain']).match(/^worktree /gm)).toHaveLength(2)
+    expect(gitIn(repo, ['branch', '--list', 'agent/room/room-1/ada'])).toContain(
+      'agent/room/room-1/ada'
+    )
+  })
+
+  it('prunes and recreates a worktree whose directory disappeared', async () => {
+    const { repo, commit } = createTestGitRepo()
+    tempDirs.push(repo)
+    const workspaceRoot = tempDir()
+    const policy: WorkspacePolicy = { provider: 'worktree', perParticipant: true }
+    const roomWorkspace = await bindRoomWorkspace(policy, {
+      workspaceRoot,
+      roomId: 'room-1',
+      projectFolder: repo
+    })
+    const room = makeRoom('room-1', roomWorkspace!, policy, repo)
+    const first = await bindParticipantWorkspace(room, participant('ada'), workspaceRoot)
+    rmSync(first!.path, { recursive: true, force: true })
+    expect(existsSync(first!.path)).toBe(false)
+    const recreated = await bindParticipantWorkspace(room, participant('ada'), workspaceRoot)
+    expect(recreated).toEqual({
+      kind: 'worktree',
+      path: resolve(workspaceRoot, 'worktrees', 'room-1', 'ada'),
+      branch: 'agent/room/room-1/ada',
+      baseRef: commit
+    })
+    expect(existsSync(recreated!.path)).toBe(true)
+    expect(readFileSync(join(recreated!.path, 'README.md'), 'utf8').trim()).toBe('hello')
   })
 
   it('refuses a branch checked out outside the app workspace or path bound elsewhere', async () => {

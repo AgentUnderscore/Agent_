@@ -20,6 +20,7 @@ export interface GitWorktreeEntry {
   head?: string
   detached?: boolean
   bare?: boolean
+  prunable?: boolean
 }
 
 /** Default git runner used by worktree workspaces. */
@@ -68,6 +69,22 @@ export async function resolveWorktreeBaseRef(
   }
 }
 
+/** When to use: a reused branch or adopted worktree must report its real fork point. */
+export async function resolveBranchBaseRef(
+  runGit: GitRunner,
+  repoRoot: string,
+  branch: string,
+  fallback: string
+): Promise<string | undefined> {
+  try {
+    const { stdout } = await runGit(repoRoot, ['merge-base', fallback, branch])
+    const commit = stdout.trim()
+    return commit || undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** When to use: worktree adoption must know every worktree and branch of a repository. */
 export async function listWorktrees(
   runGit: GitRunner,
@@ -100,10 +117,21 @@ export async function listWorktrees(
       current.detached = true
     } else if (line === 'bare') {
       current.bare = true
+    } else if (line === 'prunable' || line.startsWith('prunable ')) {
+      current.prunable = true
     }
   }
   flush()
   return entries
+}
+
+/** When to use: a missing worktree directory leaves a prunable entry to clear first. */
+export async function pruneWorktrees(runGit: GitRunner, repoRoot: string): Promise<void> {
+  try {
+    await runGit(repoRoot, ['worktree', 'prune'])
+  } catch {
+    // Best effort: stale entries are re-checked by the caller.
+  }
 }
 
 /** When to use: worktree creation decides between a new branch and an existing one. */
@@ -115,8 +143,25 @@ export async function branchExists(
   try {
     await runGit(repoRoot, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
     return true
+  } catch (error) {
+    const code = (error as { code?: number | string }).code
+    if (code === 1 || code === '1') return false
+    throw error
+  }
+}
+
+/** When to use: rollback only deletes a branch whose tip is still the created base. */
+export async function branchTip(
+  runGit: GitRunner,
+  repoRoot: string,
+  branch: string
+): Promise<string | null> {
+  try {
+    const { stdout } = await runGit(repoRoot, ['rev-parse', '--verify', `refs/heads/${branch}`])
+    const tip = stdout.trim()
+    return tip || null
   } catch {
-    return false
+    return null
   }
 }
 
@@ -146,11 +191,7 @@ export async function removeWorktree(
   } catch {
     // The failed add may not have registered the worktree; prune below is enough.
   }
-  try {
-    await runGit(repoRoot, ['worktree', 'prune'])
-  } catch {
-    // Best effort: cleanup failures must not hide the original error.
-  }
+  await pruneWorktrees(runGit, repoRoot)
 }
 
 /** When to use: rollback must remove a branch created by a failed worktree add. */

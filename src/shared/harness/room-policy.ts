@@ -35,7 +35,7 @@ export interface WorkspacePolicy {
   readOnly?: boolean
   /** Where the workspace lives; the project folder remains the canonical store. */
   location?: WorkspaceLocation
-  /** Git ref to branch worktree/clone workspaces from; defaults to project HEAD. */
+  /** Git ref to branch worktree workspaces from; defaults to project HEAD. */
   baseRef?: string
 }
 

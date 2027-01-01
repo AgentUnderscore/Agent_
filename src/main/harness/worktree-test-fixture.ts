@@ -9,12 +9,12 @@ export function createTestGitRepo(prefix = 'workspace-worktree-'): {
   commit: string
 } {
   const repo = mkdtempSync(join(tmpdir(), prefix))
-  gitIn(repo, ['init', '--quiet'])
+  gitIn(repo, ['-c', 'init.defaultBranch=main', 'init', '--quiet'])
   gitIn(repo, ['config', 'user.email', 'test@example.com'])
   gitIn(repo, ['config', 'user.name', 'Test'])
   writeFileSync(join(repo, 'README.md'), 'hello\n')
   gitIn(repo, ['add', 'README.md'])
-  gitIn(repo, ['commit', '--quiet', '-m', 'init'])
+  gitIn(repo, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-gpg-sign', '-m', 'init'])
   return { repo, commit: gitIn(repo, ['rev-parse', 'HEAD']) }
 }
 

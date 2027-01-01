@@ -11,13 +11,17 @@ import type {
 import {
   addWorktree,
   branchExists,
+  branchTip,
   defaultGitRunner,
   deleteBranch,
   listWorktrees,
+  pruneWorktrees,
   removeWorktree,
+  resolveBranchBaseRef,
   resolveRepoRoot,
   resolveWorktreeBaseRef,
-  type GitRunner
+  type GitRunner,
+  type GitWorktreeEntry
 } from './worktree-git'
 
 interface WorktreeRequest {
@@ -28,15 +32,40 @@ interface WorktreeRequest {
   baseRef: string
 }
 
+interface RollbackRequest {
+  repoRoot: string
+  target: string
+  branch: string
+  baseRef: string
+  createdBranch: boolean
+  existedBefore: boolean
+  worktreesBefore: GitWorktreeEntry[]
+}
+
+const worktreeLocks = new Map<string, Promise<WorkspaceRef>>()
+
 function worktreeBranch(roomId: string, handle?: string): string {
   return handle ? `agent/room/${roomId}/${handle}` : `agent/room/${roomId}`
 }
 
-function guardWorktreeTarget(workspaceRoot: string, repoRoot: string, target: string): void {
-  if (!insideRoot(workspaceRoot, target)) {
+function worktreeRef(path: string, branch: string, baseRef?: string): WorkspaceRef {
+  return {
+    kind: 'worktree',
+    path,
+    branch,
+    ...(baseRef ? { baseRef } : {})
+  }
+}
+
+async function guardWorktreeTarget(
+  workspaceRoot: string,
+  repoRoot: string,
+  target: string
+): Promise<void> {
+  if (!(await insideRoot(workspaceRoot, target))) {
     throw new Error('Worktree path escapes the workspace root')
   }
-  if (insideRoot(repoRoot, target)) {
+  if (await insideRoot(repoRoot, target)) {
     throw new Error('Worktree path must stay outside the primary checkout')
   }
 }
@@ -59,36 +88,54 @@ async function assertUsableTarget(target: string): Promise<void> {
   }
 }
 
-async function rollbackWorktree(
-  runGit: GitRunner,
-  repoRoot: string,
-  target: string,
-  branch: string,
-  createdBranch: boolean,
-  existedBefore: boolean
-): Promise<void> {
-  await removeWorktree(runGit, repoRoot, target)
-  if (createdBranch) await deleteBranch(runGit, repoRoot, branch)
-  if (!existedBefore) await rm(target, { recursive: true, force: true }).catch(() => undefined)
+async function activeWorktrees(runGit: GitRunner, repoRoot: string): Promise<GitWorktreeEntry[]> {
+  const entries = await listWorktrees(runGit, repoRoot)
+  const present = await Promise.all(entries.map((entry) => pathExists(entry.path)))
+  if (!entries.some((entry) => entry.prunable) && present.every(Boolean)) return entries
+  await pruneWorktrees(runGit, repoRoot)
+  return listWorktrees(runGit, repoRoot)
 }
 
-async function ensureWorktree(runGit: GitRunner, request: WorktreeRequest): Promise<WorkspaceRef> {
+async function rollbackWorktree(runGit: GitRunner, input: RollbackRequest): Promise<void> {
+  const afterFailure = await listWorktrees(runGit, input.repoRoot).catch(() => [])
+  const existedBefore = input.worktreesBefore.some((entry) => samePath(entry.path, input.target))
+  const appeared = afterFailure.some((entry) => samePath(entry.path, input.target))
+  if (appeared && !existedBefore) await removeWorktree(runGit, input.repoRoot, input.target)
+  const remaining = await listWorktrees(runGit, input.repoRoot).catch(() => [])
+  const stillOnBranch = remaining.some((entry) => entry.branch === input.branch)
+  if (input.createdBranch && !stillOnBranch) {
+    const tip = await branchTip(runGit, input.repoRoot, input.branch)
+    if (tip && tip === input.baseRef) await deleteBranch(runGit, input.repoRoot, input.branch)
+  }
+  const targetStillListed = remaining.some((entry) => samePath(entry.path, input.target))
+  if (!input.existedBefore && !targetStillListed) {
+    await rm(input.target, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+async function ensureWorktreeLocked(
+  runGit: GitRunner,
+  request: WorktreeRequest
+): Promise<WorkspaceRef> {
   const { workspaceRoot, repoRoot, target, branch, baseRef } = request
-  const worktrees = await listWorktrees(runGit, repoRoot)
+  const worktrees = await activeWorktrees(runGit, repoRoot)
   const atTarget = worktrees.find((entry) => samePath(entry.path, target))
   if (atTarget) {
     if (atTarget.branch !== branch) {
       const current = atTarget.branch ?? 'a detached HEAD'
       throw new Error(`Worktree path is already bound to ${current}: ${target}`)
     }
-    return { kind: 'worktree', path: atTarget.path, branch, baseRef }
+    const fork = await resolveBranchBaseRef(runGit, repoRoot, branch, baseRef)
+    return worktreeRef(atTarget.path, branch, fork)
   }
   const onBranch = worktrees.find((entry) => entry.branch === branch)
   if (onBranch) {
-    if (insideRoot(workspaceRoot, onBranch.path) && !insideRoot(repoRoot, onBranch.path)) {
-      return { kind: 'worktree', path: onBranch.path, branch, baseRef }
-    }
-    throw new Error(`Branch ${branch} is already checked out at ${onBranch.path}`)
+    const adoptable =
+      (await insideRoot(workspaceRoot, onBranch.path)) &&
+      !(await insideRoot(repoRoot, onBranch.path))
+    if (!adoptable) throw new Error(`Branch ${branch} is already checked out at ${onBranch.path}`)
+    const fork = await resolveBranchBaseRef(runGit, repoRoot, branch, baseRef)
+    return worktreeRef(onBranch.path, branch, fork)
   }
   const existedBefore = await pathExists(target)
   await assertUsableTarget(target)
@@ -96,10 +143,33 @@ async function ensureWorktree(runGit: GitRunner, request: WorktreeRequest): Prom
   try {
     await addWorktree(runGit, repoRoot, target, branch, baseRef, createBranch)
   } catch (error) {
-    await rollbackWorktree(runGit, repoRoot, target, branch, createBranch, existedBefore)
+    await rollbackWorktree(runGit, {
+      repoRoot,
+      target,
+      branch,
+      baseRef,
+      createdBranch: createBranch,
+      existedBefore,
+      worktreesBefore: worktrees
+    })
     throw error
   }
-  return { kind: 'worktree', path: resolve(target), branch, baseRef }
+  if (createBranch) return worktreeRef(resolve(target), branch, baseRef)
+  const fork = await resolveBranchBaseRef(runGit, repoRoot, branch, baseRef)
+  return worktreeRef(resolve(target), branch, fork)
+}
+
+async function ensureWorktree(runGit: GitRunner, request: WorktreeRequest): Promise<WorkspaceRef> {
+  const repoKey = process.platform === 'win32' ? request.repoRoot.toLowerCase() : request.repoRoot
+  const key = `${repoKey}\0${request.branch}`
+  const previous = worktreeLocks.get(key) ?? Promise.resolve()
+  const run = previous.catch(() => undefined).then(() => ensureWorktreeLocked(runGit, request))
+  worktreeLocks.set(key, run)
+  try {
+    return await run
+  } finally {
+    if (worktreeLocks.get(key) === run) worktreeLocks.delete(key)
+  }
 }
 
 function requireProjectFolder(context: WorkspaceBindContext): string {
@@ -119,7 +189,7 @@ export function createGitWorktreeWorkspaceProvider(
       const workspaceRoot = resolve(context.workspaceRoot)
       const target = join(workspaceRoot, 'worktrees', roomId)
       const repoRoot = await resolveRepoRoot(runGit, requireProjectFolder(context))
-      guardWorktreeTarget(workspaceRoot, repoRoot, target)
+      await guardWorktreeTarget(workspaceRoot, repoRoot, target)
       const baseRef = await resolveWorktreeBaseRef(runGit, repoRoot, policy.baseRef)
       if (policy.perParticipant) {
         await ensureDirectory(target)
@@ -140,11 +210,11 @@ export function createGitWorktreeWorkspaceProvider(
       const workspaceRoot = resolve(context.workspaceRoot)
       const roomRoot = resolve(roomWorkspace.path)
       const target = join(roomRoot, safeHandle)
-      if (!insideRoot(roomRoot, target)) {
+      if (!(await insideRoot(roomRoot, target))) {
         throw new Error('Participant workspace path escapes the room workspace')
       }
       const repoRoot = await resolveRepoRoot(runGit, requireProjectFolder(context))
-      guardWorktreeTarget(workspaceRoot, repoRoot, target)
+      await guardWorktreeTarget(workspaceRoot, repoRoot, target)
       const baseRef =
         roomWorkspace.baseRef ?? (await resolveWorktreeBaseRef(runGit, repoRoot, policy.baseRef))
       return ensureWorktree(runGit, {
