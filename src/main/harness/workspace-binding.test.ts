@@ -176,7 +176,7 @@ describe('workspace binding providers', () => {
     expect(existsSync(resolve(workspaceRoot, 'worktrees', 'room-1', 'bob'))).toBe(false)
   })
 
-  it('serialises concurrent binds for the same participant worktree', async () => {
+  it('serialises concurrent binds for different participants in one repository', async () => {
     const { repo, commit } = createTestGitRepo()
     tempDirs.push(repo)
     const workspaceRoot = tempDir()
@@ -189,7 +189,8 @@ describe('workspace binding providers', () => {
     const room = makeRoom('room-1', roomWorkspace!, policy, repo)
     let addCalls = 0
     let revParses = 0
-    let listDuringAdd = false
+    let gated = false
+    let concurrentWorktreeOps = 0
     let signalAdd = (): void => undefined
     let releaseAdd = (): void => undefined
     let signalSecondRev = (): void => undefined
@@ -205,42 +206,54 @@ describe('workspace binding providers', () => {
     const runGit: GitRunner = async (cwd, args) => {
       if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') {
         revParses += 1
-        if (revParses === 2) signalSecondRev()
+        const index = revParses
+        const result = await defaultGitRunner(cwd, args)
+        if (index === 2) signalSecondRev()
+        return result
       }
-      if (args[0] === 'worktree' && args[1] === 'list' && addCalls === 1) {
-        listDuringAdd = true
+      if (
+        gated &&
+        args[0] === 'worktree' &&
+        (args[1] === 'list' || args[1] === 'prune' || args[1] === 'add')
+      ) {
+        concurrentWorktreeOps += 1
       }
       if (args[0] === 'worktree' && args[1] === 'add') {
         addCalls += 1
         if (addCalls === 1) {
+          gated = true
           signalAdd()
           await addGate
+          gated = false
         }
       }
       return defaultGitRunner(cwd, args)
     }
     const first = bindParticipantWorkspace(room, participant('ada'), workspaceRoot, { runGit })
     await addStarted
-    const second = bindParticipantWorkspace(room, participant('ada'), workspaceRoot, { runGit })
+    const second = bindParticipantWorkspace(room, participant('bob'), workspaceRoot, { runGit })
     await secondRevParsed
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(listDuringAdd).toBe(false)
-    releaseAdd()
-    const [a, b] = await Promise.all([first, second])
+    await new Promise<void>((resolve) => setTimeout(resolve, 50))
+    expect(concurrentWorktreeOps).toBe(0)
     expect(addCalls).toBe(1)
-    expect(a).toEqual({
+    releaseAdd()
+    const [ada, bob] = await Promise.all([first, second])
+    expect(addCalls).toBe(2)
+    expect(ada).toEqual({
       kind: 'worktree',
       path: resolve(workspaceRoot, 'worktrees', 'room-1', 'ada'),
       branch: 'agent/room/room-1/ada',
       baseRef: commit
     })
-    expect(b).toEqual(a)
-    expect(existsSync(a!.path)).toBe(true)
-    expect(gitIn(repo, ['worktree', 'list', '--porcelain']).match(/^worktree /gm)).toHaveLength(2)
-    expect(gitIn(repo, ['branch', '--list', 'agent/room/room-1/ada'])).toContain(
-      'agent/room/room-1/ada'
-    )
+    expect(bob).toEqual({
+      kind: 'worktree',
+      path: resolve(workspaceRoot, 'worktrees', 'room-1', 'bob'),
+      branch: 'agent/room/room-1/bob',
+      baseRef: commit
+    })
+    expect(existsSync(ada!.path)).toBe(true)
+    expect(existsSync(bob!.path)).toBe(true)
+    expect(gitIn(repo, ['worktree', 'list', '--porcelain']).match(/^worktree /gm)).toHaveLength(3)
   })
 
   it('prunes and recreates a worktree whose directory disappeared', async () => {
@@ -338,6 +351,23 @@ describe('workspace binding providers', () => {
     await expect(
       bindParticipantWorkspace(tampered, participant('ada'), workspaceRoot)
     ).rejects.toThrow(/escapes the workspace root/)
+  })
+
+  it('rejects a symlinked room worktree container that escapes the workspace root', async () => {
+    const { repo } = createTestGitRepo()
+    tempDirs.push(repo)
+    const workspaceRoot = tempDir()
+    const outside = tempDir()
+    const container = resolve(workspaceRoot, 'worktrees', 'room-1')
+    mkdirSync(dirname(container), { recursive: true })
+    symlinkSync(outside, container, process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(
+      bindRoomWorkspace(
+        { provider: 'worktree', perParticipant: true },
+        { workspaceRoot, roomId: 'room-1', projectFolder: repo }
+      )
+    ).rejects.toThrow(/escapes the workspace root/)
+    rmSync(container, { recursive: true, force: true })
   })
 
   it('rejects symlinked worktree targets that escape the workspace root', async () => {

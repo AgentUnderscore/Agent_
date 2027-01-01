@@ -11,7 +11,6 @@ import type {
 import {
   addWorktree,
   branchExists,
-  branchTip,
   defaultGitRunner,
   deleteBranch,
   listWorktrees,
@@ -122,8 +121,7 @@ export async function rollbackFailedWorktree(
   }
   const stillOnBranch = remaining.some((entry) => entry.branch === input.branch)
   if (input.createdBranch && !stillOnBranch) {
-    const tip = await branchTip(runGit, input.repoRoot, input.branch)
-    if (tip && tip === input.baseRef) await deleteBranch(runGit, input.repoRoot, input.branch)
+    await deleteBranch(runGit, input.repoRoot, input.branch, input.baseRef)
   }
   const targetStillListed = remaining.some((entry) => samePath(entry.path, input.target))
   if (!input.existedBefore && !targetStillListed) {

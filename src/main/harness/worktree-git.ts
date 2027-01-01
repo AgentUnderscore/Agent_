@@ -150,21 +150,6 @@ export async function branchExists(
   }
 }
 
-/** When to use: rollback only deletes a branch whose tip is still the created base. */
-export async function branchTip(
-  runGit: GitRunner,
-  repoRoot: string,
-  branch: string
-): Promise<string | null> {
-  try {
-    const { stdout } = await runGit(repoRoot, ['rev-parse', '--verify', `refs/heads/${branch}`])
-    const tip = stdout.trim()
-    return tip || null
-  } catch {
-    return null
-  }
-}
-
 /** When to use: a worktree must be attached to a new or existing branch at a target path. */
 export async function addWorktree(
   runGit: GitRunner,
@@ -194,15 +179,16 @@ export async function removeWorktree(
   await pruneWorktrees(runGit, repoRoot)
 }
 
-/** When to use: rollback must remove a branch created by a failed worktree add. */
+/** When to use: rollback must atomically remove a branch only while its tip is expected. */
 export async function deleteBranch(
   runGit: GitRunner,
   repoRoot: string,
-  branch: string
+  branch: string,
+  expectedTip: string
 ): Promise<void> {
   try {
-    await runGit(repoRoot, ['branch', '-D', branch])
+    await runGit(repoRoot, ['update-ref', '-d', `refs/heads/${branch}`, expectedTip])
   } catch {
-    // Best effort: the branch may not have been created before git failed.
+    // The tip moved or the branch was never created; leave it untouched.
   }
 }
