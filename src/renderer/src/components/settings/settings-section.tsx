@@ -1,10 +1,25 @@
-import { Title, WrapText } from '@/components/common'
+import { label } from '../../../../shared/labels'
+import { Row, Stack, Title, WrapText } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { ErrorNote } from './updates-settings-rows'
 
 const FOCUS_BODY_CLASS =
   'min-w-0 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 const FOCUS_STACK_CLASS =
   'flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+
+/**
+ * When to use: class a settings row action button so a long unbroken profile
+ * name wraps inside the row instead of widening it.
+ */
+export const SETTINGS_ROW_ACTION_CLASS =
+  'h-auto min-w-0 max-w-full shrink justify-start whitespace-normal wrap-anywhere text-start'
+
+/**
+ * When to use: class the inline profile editor form a settings section opens
+ * under its divider-separated list.
+ */
+export const SETTINGS_INLINE_EDITOR_CLASS = 'flex flex-col gap-2 border-t border-border/60 pt-3'
 
 const INFO_ROW_CLASS = {
   harness:
@@ -129,6 +144,81 @@ export function SettingsSaveActions({
         {secondaryLabel}
       </Button>
     </>
+  )
+}
+
+/**
+ * When to use: showing a settings section's load failure with its detail and
+ * the Retry button that keeps focus handoff while the section reloads.
+ * @primitive Settings load failure with Retry.
+ */
+export function SettingsLoadFailure({
+  text,
+  detail,
+  retryRef,
+  onRetry
+}: {
+  text: string
+  detail: string | null
+  retryRef: React.RefObject<HTMLButtonElement | null>
+  onRetry: () => void
+}): React.JSX.Element {
+  return (
+    <Stack gap={2}>
+      <ErrorNote text={text} detail={detail} />
+      <Row wrap>
+        <Button ref={retryRef} type="button" variant="outline" size="sm" onClick={onRetry}>
+          {label('settings.updates.retry')}
+        </Button>
+      </Row>
+    </Stack>
+  )
+}
+
+/**
+ * When to use: rendering one profile row's Edit and Remove actions so a long
+ * unbroken name wraps inside the row instead of widening it.
+ * @primitive Settings row edit and remove actions.
+ */
+export function SettingsRowActions({
+  editLabel,
+  removeLabel,
+  disabled,
+  editRef,
+  onEdit,
+  onRemove
+}: {
+  editLabel: string
+  removeLabel: string
+  disabled: boolean
+  editRef: React.Ref<HTMLButtonElement>
+  onEdit: () => void
+  onRemove: () => void
+}): React.JSX.Element {
+  return (
+    <Row wrap className="min-w-0">
+      <Button
+        ref={editRef}
+        type="button"
+        variant="outline"
+        size="sm"
+        className={SETTINGS_ROW_ACTION_CLASS}
+        disabled={disabled}
+        onClick={onEdit}
+      >
+        <span className="min-w-0">{editLabel}</span>
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className={SETTINGS_ROW_ACTION_CLASS}
+        disabled={disabled}
+        onClick={onRemove}
+      >
+        <span className="min-w-0">{removeLabel}</span>
+      </Button>
+    </Row>
   )
 }
 

@@ -1,81 +1,24 @@
 import { useId, useState } from 'react'
 import { label } from '../../../../shared/labels'
 import type { AcpProfile } from '../../../../shared/harness'
-import { HintText, LabeledField, MetaText, Row, Stack, Title } from '@/components/common'
+import { HintText, MetaText, Row, Stack, Title } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { MAX_ACP_PROFILES, sameAcpProfiles, type AcpProfileDraft } from './acp-profiles-model'
 import { ErrorNote } from './updates-settings-rows'
-import { SettingsFocusSection, SettingsSaveActions } from './settings-section'
+import { SettingsField } from './settings-field'
+import {
+  SETTINGS_INLINE_EDITOR_CLASS,
+  SettingsFocusSection,
+  SettingsLoadFailure,
+  SettingsRowActions,
+  SettingsSaveActions
+} from './settings-section'
 import {
   useAcpEditor,
   useAcpProfileLoad,
   useAcpSave,
   type AcpEditorState
 } from './use-acp-profiles'
-
-/** Row actions stay inside the row when a profile name is one long token. */
-const ROW_ACTION_CLASS =
-  'h-auto min-w-0 max-w-full shrink justify-start whitespace-normal wrap-anywhere text-start'
-
-function AcpField({
-  id,
-  labelText,
-  hint,
-  error,
-  multiline = false,
-  value,
-  inputRef,
-  onChange
-}: {
-  id: string
-  labelText: string
-  hint?: string
-  error?: string
-  multiline?: boolean
-  value: string
-  inputRef?: React.RefObject<HTMLInputElement | null>
-  onChange: (value: string) => void
-}): React.JSX.Element {
-  const hintId = hint ? `${id}-hint` : undefined
-  const errorId = error ? `${id}-error` : undefined
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
-  const invalid = error ? true : undefined
-  return (
-    <>
-      <LabeledField as="label" label={labelText}>
-        {multiline ? (
-          <Textarea
-            id={id}
-            aria-label={labelText}
-            aria-invalid={invalid}
-            aria-describedby={describedBy}
-            value={value}
-            rows={3}
-            onChange={(event) => onChange(event.target.value)}
-          />
-        ) : (
-          <Input
-            ref={inputRef}
-            id={id}
-            aria-label={labelText}
-            aria-invalid={invalid}
-            aria-describedby={describedBy}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-          />
-        )}
-      </LabeledField>
-      {hint ? (
-        <HintText id={hintId} className="p-0">
-          {hint}
-        </HintText>
-      ) : null}
-      {error ? <ErrorNote id={errorId} text={error} /> : null}
-    </>
-  )
-}
 
 function AcpEditorFields({
   editor,
@@ -90,7 +33,7 @@ function AcpEditorFields({
   const { draft, errors } = editor
   return (
     <Stack gap={2}>
-      <AcpField
+      <SettingsField
         id={`${id}-name`}
         labelText={label('harnesses.acp.name')}
         error={errors.name}
@@ -98,21 +41,21 @@ function AcpEditorFields({
         inputRef={nameInputRef}
         onChange={(value) => onChange({ name: value })}
       />
-      <AcpField
+      <SettingsField
         id={`${id}-id`}
         labelText={label('harnesses.acp.id')}
         error={errors.id}
         value={draft.id}
         onChange={(value) => onChange({ id: value })}
       />
-      <AcpField
+      <SettingsField
         id={`${id}-command`}
         labelText={label('harnesses.acp.command')}
         error={errors.command}
         value={draft.command}
         onChange={(value) => onChange({ command: value })}
       />
-      <AcpField
+      <SettingsField
         id={`${id}-args`}
         labelText={label('harnesses.acp.args')}
         hint={label('harnesses.acp.argsFormat')}
@@ -121,7 +64,7 @@ function AcpEditorFields({
         multiline
         onChange={(value) => onChange({ args: value })}
       />
-      <AcpField
+      <SettingsField
         id={`${id}-env`}
         labelText={label('harnesses.acp.env')}
         hint={label('harnesses.acp.envFormat')}
@@ -149,7 +92,7 @@ function AcpProfileEditor({
 }): React.JSX.Element {
   return (
     <form
-      className="flex flex-col gap-2 border-t border-border/60 pt-3"
+      className={SETTINGS_INLINE_EDITOR_CLASS}
       onSubmit={(event) => {
         event.preventDefault()
         onApply()
@@ -200,31 +143,14 @@ function AcpProfileList({
               {profile.id}
             </MetaText>
           </Stack>
-          <Row wrap className="min-w-0">
-            <Button
-              ref={registerRowAction(profile.id)}
-              type="button"
-              variant="outline"
-              size="sm"
-              className={ROW_ACTION_CLASS}
-              disabled={disabled}
-              onClick={() => onEdit(profile)}
-            >
-              <span className="min-w-0">{label('harnesses.acp.edit', { name: profile.name })}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={ROW_ACTION_CLASS}
-              disabled={disabled}
-              onClick={() => onRemove(profile.id)}
-            >
-              <span className="min-w-0">
-                {label('harnesses.acp.remove', { name: profile.name })}
-              </span>
-            </Button>
-          </Row>
+          <SettingsRowActions
+            editLabel={label('harnesses.acp.edit', { name: profile.name })}
+            removeLabel={label('harnesses.acp.remove', { name: profile.name })}
+            disabled={disabled}
+            editRef={registerRowAction(profile.id)}
+            onEdit={() => onEdit(profile)}
+            onRemove={() => onRemove(profile.id)}
+          />
         </li>
       ))}
     </ul>
@@ -358,27 +284,6 @@ function AcpProfilesBody({
   )
 }
 
-function AcpLoadFailure({
-  error,
-  retryRef,
-  onRetry
-}: {
-  error: string | null
-  retryRef: React.RefObject<HTMLButtonElement | null>
-  onRetry: () => void
-}): React.JSX.Element {
-  return (
-    <Stack gap={2}>
-      <ErrorNote text={label('harnesses.acp.loadError')} detail={error} />
-      <Row wrap>
-        <Button ref={retryRef} type="button" variant="outline" size="sm" onClick={onRetry}>
-          {label('settings.updates.retry')}
-        </Button>
-      </Row>
-    </Stack>
-  )
-}
-
 /** ACP agent launch profiles under Settings > Harnesses. */
 export function AcpProfilesSettings(): React.JSX.Element {
   const {
@@ -429,7 +334,12 @@ export function AcpProfilesSettings(): React.JSX.Element {
         </MetaText>
       ) : null}
       {!loading && loadError !== null ? (
-        <AcpLoadFailure error={loadError} retryRef={retryRef} onRetry={activateRetry} />
+        <SettingsLoadFailure
+          text={label('harnesses.acp.loadError')}
+          detail={loadError}
+          retryRef={retryRef}
+          onRetry={activateRetry}
+        />
       ) : null}
       {ready ? (
         <AcpProfilesBody

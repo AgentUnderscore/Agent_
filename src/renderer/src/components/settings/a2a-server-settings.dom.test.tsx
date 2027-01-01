@@ -91,6 +91,9 @@ function installApi(): {
   refreshHarness: ReturnType<typeof vi.fn>
   upgradeHarness: ReturnType<typeof vi.fn>
   setClaudePath: ReturnType<typeof vi.fn>
+  getRemoteProfiles: ReturnType<typeof vi.fn>
+  setRemoteProfiles: ReturnType<typeof vi.fn>
+  setRemoteProfileCredential: ReturnType<typeof vi.fn>
   openExternal: ReturnType<typeof vi.fn>
 } {
   const api = {
@@ -111,6 +114,9 @@ function installApi(): {
     refreshHarness: vi.fn(async () => null),
     upgradeHarness: vi.fn(async () => null),
     setClaudePath: vi.fn(async () => null),
+    getRemoteProfiles: vi.fn(async () => ({ profiles: [], credentials: {} })),
+    setRemoteProfiles: vi.fn(async (input: { profiles: unknown[] }) => input.profiles),
+    setRemoteProfileCredential: vi.fn(async () => ({ configured: false, persisted: false })),
     openExternal: vi.fn(async () => undefined)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })

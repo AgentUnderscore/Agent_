@@ -16,6 +16,7 @@ import { ClaudeHarnessSections } from './claude-harness-settings'
 import { HARNESS_SETTINGS_HEADING_ID } from './harness-focus'
 import { harnessCopy, type HarnessSectionConfig } from './harness-settings-config'
 import { VersionSection } from './harness-settings-parts'
+import { RemoteParticipantsSettings } from './remote-profiles-settings'
 import { useRetryFocus } from './retry-focus'
 import { InfoRow, SettingsSection } from './settings-section'
 
@@ -53,7 +54,7 @@ function ConnectionSection(): React.JSX.Element {
   )
 }
 
-/** OpenCode, Codex, Claude and ACP harness settings under Settings. */
+/** OpenCode, Codex, Claude, ACP and remote participant harness settings under Settings. */
 export function HarnessSettings(): React.JSX.Element {
   const snapshot = useHarnessStore((state) => state.snapshot)
   const loadError = useHarnessStore((state) => state.loadError)
@@ -117,6 +118,7 @@ export function HarnessSettings(): React.JSX.Element {
           />
         ) : null}
         <AcpProfilesSettings />
+        <RemoteParticipantsSettings />
         {harnessOrchestrator ? <A2aServerSettings /> : null}
       </Stack>
     </div>

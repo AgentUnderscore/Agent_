@@ -92,6 +92,9 @@ function installApi(): {
   setClaudePath: ReturnType<typeof vi.fn>
   getAcpProfiles: ReturnType<typeof vi.fn>
   setAcpProfiles: ReturnType<typeof vi.fn>
+  getRemoteProfiles: ReturnType<typeof vi.fn>
+  setRemoteProfiles: ReturnType<typeof vi.fn>
+  setRemoteProfileCredential: ReturnType<typeof vi.fn>
   openExternal: ReturnType<typeof vi.fn>
 } {
   const api = {
@@ -102,6 +105,9 @@ function installApi(): {
     setClaudePath: vi.fn(async () => snapshot()),
     getAcpProfiles: vi.fn(async () => []),
     setAcpProfiles: vi.fn(async () => []),
+    getRemoteProfiles: vi.fn(async () => ({ profiles: [], credentials: {} })),
+    setRemoteProfiles: vi.fn(async (input: { profiles: unknown[] }) => input.profiles),
+    setRemoteProfileCredential: vi.fn(async () => ({ configured: false, persisted: false })),
     openExternal: vi.fn(async () => undefined)
   }
   Object.defineProperty(window, 'api', { value: api, configurable: true })
