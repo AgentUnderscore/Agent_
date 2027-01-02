@@ -10,13 +10,16 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "git diff*"
+    resource: "git diff *"
     effect: allow
   - action: shell
-    resource: "git show*"
+    resource: "git show *"
     effect: allow
   - action: shell
-    resource: "git log*"
+    resource: "git log *"
+    effect: allow
+  - action: shell
+    resource: "git status *"
     effect: allow
 ---
 
@@ -35,6 +38,11 @@ edit files and never accept "looks fine" as evidence.
 - For any diff touching `.tsx`, `.css` or class strings, apply the rules in
   `docs/UI.md` and the repo gates: tokens only, declared modal role/shell, row
   patterns, copy via `label()`, class literals and class families.
+
+Shell access is allowlisted to single read-only git commands (`git diff`,
+`git status`, `git show`, `git log`). Run each as its own shell call; do not
+chain commands with `;`, `&&`, pipes, or `echo` — every subcommand is
+permission-checked and an unlisted one rejects the whole call.
 
 ## What to look for
 
