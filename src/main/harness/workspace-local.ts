@@ -56,10 +56,10 @@ export function createLocalWorkspaceProvider(): WorkspaceProvider {
   }
 }
 
-/** When to use: a policy is artifact-only or remote and must not create a local folder. */
+/** When to use: a policy is artifact-only and must not create a local folder. */
 export function createNoneWorkspaceProvider(): WorkspaceProvider {
   return {
-    kinds: ['none', 'remote'],
+    kinds: ['none'],
     async bindRoom() {
       return null
     },

@@ -20,7 +20,7 @@ function resolveProvider(
   ]
   const provider = providers.find((item) => item.kinds.includes(policy.provider))
   if (!provider) {
-    throw new Error(`Workspace provider is not implemented: ${policy.provider}`)
+    throw new Error(`Workspace provider is not available for local rooms: ${policy.provider}`)
   }
   return provider
 }

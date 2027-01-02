@@ -170,6 +170,30 @@ describe('RoomRegistry', () => {
     db.close()
   })
 
+  it('refuses server-only workspace providers when creating a local desktop room', async () => {
+    const { db, registry } = setup()
+    const profile = (provider: 'container' | 'remote'): RoomProfile => ({
+      id: provider,
+      name: provider,
+      workspace: { provider },
+      tools: [],
+      approvals: { requireFor: [] },
+      budgets: {}
+    })
+    await expect(
+      registry.create({
+        name: 'Container room',
+        profile: profile('container'),
+        projectFolder: tempDir()
+      })
+    ).rejects.toThrow(/not available for local rooms: container/)
+    await expect(
+      registry.create({ name: 'Remote room', profile: profile('remote') })
+    ).rejects.toThrow(/not available for local rooms: remote/)
+    expect(registry.list()).toEqual([])
+    db.close()
+  })
+
   it('keeps both participant bindings and a concurrent session attach', async () => {
     const { db, registry } = setup()
     const room = await registry.create({

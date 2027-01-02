@@ -176,6 +176,12 @@ function participantNameInput(): HTMLInputElement {
   ) as HTMLInputElement
 }
 
+function profileSelect(): HTMLButtonElement {
+  return screen.getByRole('combobox', {
+    name: label('rooms.create.profile')
+  }) as HTMLButtonElement
+}
+
 function adapterSelect(): HTMLButtonElement {
   return screen.getByRole('combobox', {
     name: label('rooms.create.adapter', { number: 1 })
@@ -215,6 +221,7 @@ async function chooseOption(
 }
 
 async function fillParticipant(): Promise<void> {
+  await chooseOption(userEvent.setup(), profileSelect(), label('rooms.profile.content'))
   fireEvent.change(nameInput(), { target: { value: 'Mode room' } })
   fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
 }

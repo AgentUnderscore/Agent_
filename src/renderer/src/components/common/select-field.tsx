@@ -36,6 +36,8 @@ type SelectFieldProps<T extends string> = {
   describedBy?: string
   /** Marks the trigger invalid for assistive technology and styling. */
   invalid?: boolean
+  /** Marks the trigger required for assistive technology. */
+  required?: boolean
   /** Disables the control while a related write is pending. */
   disabled?: boolean
   /** Shown in the trigger when the value matches no option. */
@@ -76,6 +78,41 @@ function matchesOption<T extends string>(option: SelectOption<T>, query: string)
   )
 }
 
+interface TriggerAriaProps {
+  id?: string
+  ariaLabel: string
+  describedBy?: string
+  invalid?: boolean
+  required?: boolean
+  title?: string
+}
+
+/** Common accessible props shared by the select and combobox triggers. */
+function triggerAriaProps({
+  id,
+  ariaLabel,
+  describedBy,
+  invalid,
+  required,
+  title
+}: TriggerAriaProps): {
+  id?: string
+  'aria-label': string
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean
+  'aria-required'?: boolean
+  title?: string
+} {
+  return {
+    id,
+    'aria-label': ariaLabel,
+    'aria-describedby': describedBy,
+    'aria-invalid': invalid || undefined,
+    'aria-required': required || undefined,
+    title
+  }
+}
+
 /** Searchable popup: trigger shows the label, popup filters as you type. */
 function SearchableSelect<T extends string>({
   id,
@@ -84,6 +121,7 @@ function SearchableSelect<T extends string>({
   ariaLabel,
   describedBy,
   invalid,
+  required,
   disabled,
   placeholder,
   title,
@@ -111,13 +149,16 @@ function SearchableSelect<T extends string>({
       filter={(option, query) => matchesOption(option, query)}
     >
       <ComboboxTrigger
-        id={id}
+        {...triggerAriaProps({
+          id,
+          ariaLabel,
+          describedBy,
+          invalid,
+          required,
+          title: triggerTitle
+        })}
         size={size}
         className={className}
-        aria-label={ariaLabel}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
-        title={triggerTitle}
       >
         <span
           data-slot="combobox-value"
@@ -164,6 +205,7 @@ export function SelectField<T extends string>(
     ariaLabel,
     describedBy,
     invalid = false,
+    required = false,
     disabled = false,
     placeholder,
     title,
@@ -188,13 +230,16 @@ export function SelectField<T extends string>(
       items={options}
     >
       <SelectTrigger
-        id={id}
+        {...triggerAriaProps({
+          id,
+          ariaLabel,
+          describedBy,
+          invalid,
+          required,
+          title: triggerTitle
+        })}
         size={size}
         className={className}
-        aria-label={ariaLabel}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
-        title={triggerTitle}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

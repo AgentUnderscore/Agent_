@@ -83,14 +83,18 @@ export function RoomFolderField({
 }): React.JSX.Element {
   const state = folderFieldState(picker.projects, form.folder, form.folderChoice)
   const actionDisabled = pending || picker.browsing
+  const folderLabel = label(
+    form.folderRequired ? 'rooms.create.folderRequiredLabel' : 'rooms.create.folder'
+  )
   return (
     <Stack gap={2} className="min-w-0">
-      <LabeledField label={label('rooms.create.folder')}>
+      <LabeledField label={folderLabel}>
         <SelectField
           id={FOLDER_SELECT_ID}
           value={state.value}
           options={state.options}
-          ariaLabel={label('rooms.create.folder')}
+          ariaLabel={folderLabel}
+          required={form.folderRequired}
           describedBy={form.folderError ? FOLDER_ERROR_ID : undefined}
           invalid={form.folderError !== null}
           disabled={actionDisabled || picker.listLoading}

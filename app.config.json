@@ -1978,6 +1978,8 @@
     "rooms.create.profile": "Profile",
     "rooms.create.profileEmpty": "No profiles available",
     "rooms.create.folder": "Project folder (optional)",
+    "rooms.create.folderRequiredLabel": "Project folder (required)",
+    "rooms.create.folderRequired": "Choose a project folder for this profile.",
     "rooms.create.folderNone": "No project folder",
     "rooms.create.projectOption": "{name} — {path}",
     "rooms.create.folderSelected": "Selected folder: {path}",

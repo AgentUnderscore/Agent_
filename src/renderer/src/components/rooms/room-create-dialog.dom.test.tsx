@@ -208,9 +208,20 @@ function nameInput(): HTMLInputElement {
 }
 
 function folderSelect(): HTMLButtonElement {
+  const names = [label('rooms.create.folder'), label('rooms.create.folderRequiredLabel')]
   return screen.getByRole('combobox', {
-    name: label('rooms.create.folder')
+    name: (name: string) => names.includes(name)
   }) as HTMLButtonElement
+}
+
+function profileSelect(): HTMLButtonElement {
+  return screen.getByRole('combobox', {
+    name: label('rooms.create.profile')
+  }) as HTMLButtonElement
+}
+
+async function chooseContentProfile(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await chooseOption(user, profileSelect(), label('rooms.profile.content'))
 }
 
 function browseFolderButton(): HTMLButtonElement {
@@ -320,8 +331,10 @@ async function chooseOption(
 }
 
 describe('RoomCreateDialog validation', () => {
-  it('keeps submit disabled for an empty or whitespace name and allows zero participants', () => {
+  it('keeps submit disabled for an empty or whitespace name and allows zero participants', async () => {
+    const user = userEvent.setup()
     renderDialog()
+    await chooseContentProfile(user)
     expect(submitButton().disabled).toBe(true)
 
     fireEvent.change(nameInput(), { target: { value: '   ' } })
@@ -339,8 +352,10 @@ describe('RoomCreateDialog validation', () => {
     expect(submitButton().disabled).toBe(false)
   })
 
-  it('shows an inline handle error and blocks submit until the handle is valid', () => {
+  it('shows an inline handle error and blocks submit until the handle is valid', async () => {
+    const user = userEvent.setup()
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.change(nameInput(), { target: { value: 'Alpha' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
     fireEvent.change(handleInput(), { target: { value: 'Bad_Handle' } })
@@ -357,7 +372,9 @@ describe('RoomCreateDialog validation', () => {
   })
 
   it('shows field-level name and folder errors with aria descriptions', async () => {
+    const user = userEvent.setup()
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.blur(nameInput())
     expect(nameInput().getAttribute('aria-invalid')).toBe('true')
     expect(describedByText(nameInput())).toBe(label('rooms.create.nameRequired'))
@@ -387,8 +404,10 @@ describe('RoomCreateDialog validation', () => {
     expect(submitButton().disabled).toBe(false)
   })
 
-  it('shows handle-without-name and blurred participant name errors with descriptions', () => {
+  it('shows handle-without-name and blurred participant name errors with descriptions', async () => {
+    const user = userEvent.setup()
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.change(nameInput(), { target: { value: 'Alpha' } })
     expect(submitButton().disabled).toBe(false)
 
@@ -413,8 +432,10 @@ describe('RoomCreateDialog validation', () => {
     expect(submitButton().disabled).toBe(false)
   })
 
-  it('shows a participant name too-long error with a linked description', () => {
+  it('shows a participant name too-long error with a linked description', async () => {
+    const user = userEvent.setup()
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.change(nameInput(), { target: { value: 'Alpha' } })
     fireEvent.change(participantNameInput(), { target: { value: 'P'.repeat(81) } })
 
@@ -431,7 +452,9 @@ describe('RoomCreateDialog validation', () => {
   })
 
   it('treats a spaces-only participant row as blank, valid and omitted', async () => {
+    const user = userEvent.setup()
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.change(nameInput(), { target: { value: 'Space room' } })
     fireEvent.change(participantNameInput(), { target: { value: '   ' } })
     expect(submitButton().disabled).toBe(false)
@@ -440,13 +463,15 @@ describe('RoomCreateDialog validation', () => {
     await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
     expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
       name: 'Space room',
-      profileId: 'code',
+      profileId: 'content',
       participants: []
     })
   })
 
-  it('rejects a spaces-only participant name when a handle is present', () => {
+  it('rejects a spaces-only participant name when a handle is present', async () => {
+    const user = userEvent.setup()
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.change(nameInput(), { target: { value: 'Spaced' } })
     fireEvent.change(participantNameInput(), { target: { value: '   ' } })
     fireEvent.change(handleInput(), { target: { value: 'builder' } })
@@ -481,10 +506,12 @@ describe('RoomCreateDialog validation', () => {
 
 describe('RoomCreateDialog pending and errors', () => {
   it('blocks dismissal and duplicate submit while create is pending', async () => {
+    const user = userEvent.setup()
     const pending = deferred<Room>()
     api.createRoom.mockReturnValueOnce(pending.promise)
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Pending room' } })
     fireEvent.click(submitButton())
@@ -514,9 +541,11 @@ describe('RoomCreateDialog pending and errors', () => {
   })
 
   it('disables the profile picker while create is pending', async () => {
+    const user = userEvent.setup()
     const pending = deferred<Room>()
     api.createRoom.mockReturnValueOnce(pending.promise)
     renderDialog()
+    await chooseContentProfile(user)
     const profile = (): HTMLButtonElement =>
       screen.getByRole('combobox', {
         name: label('rooms.create.profile')
@@ -582,9 +611,11 @@ describe('RoomCreateDialog pending and errors', () => {
   })
 
   it('shows the create error and keeps the dialog open for a retry', async () => {
+    const user = userEvent.setup()
     api.createRoom.mockRejectedValueOnce(new Error('disk full'))
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Broken' } })
     fireEvent.click(submitButton())
@@ -630,6 +661,7 @@ describe('RoomCreateDialog pending and errors', () => {
     const pending = deferred<Room>()
     api.createRoom.mockReturnValueOnce(pending.promise)
     renderDialog()
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Pending controls' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
@@ -667,8 +699,10 @@ describe('RoomCreateDialog pending and errors', () => {
 
 describe('RoomCreateDialog adapter catalog', () => {
   it('shows loading status, keeps fields editable and allows blank participant creation', async () => {
+    const user = userEvent.setup()
     useRoomsStore.setState({ adapters: null, adaptersLoading: true, adaptersError: null })
     renderDialog()
+    await chooseContentProfile(user)
     await waitFor(() => expect(screen.queryByText(label('rooms.create.projectsLoading'))).toBeNull())
 
     expect(screen.getByRole('status').textContent).toBe(label('rooms.create.adaptersLoading'))
@@ -680,21 +714,23 @@ describe('RoomCreateDialog adapter catalog', () => {
     await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
     expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
       name: 'Loading room',
-      profileId: 'code',
+      profileId: 'content',
       participants: []
     })
   })
 
   it('shows catalog error alert and retries while preserving typed drafts', async () => {
+    const user = userEvent.setup()
     useRoomsStore.setState({
       adapters: null,
       adaptersLoading: false,
       adaptersError: label('rooms.create.adaptersError')
     })
     renderDialog()
+    fireEvent.change(nameInput(), { target: { value: 'Retry room' } })
+    await chooseContentProfile(user)
 
     expect(screen.getByRole('alert').textContent).toContain(label('rooms.create.adaptersError'))
-    fireEvent.change(nameInput(), { target: { value: 'Retry room' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
     expect(submitButton().disabled).toBe(true)
     expect(api.listRoomAdapters).not.toHaveBeenCalled()
@@ -714,9 +750,11 @@ describe('RoomCreateDialog adapter catalog', () => {
     ])
   })
 
-  it('shows a named empty catalog and blocks nonblank participants only', () => {
+  it('shows a named empty catalog and blocks nonblank participants only', async () => {
+    const user = userEvent.setup()
     useRoomsStore.setState({ adapters: [] })
     renderDialog()
+    await chooseContentProfile(user)
 
     expect(screen.getAllByText(label('rooms.create.adaptersEmpty')).length).toBeGreaterThan(0)
     expect(adapterSelect().disabled).toBe(true)
@@ -732,8 +770,10 @@ describe('RoomCreateDialog adapter catalog', () => {
     ['OpenCode when present', [CODEX_ADAPTER, OPENCODE_ADAPTER], 'opencode'],
     ['first entry when OpenCode is absent', [CODEX_ADAPTER], 'codex']
   ])('resolves an untouched adapter to %s', async (_name, adapters, expected) => {
+    const user = userEvent.setup()
     useRoomsStore.setState({ adapters })
     renderDialog()
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Default adapter' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
@@ -748,6 +788,7 @@ describe('RoomCreateDialog adapter catalog', () => {
     const user = userEvent.setup()
     useRoomsStore.setState({ adapters: [OPENCODE_ADAPTER, CODEX_ADAPTER] })
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.change(nameInput(), { target: { value: 'Missing adapter' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
     await chooseOption(user, adapterSelect(), label('rooms.adapter.codex'))
@@ -776,6 +817,7 @@ describe('RoomCreateDialog adapter catalog', () => {
     const user = userEvent.setup()
     useRoomsStore.setState({ adapters: [ACP_NAMED_ADAPTER, ACP_BLANK_ADAPTER] })
     renderDialog()
+    await chooseContentProfile(user)
     fireEvent.change(nameInput(), { target: { value: 'ACP room' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Builder' } })
 
@@ -798,6 +840,7 @@ describe('RoomCreateDialog participant runtime options', () => {
     const user = userEvent.setup()
     useRoomsStore.setState({ adapters: [OPENCODE_ADAPTER, CODEX_ADAPTER] })
     renderDialog()
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Mixed room' } })
     fireEvent.change(participantNameInput(1), { target: { value: 'Coder' } })
@@ -829,7 +872,7 @@ describe('RoomCreateDialog participant runtime options', () => {
     await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
     expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
       name: 'Mixed room',
-      profileId: 'code',
+      profileId: 'content',
       participants: [
         {
           name: 'Coder',
@@ -849,6 +892,7 @@ describe('RoomCreateDialog participant runtime options', () => {
       adapters: [OPENCODE_ADAPTER, CODEX_ADAPTER, FAKE_ADAPTER]
     })
     renderDialog()
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Reset room' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
@@ -885,6 +929,7 @@ describe('RoomCreateDialog participant runtime options', () => {
     const user = userEvent.setup()
     useRoomsStore.setState({ adapters: [CODEX_ADAPTER] })
     renderDialog()
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Stale model' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
@@ -929,6 +974,7 @@ describe('RoomCreateDialog participant runtime options', () => {
     const user = userEvent.setup()
     useRoomsStore.setState({ adapters: [CODEX_ADAPTER] })
     renderDialog()
+    await chooseContentProfile(user)
 
     fireEvent.change(nameInput(), { target: { value: 'Stale runtime' } })
     fireEvent.change(participantNameInput(), { target: { value: 'Coder' } })
@@ -987,11 +1033,13 @@ describe('RoomCreateDialog project folder', () => {
     expect(api.listProjects).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('status').textContent).toBe(label('rooms.create.projectsLoading'))
     expect(folderSelect().disabled).toBe(true)
+    expect(folderSelect().getAttribute('aria-required')).toBe('true')
     expect(nameInput().disabled).toBe(false)
     expect(browseFolderButton().disabled).toBe(false)
     expect(createProjectButton().disabled).toBe(false)
     fireEvent.change(nameInput(), { target: { value: 'Project room' } })
-    expect(submitButton().disabled).toBe(false)
+    expect(submitButton().disabled).toBe(true)
+    expect(screen.queryByRole('alert')).toBeNull()
 
     loading.resolve([project('p1', { name: 'Alpha', folder: '/repo/alpha' })])
     await waitFor(() => expect(folderSelect().disabled).toBe(false))
@@ -1001,6 +1049,7 @@ describe('RoomCreateDialog project folder', () => {
     await chooseFolderOption(user, projectOptionLabel('Alpha', '/repo/alpha'))
     expect(screen.getByText(label('rooms.create.folderSelected', { path: '/repo/alpha' }))).toBeTruthy()
     expect(folderSelect().textContent).toContain(projectOptionLabel('Alpha', '/repo/alpha'))
+    expect(submitButton().disabled).toBe(false)
     fireEvent.click(submitButton())
     await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
     expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
@@ -1013,30 +1062,37 @@ describe('RoomCreateDialog project folder', () => {
     api.createRoom.mockClear()
     fireEvent.change(nameInput(), { target: { value: 'No folder room' } })
     await waitFor(() => expect(nameInput().value).toBe('No folder room'))
-    await chooseFolderOption(user, projectOptionLabel('Alpha', '/repo/alpha'))
-    expect(folderSelect().textContent).toContain(projectOptionLabel('Alpha', '/repo/alpha'))
-    expect(
-      screen.getByText(label('rooms.create.folderSelected', { path: '/repo/alpha' }))
-    ).toBeTruthy()
     await chooseFolderOption(user, label('rooms.create.folderNone'))
     expect(screen.queryByText(/Selected folder:/)).toBeNull()
     expect(folderSelect().textContent).toContain(label('rooms.create.folderNone'))
+    expect(folderSelect().getAttribute('aria-required')).toBe('true')
+    expect(folderSelect().getAttribute('aria-invalid')).toBe('true')
+    expect(describedByText(folderSelect())).toBe(label('rooms.create.folderRequired'))
+    expect(submitButton().disabled).toBe(true)
+
+    await chooseOption(user, profileSelect(), label('rooms.profile.content'))
+    expect(folderSelect().getAttribute('aria-required')).toBeNull()
+    expect(folderSelect().getAttribute('aria-invalid')).toBeNull()
+    expect(folderSelect().getAttribute('aria-describedby')).toBeNull()
+    expect(submitButton().disabled).toBe(false)
     fireEvent.click(submitButton())
     await waitFor(() => expect(api.createRoom).toHaveBeenCalledTimes(1))
     expect(api.createRoom.mock.calls[0]?.[0]).toEqual({
       name: 'No folder room',
-      profileId: 'code',
+      profileId: 'content',
       participants: []
     })
   })
 
   it('names the empty project list and keeps the room usable without a folder', async () => {
+    const user = userEvent.setup()
     api.listProjects.mockResolvedValueOnce([])
     renderDialog()
+    fireEvent.change(nameInput(), { target: { value: 'Empty project room' } })
+    await chooseContentProfile(user)
 
     await waitFor(() => expect(screen.getByText(label('rooms.create.projectsEmpty'))).toBeTruthy())
     expect(screen.queryByRole('alert')).toBeNull()
-    fireEvent.change(nameInput(), { target: { value: 'Empty project room' } })
     expect(submitButton().disabled).toBe(false)
   })
 
@@ -1452,5 +1508,152 @@ describe('RoomCreateDialog project create handoff', () => {
     await waitFor(() => expect(document.activeElement).toBe(createProjectButton()))
     rendered.rerender(view(false))
     await waitFor(() => expect(document.activeElement).toBe(opener))
+  })
+
+  it('dismisses the project handoff and resets the draft when the parent closes', async () => {
+    const onOpenChange = vi.fn()
+    const view = (open: boolean): React.JSX.Element => (
+      <>
+        <button type="button">Open room</button>
+        <RoomCreateDialog open={open} onOpenChange={onOpenChange} />
+      </>
+    )
+    const rendered = render(view(true))
+    await waitFor(() => expect(folderSelect().disabled).toBe(false))
+    fireEvent.change(nameInput(), { target: { value: 'Handoff parent close' } })
+    fireEvent.click(createProjectButton())
+    await waitFor(() => expect(projectNameInput()).toBeTruthy())
+
+    rendered.rerender(view(false))
+    rendered.rerender(view(true))
+    await waitFor(() => expect(screen.getByLabelText(label('rooms.create.name'))).toBeTruthy())
+    await waitFor(() => expect(screen.queryByLabelText(label('projects.name'))).toBeNull())
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    await waitFor(() => expect(nameInput().value).toBe(''))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('ignores a stale project creation completion after the parent closes and reopens', async () => {
+    const onOpenChange = vi.fn()
+    const view = (open: boolean): React.JSX.Element => (
+      <>
+        <button type="button">Open room</button>
+        <RoomCreateDialog open={open} onOpenChange={onOpenChange} />
+      </>
+    )
+    const pending = deferred<Project>()
+    api.createProject.mockReturnValueOnce(pending.promise)
+    const rendered = render(view(true))
+    await waitFor(() => expect(folderSelect().disabled).toBe(false))
+    fireEvent.change(nameInput(), { target: { value: 'Stale project room' } })
+    fireEvent.click(createProjectButton())
+    await waitFor(() => expect(projectNameInput()).toBeTruthy())
+    fireEvent.change(projectNameInput(), { target: { value: 'Stale project' } })
+    fireEvent.click(screen.getByRole('button', { name: label('projects.mode.existing') }))
+    api.chooseWorkspaceFolder.mockResolvedValueOnce('/repo/stale')
+    fireEvent.click(screen.getByRole('button', { name: label('projects.chooseFolder') }))
+    await waitFor(() => expect(screen.getByText('/repo/stale')).toBeTruthy())
+    fireEvent.click(projectSubmitButton())
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledTimes(1))
+
+    rendered.rerender(view(false))
+    rendered.rerender(view(true))
+    await waitFor(() => expect(screen.getByLabelText(label('rooms.create.name'))).toBeTruthy())
+    await waitFor(() => expect(screen.queryByLabelText(label('projects.name'))).toBeNull())
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(nameInput().value).toBe('')
+    expect(folderSelect().textContent).toContain(label('rooms.create.folderNone'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(nameInput()))
+
+    pending.resolve(project('p-stale', { name: 'Stale project', folder: '/repo/stale' }))
+    await act(async () => {
+      await pending.promise
+    })
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledTimes(1))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.getByLabelText(label('rooms.create.name'))).toBeTruthy()
+    expect(nameInput().value).toBe('')
+    expect(folderSelect().textContent).toContain(label('rooms.create.folderNone'))
+    expect(
+      screen.queryByText(label('rooms.create.folderSelected', { path: '/repo/stale' }))
+    ).toBeNull()
+    expect(document.activeElement).toBe(nameInput())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('RoomCreateDialog worktree folder requirement', () => {
+  it('labels the folder required for worktree profiles and enforces it across profile switches', async () => {
+    const user = userEvent.setup()
+    api.listProjects.mockResolvedValueOnce([project('p1', { name: 'Alpha', folder: '/repo/alpha' })])
+    renderDialog()
+    await waitFor(() => expect(folderSelect().disabled).toBe(false))
+    expect(
+      screen.getByRole('combobox', { name: label('rooms.create.folderRequiredLabel') })
+    ).toBeTruthy()
+    expect(folderSelect().getAttribute('aria-required')).toBe('true')
+    expect(folderSelect().getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.change(nameInput(), { target: { value: 'Worktree room' } })
+    expect(submitButton().disabled).toBe(true)
+    expect(folderSelect().getAttribute('aria-invalid')).toBeNull()
+
+    await chooseFolderOption(user, projectOptionLabel('Alpha', '/repo/alpha'))
+    expect(submitButton().disabled).toBe(false)
+
+    await chooseFolderOption(user, label('rooms.create.folderNone'))
+    expect(folderSelect().getAttribute('aria-invalid')).toBe('true')
+    expect(describedByText(folderSelect())).toBe(label('rooms.create.folderRequired'))
+    expect(submitButton().disabled).toBe(true)
+
+    await chooseOption(user, profileSelect(), label('rooms.profile.content'))
+    expect(screen.getByRole('combobox', { name: label('rooms.create.folder') })).toBeTruthy()
+    expect(folderSelect().getAttribute('aria-required')).toBeNull()
+    expect(folderSelect().getAttribute('aria-invalid')).toBeNull()
+    expect(folderSelect().getAttribute('aria-describedby')).toBeNull()
+    expect(submitButton().disabled).toBe(false)
+
+    await chooseOption(user, profileSelect(), label('rooms.profile.code'))
+    expect(folderSelect().getAttribute('aria-required')).toBe('true')
+    expect(folderSelect().getAttribute('aria-invalid')).toBe('true')
+    expect(describedByText(folderSelect())).toBe(label('rooms.create.folderRequired'))
+    expect(submitButton().disabled).toBe(true)
+  })
+
+  it('retains a chosen folder and length errors across profile switches', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(folderSelect().disabled).toBe(false))
+    fireEvent.change(nameInput(), { target: { value: 'Retained folder' } })
+    await chooseOption(user, profileSelect(), label('rooms.profile.content'))
+    await browseTo('/repo/alpha')
+    expect(
+      screen.getByText(label('rooms.create.folderSelected', { path: '/repo/alpha' }))
+    ).toBeTruthy()
+
+    await chooseOption(user, profileSelect(), label('rooms.profile.code'))
+    expect(folderSelect().getAttribute('aria-required')).toBe('true')
+    expect(
+      screen.getByText(label('rooms.create.folderSelected', { path: '/repo/alpha' }))
+    ).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(submitButton().disabled).toBe(false)
+
+    const tooLong = '/repo/' + 'f'.repeat(1000)
+    api.chooseWorkspaceFolder.mockResolvedValueOnce(tooLong)
+    fireEvent.click(browseFolderButton())
+    await waitFor(() => expect(folderSelect().getAttribute('aria-invalid')).toBe('true'))
+    expect(describedByText(folderSelect())).toBe(label('rooms.create.folderTooLong'))
+
+    await chooseOption(user, profileSelect(), label('rooms.profile.content'))
+    expect(folderSelect().getAttribute('aria-required')).toBeNull()
+    expect(folderSelect().getAttribute('aria-invalid')).toBe('true')
+    expect(describedByText(folderSelect())).toBe(label('rooms.create.folderTooLong'))
+
+    await chooseOption(user, profileSelect(), label('rooms.profile.code'))
+    expect(folderSelect().getAttribute('aria-required')).toBe('true')
+    expect(folderSelect().getAttribute('aria-invalid')).toBe('true')
+    expect(describedByText(folderSelect())).toBe(label('rooms.create.folderTooLong'))
   })
 })

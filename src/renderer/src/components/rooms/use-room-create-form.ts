@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { label } from '../../../../shared/labels'
 import type { RoomProfile } from '../../../../shared/harness/room'
 import {
-  FOLDER_MAX,
   MAX_PARTICIPANTS,
   NAME_MAX,
   blankParticipantDraft,
@@ -11,6 +10,7 @@ import {
   type CreateForm
 } from './room-create-model'
 import { NO_FOLDER } from './room-create-folder-model'
+import { folderValidation, profileRequiresFolder } from './room-create-validation'
 import type {
   ParticipantDraft,
   ParticipantPatch,
@@ -73,6 +73,7 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
   const [profileId, setProfileId] = useState(() => firstProfile)
   const [folder, setFolder] = useState('')
   const [folderChoice, setFolderChoice] = useState(NO_FOLDER)
+  const [folderTouched, setFolderTouched] = useState(false)
   const [attempted, setAttempted] = useState(false)
 
   const reset = (): void => {
@@ -81,6 +82,7 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
     setProfileId(firstProfile)
     setFolder('')
     setFolderChoice(NO_FOLDER)
+    setFolderTouched(false)
     participants.reset()
     setAttempted(false)
   }
@@ -88,10 +90,13 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
   const selectFolder = (choice: string, path: string): void => {
     setFolderChoice(choice)
     setFolder(path)
+    if (path.trim() === '') setFolderTouched(true)
   }
 
   const trimmedName = name.trim()
-  const trimmedFolder = folder.trim()
+  const selectedProfile = profiles.find((profile) => profile.id === profileId)
+  const folderRequired = profileRequiresFolder(selectedProfile)
+  const folderCheck = folderValidation(folder, folderRequired, folderTouched, attempted)
   const nameValid = trimmedName.length >= 1 && trimmedName.length <= NAME_MAX
   const nameError =
     trimmedName.length > NAME_MAX
@@ -99,8 +104,7 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
       : trimmedName.length === 0 && (nameBlurred || attempted || name !== '')
         ? label('rooms.create.nameRequired')
         : null
-  const folderError = trimmedFolder.length > FOLDER_MAX ? label('rooms.create.folderTooLong') : null
-  const profileValid = profiles.some((profile) => profile.id === profileId)
+  const profileValid = selectedProfile !== undefined
   const rows = participants.rows
   const rowsValid = rows.every((row) => participantRowValid(row, catalog))
 
@@ -114,7 +118,8 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
     folder,
     folderChoice,
     selectFolder,
-    folderError,
+    folderError: folderCheck.error,
+    folderRequired,
     rows,
     addRow: participants.addRow,
     removeRow: participants.removeRow,
@@ -122,7 +127,12 @@ export function useCreateForm(profiles: RoomProfile[], catalog: RoomAdapterCatal
     blurRow: participants.blurRow,
     attempted,
     markAttempted: () => setAttempted(true),
-    valid: nameValid && trimmedFolder.length <= FOLDER_MAX && profileValid && rowsValid,
+    valid:
+      nameValid &&
+      !folderCheck.missing &&
+      folderCheck.error === null &&
+      profileValid &&
+      rowsValid,
     input: () => buildRoomInput(name, profileId, folder, rows, catalog),
     reset
   }

@@ -1,6 +1,6 @@
 # Agent_ Multi-Harness Orchestrator — Experimental Roadmap
 
-Status: draft plan, 2026-12-25 (updated 2027-01-01: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings + implementation notes; Slice 3 Claude spike findings + implementation notes; Slice 5 remote participants implementation notes; Slice 7a workspace provider + worktree lifecycle notes).
+Status: draft plan, 2026-12-25 (updated 2027-01-01: Slice 0 + Slice 1 implementation notes; Slice 2 Codex spike findings + implementation notes; Slice 3 Claude spike findings + implementation notes; Slice 5 remote participants implementation notes; Slice 7a workspace provider + worktree lifecycle notes; 2027-01-02: local srt process sandbox rolled back — local is worktree-only with the folder guard restored, server/headless container provider planned in [server-container-sandbox.md](server-container-sandbox.md)).
 Target branch: `experimental/harness-orchestrator`.
 Scope: experimental branch first; production paths stay untouched until a slice proves itself.
 
@@ -892,6 +892,12 @@ Acceptance:
 
 ### Slice 7 — Sandbox and workspace providers (expansion)
 
+Decision (2027-01-02): local desktop is worktree-only for isolation (no local
+process sandbox); containers are the sandbox for server/headless execution. The
+local srt work was rolled back to `53c3de6`; see
+[server-container-sandbox.md](server-container-sandbox.md) for the server
+container provider plan.
+
 Deliverables (incremental; not all in one go):
 - `WorkspaceRef`/sandbox seam finalised; profile-driven `WorkspacePolicy` and
   `WorkspaceProvider` backends (shared, isolated, git-worktree, none, container). The
@@ -902,9 +908,9 @@ Deliverables (incremental; not all in one go):
 - `ExecutionTarget` + host action broker seam for sanctioned local/remote system
   management: scoped capability grants, read-only/dry-run defaults, plan-hash approvals,
   resource locks/idempotency, limits and audit receipts, separate from `WorkspaceProvider`.
-- Container provider (Docker/Podman): run ACP agents via `docker exec -i` stdio, mount/copy
-  workspace, env/credential injection; native local CLI harnesses can optionally run in a
-  container runner later.
+- Server/headless container provider (Docker/Podman): run ACP agents via stdio, mount/copy
+  a server-owned workspace, env/credential limits; local CLI harnesses stay unsandboxed
+  worktree runs and do not use containers.
 - Evaluate remote JS/VM lane: only if needed, add a thin AI SDK `HarnessAgent` sandboxed lane
   (e.g. just-bash / Vercel Sandbox) as a separate adapter; not a dependency of slices 0–6.
 - Optional OpenCode A2A facade (expose OpenCode server as A2A) for external orchestrators.
@@ -1011,7 +1017,9 @@ Acceptance:
    the orchestrator flag is off); richer room controls and approvals UI follow later.
 6. Whether A2A server exposure (Slice 6) ships in this branch or is deferred to a follow-up;
    remote A2A client (Slice 5) is higher priority.
-7. Whether container sandbox is in-branch (Slice 7) or the branch stops after remote A2A.
+7. Resolved (2027-01-02): no local process sandbox; local uses Git worktrees
+   only. Container sandbox is server/headless only, planned in
+   [server-container-sandbox.md](server-container-sandbox.md).
 8. Default non-code workspace location: app-managed folder vs project-local subfolder
    (recommend app-managed first with project-local opt-in; the project folder remains
    canonical either way).

@@ -22,8 +22,6 @@ import {
 export const MAX_PARTICIPANTS = 12
 /** Maximum trimmed room and participant name length. */
 export const NAME_MAX = 80
-/** Maximum trimmed project folder path length. */
-export const FOLDER_MAX = 1000
 const HANDLE_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
 
 /** State and validation exposed by the room create form hook. */
@@ -38,6 +36,7 @@ export interface CreateForm {
   folderChoice: string
   selectFolder: (choice: string, folder: string) => void
   folderError: string | null
+  folderRequired: boolean
   rows: ParticipantDraft[]
   addRow: () => void
   removeRow: (key: number) => void

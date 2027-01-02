@@ -27,6 +27,7 @@ import {
 import { projectFolderValue } from './room-create-folder-model'
 import type { RoomAdapterCatalog } from './room-participant-options'
 import { FieldError, ParticipantRow } from './room-participant-fields'
+import { useRoomCreateLifecycle } from './use-room-create-lifecycle'
 import { useRoomFolderPicker, type RoomFolderPicker } from './use-room-folder-picker'
 import { useCreateForm } from './use-room-create-form'
 
@@ -287,6 +288,7 @@ function focusStillIntended(selector: HTMLElement): boolean {
   return active.closest('[data-slot="dialog-content"]') === active
 }
 
+/** Project creation handoff: sibling dialog, folder selection and focus restoration. */
 function useProjectHandoff(
   open: boolean,
   blocked: boolean,
@@ -300,13 +302,15 @@ function useProjectHandoff(
   openProjectCreate: () => void
   projectHandoffClosed: () => void
   projectCreated: (project: Project) => void
-  clearHandoffFocus: () => void
+  reset: () => void
 } {
   const [creatingProject, setCreatingProject] = useState(false)
   const [handoffFocus, setHandoffFocus] = useState<'createProject' | 'folder' | null>(null)
   const [folderFocusRevision, setFolderFocusRevision] = useState(0)
   const handledFolderFocus = useRef(-1)
   const createProjectRef = useRef<HTMLButtonElement | null>(null)
+  const generation = useRef(0)
+  const session = generation.current
 
   useEffect(() => {
     if (!open || creatingProject || blocked || listLoading) return
@@ -339,19 +343,27 @@ function useProjectHandoff(
       return null
     },
     openProjectCreate: () => {
-      if (!blocked) setCreatingProject(true)
+      if (blocked) return
+      generation.current += 1
+      setCreatingProject(true)
     },
     projectHandoffClosed: () => {
+      if (session !== generation.current) return
       setCreatingProject(false)
       setHandoffFocus('createProject')
     },
     projectCreated: (project) => {
+      if (session !== generation.current) return
       selectFolder(projectFolderValue(project.id, project.folder), project.folder)
       setCreatingProject(false)
       setHandoffFocus('folder')
       setFolderFocusRevision((revision) => revision + 1)
     },
-    clearHandoffFocus: () => setHandoffFocus(null)
+    reset: () => {
+      generation.current += 1
+      setCreatingProject(false)
+      setHandoffFocus(null)
+    }
   }
 }
 
@@ -421,16 +433,7 @@ export function RoomCreateDialog({
   const blocked = pending || picker.browsing
   const handoff = useProjectHandoff(open, blocked, picker.listLoading, form.selectFolder)
   useOpenerFocus(open)
-
-  const change = (next: boolean): void => {
-    if (!next && (useRoomsStore.getState().createPending || picker.browsing)) return
-    if (!next) {
-      handoff.clearHandoffFocus()
-      picker.clearBrowseError()
-      form.reset()
-    }
-    onOpenChange(next)
-  }
+  const { change } = useRoomCreateLifecycle({ open, onOpenChange, form, picker, handoff })
 
   const submit = async (): Promise<void> => {
     if (useRoomsStore.getState().createPending || picker.browsing) return

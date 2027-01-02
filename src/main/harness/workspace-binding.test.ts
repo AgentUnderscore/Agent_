@@ -61,6 +61,29 @@ function makeRoom(
 }
 
 describe('workspace binding providers', () => {
+  it('rejects server-only workspace providers on desktop and keeps none artifact-only', async () => {
+    const workspaceRoot = tempDir()
+    await expect(
+      bindRoomWorkspace({ provider: 'container' }, { workspaceRoot, roomId: 'room-1' })
+    ).rejects.toThrow(/not available for local rooms: container/)
+    await expect(
+      bindRoomWorkspace({ provider: 'remote' }, { workspaceRoot, roomId: 'room-1' })
+    ).rejects.toThrow(/not available for local rooms: remote/)
+    expect(
+      await bindRoomWorkspace({ provider: 'none' }, { workspaceRoot, roomId: 'room-1' })
+    ).toBeNull()
+
+    const remoteRoom = makeRoom(
+      'room-1',
+      { kind: 'isolated', path: resolve(workspaceRoot, 'rooms', 'room-1', 'isolated') },
+      { provider: 'remote' },
+      tempDir()
+    )
+    await expect(
+      bindParticipantWorkspace(remoteRoom, participant('ada'), workspaceRoot)
+    ).rejects.toThrow(/not available for local rooms: remote/)
+  })
+
   it('creates per-participant worktrees and branches from the resolved base ref', async () => {
     const { repo, commit } = createTestGitRepo()
     tempDirs.push(repo)
